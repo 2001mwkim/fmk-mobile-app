@@ -61,6 +61,10 @@ class SettingsScreen extends StatelessWidget {
             const _Section(title: '테마', child: _AppThemeCard()),
             const SizedBox(height: 20),
             const _Section(title: '위젯', child: _WidgetThemeCard()),
+            if (LiveActivityBridge.isAndroid) ...const [
+              SizedBox(height: 20),
+              _Section(title: 'Now Bar', child: _NowBarCard()),
+            ],
             const SizedBox(height: 20),
             const _Section(title: '포뮬러 매거진 코리아', child: _FmkCard()),
             const SizedBox(height: 20),
@@ -126,11 +130,7 @@ class _BackButtonRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: AppColors.border),
             ),
-            child: Icon(
-              Icons.chevron_left,
-              size: 24,
-              color: AppColors.white,
-            ),
+            child: Icon(Icons.chevron_left, size: 24, color: AppColors.white),
           ),
         ),
       ),
@@ -323,10 +323,7 @@ class _WidgetThemeCardState extends State<_WidgetThemeCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _CardHeaderRow(
-            title: '위젯 테마',
-            badge: '화면 모드',
-          ),
+          const _CardHeaderRow(title: '위젯 테마', badge: '화면 모드'),
           const SizedBox(height: 16),
           IgnorePointer(
             ignoring: _loading || _saving,
@@ -719,10 +716,7 @@ class _FmkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: _radius,
-      ),
+      decoration: BoxDecoration(color: AppColors.card, borderRadius: _radius),
       foregroundDecoration: BoxDecoration(
         borderRadius: _radius,
         border: Border.fromBorderSide(
@@ -995,7 +989,9 @@ class _DlRow extends StatelessWidget {
                 color: _nameMuted,
                 fontWeight: FontWeight.w700,
                 decoration: onTap == null ? null : TextDecoration.underline,
-                decorationColor: AppColors.white.withValues(alpha: 0.2), // white/20
+                decorationColor: AppColors.white.withValues(
+                  alpha: 0.2,
+                ), // white/20
               ),
             ),
           ),
@@ -1125,9 +1121,18 @@ class _DebugLiveActivityCard extends StatelessWidget {
             value: '켜기',
             showTopBorder: false,
             onTap: () async {
-              await LiveActivityBridge.debugStartDemo();
-              if (context.mounted) {
-                _showSnackBar(context, '데모 시작 — 잠금화면/Now Bar를 확인하세요');
+              try {
+                final started = await LiveActivityBridge.debugStartDemo();
+                if (context.mounted) {
+                  _showSnackBar(
+                    context,
+                    started
+                        ? '데모 요청 완료 — 잠금화면에서 표시 여부를 확인하세요'
+                        : 'Now Bar 설정과 권한을 확인하세요. 이미 실행 중이면 중지 후 시도하세요.',
+                  );
+                }
+              } catch (_) {
+                if (context.mounted) _showSnackBar(context, '데모를 시작하지 못했습니다');
               }
             },
           ),
@@ -1139,6 +1144,115 @@ class _DebugLiveActivityCard extends StatelessWidget {
               if (context.mounted) _showSnackBar(context, '데모 중지');
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NowBarCard extends StatefulWidget {
+  const _NowBarCard();
+
+  @override
+  State<_NowBarCard> createState() => _NowBarCardState();
+}
+
+class _NowBarCardState extends State<_NowBarCard> with WidgetsBindingObserver {
+  Map<String, dynamic>? _status;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final status = await LiveActivityBridge.status();
+      if (mounted) {
+        setState(() {
+          _status = status;
+          _error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Now Bar 상태를 확인하지 못했습니다');
+    }
+  }
+
+  Future<void> _toggle(bool enabled) async {
+    setState(() => _busy = true);
+    try {
+      await LiveActivityBridge.setEnabled(enabled);
+      await _refresh();
+    } catch (_) {
+      if (mounted) _showSnackBar(context, '설정을 저장하지 못했습니다');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final supported = _status?['supported'] == true;
+    final enabled = _status?['enabled'] == true;
+    final blocked = _status?['blocked'] == true;
+    final allowed = _status?['allowed'] == true;
+    final description =
+        _error ??
+        (_status == null
+            ? '기기 지원 상태 확인 중…'
+            : !supported
+            ? 'Android 16 이상 갤럭시에서 사용할 수 있습니다.'
+            : blocked
+            ? '이 기기에서 Now Bar 표시가 확인되지 않았습니다. 시스템 설정 확인 후 다시 켜주세요.'
+            : !allowed
+            ? '시스템 설정에서 앱 알림과 실시간 알림을 허용해주세요.'
+            : enabled
+            ? '레이스·스프린트 진행 중 랩 수와 상위 3명을 표시합니다. 경기 시작 후 앱을 한 번 열어주세요.'
+            : '잠금화면에서 레이스·스프린트의 랩 수와 상위 3명을 확인하세요.');
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Now Bar 경기 정보'),
+            subtitle: Text(description),
+            value: enabled,
+            onChanged: _busy || _status == null || (!supported && !enabled)
+                ? null
+                : _toggle,
+          ),
+          if (supported && (!allowed || blocked))
+            TextButton(
+              onPressed: () async {
+                try {
+                  await LiveActivityBridge.openSettings();
+                } catch (_) {
+                  if (context.mounted) {
+                    _showSnackBar(context, '휴대전화 설정에서 앱의 알림 설정을 열어주세요');
+                  }
+                }
+              },
+              child: const Text('시스템 알림 설정 열기'),
+            ),
+          if (_error != null || supported)
+            TextButton(onPressed: _refresh, child: const Text('상태 다시 확인')),
         ],
       ),
     );

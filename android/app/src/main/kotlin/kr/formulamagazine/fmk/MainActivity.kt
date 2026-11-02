@@ -2,6 +2,10 @@ package kr.formulamagazine.fmk
 
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.os.Build
+import android.content.Intent
+import android.provider.Settings
+import org.json.JSONObject
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -32,17 +36,58 @@ class MainActivity : FlutterActivity() {
                         if (url.isNullOrBlank()) {
                             result.error("no_url", "liveJsonUrl required", null)
                         } else {
-                            LiveActivityService.start(applicationContext, url)
-                            result.success(true)
+                            val prefs = getSharedPreferences("now_bar", MODE_PRIVATE)
+                            prefs.edit()
+                                .putString("driverNames", JSONObject(call.argument<Map<String, String>>("driverNames") ?: emptyMap<String, String>()).toString())
+                                .putString("raceName", call.argument<String>("raceName"))
+                                .putString("sessionName", call.argument<String>("sessionName"))
+                                .apply()
+                            try {
+                                result.success(LiveActivityService.start(applicationContext, url))
+                            } catch (e: Exception) {
+                                result.error("start_failed", e.message, null)
+                            }
                         }
+                    }
+                    "status" -> result.success(LiveActivityService.status(this))
+                    "setEnabled" -> {
+                        getSharedPreferences("now_bar", MODE_PRIVATE).edit()
+                            .putBoolean("enabled", call.argument<Boolean>("enabled") == true)
+                            .putBoolean("blocked", false).apply()
+                        LiveActivityService.stop(this)
+                        result.success(null)
+                    }
+                    "openSettings" -> {
+                        if (Build.VERSION.SDK_INT < 36) {
+                            result.error("unsupported", "Now Bar requires Android 16", null)
+                            return@setMethodCallHandler
+                        }
+                        val status = LiveActivityService.status(this)
+                        val intent = Intent(if (status["notifications"] == true)
+                            "android.settings.MANAGE_APP_PROMOTED_NOTIFICATIONS"
+                            else Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        try {
+                            startActivity(intent)
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("settings_unavailable", e.message, null)
+                        }
+                    }
+                    "stopLive" -> {
+                        if (!LiveActivityService.demoRunning) LiveActivityService.stop(this)
+                        result.success(null)
                     }
                     "stop" -> {
                         LiveActivityService.stop(applicationContext)
                         result.success(true)
                     }
                     "startDemo" -> {
-                        LiveActivityService.startDemo(applicationContext)
-                        result.success(true)
+                        try {
+                            result.success(LiveActivityService.startDemo(applicationContext))
+                        } catch (e: Exception) {
+                            result.error("demo_failed", e.message, null)
+                        }
                     }
                     else -> result.notImplemented()
                 }
