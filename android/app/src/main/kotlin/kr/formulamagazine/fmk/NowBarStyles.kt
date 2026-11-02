@@ -98,9 +98,11 @@ internal object NowBarStyles {
             data.rows.getOrNull(0)?.let { metric(it.code, "P1") }
             data.rows.getOrNull(1)?.let { metric(it.interval, "P2 ${it.code}") }
             styleCls.getMethod("setCriticalMetric", Int::class.javaPrimitiveType).invoke(style, 0)
+            // 세 칸이 이미 진행 중임을 말해 주므로 서브텍스트 "LIVE" 는 뺀다(2026-11 시안 결정).
             builder.setContentTitle(data.compactTitle)
                 .setContentText(data.compactText)
                 .setShortCriticalText(data.compactChip)
+                .setSubText(null)
                 .setStyle(style as Notification.Style)
             true
         }.getOrDefault(false)

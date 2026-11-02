@@ -20,9 +20,14 @@ internal object NowBarContent {
             .joinToString("\n").ifBlank { WAITING }
         val chip: String get() = if (total > 0) "L$lap" else "LIVE"
 
-        // 시안(2026-11) 표현. 잠금화면 알약은 제목 한 줄만 보여 주고 뒤를 자르므로
-        // 랩 수를 제목 앞쪽에 두고, 좁은 칸에는 한글 풀네임 대신 TLA 를 쓴다.
-        val compactTitle: String get() = shortGp(gp) + if (total > 0) " · $lap/$total" else " · $session"
+        // 시안(2026-11) 표현. 잠금화면 알약은 "제목 / 칩" 두 줄이라, 칩이 랩(37/44)을
+        // 맡고 제목은 선두를 맡는다(둘 다 랩이면 같은 값이 두 번 보였다).
+        // 좁은 칸에는 한글 풀네임 대신 TLA 를 쓴다.
+        val compactTitle: String get() = shortGp(gp) + when {
+            rows.isNotEmpty() -> " · P1 ${rows[0].code}"
+            total > 0 -> " · $lap/$total"
+            else -> " · $session"
+        }
         val compactText: String get() = rows.mapIndexed { i, r ->
             if (i == 0) r.code else "${r.code} ${r.interval}"
         }.joinToString("  ·  ").ifBlank { WAITING }

@@ -26,8 +26,8 @@ class NowBarContentTest {
 
     @Test fun compactFormsPutLapFirstAndUseCodes() {
         val data = NowBarContent.parse(snapshot(), JSONObject(), "이탈리아 그랑프리", "레이스")
-        // 잠금화면 알약은 제목 뒤를 자르므로 랩 수가 앞쪽에 있어야 한다.
-        assertEquals("이탈리아 GP · 42/53", data.compactTitle)
+        // 잠금화면 알약은 "제목 / 칩" 두 줄 — 제목은 선두, 칩은 랩을 맡아 겹치지 않는다.
+        assertEquals("이탈리아 GP · P1 NOR", data.compactTitle)
         assertEquals("NOR  ·  VER +1.2  ·  LEC +2.3", data.compactText)
         assertEquals("42/53", data.compactChip)
         assertEquals("NOR", data.leaderCode)
@@ -36,6 +36,9 @@ class NowBarContentTest {
     @Test fun compactChipFallsBackToLeaderThenLive() {
         val noLap = NowBarContent.parse(snapshot().put("totalLaps", 0), JSONObject(), "", "")
         assertEquals("P1 NOR", noLap.compactChip)
+        val noDrivers = NowBarContent.parse(snapshot().put("topThree", org.json.JSONArray()),
+            JSONObject(), "이탈리아 그랑프리", "레이스")
+        assertEquals("이탈리아 GP · 42/53", noDrivers.compactTitle)
         val empty = NowBarContent.parse(JSONObject("""{"status":"live","sessionType":"Race"}"""), JSONObject(), "", "")
         assertEquals("LIVE", empty.compactChip)
         assertNull(empty.leaderCode)
