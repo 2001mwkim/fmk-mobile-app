@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Now Bar 진행 바 트래커: 위에서 본 포뮬러 카(오른쪽 = 진행 방향).
+     공식 차량·팀 리버리를 본뜨지 않은 일반 실루엣. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 바퀴 4개 -->
+    <path android:fillColor="#FF1C1C1E" android:pathData="M5,5.5h3.5v3h-3.5z M5,15.5h3.5v3h-3.5z M15.5,6h3v2.5h-3z M15.5,15.5h3v2.5h-3z" />
+    <!-- 리어 윙 / 프런트 윙 -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M2,8h1.8v8h-1.8z M20.6,7.2h1.6v9.6h-1.6z" />
+    <!-- 차체(노즈가 오른쪽) -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3.8,10.2h5.2l2,-1.4h4.2l1.6,1.6h4l0,3.2h-4l-1.6,1.6h-4.2l-2,-1.4h-5.2z" />
+    <!-- 콕핏 -->
+    <path android:fillColor="#FF1C1C1E" android:pathData="M11.2,10.8h2.6v2.4h-2.6z" />
+</vector>

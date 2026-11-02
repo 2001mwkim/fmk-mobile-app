@@ -24,6 +24,23 @@ class NowBarContentTest {
         assertFalse(data.text.contains("9.9"))
     }
 
+    @Test fun compactFormsPutLapFirstAndUseCodes() {
+        val data = NowBarContent.parse(snapshot(), JSONObject(), "이탈리아 그랑프리", "레이스")
+        // 잠금화면 알약은 제목 뒤를 자르므로 랩 수가 앞쪽에 있어야 한다.
+        assertEquals("이탈리아 GP · 42/53", data.compactTitle)
+        assertEquals("NOR  ·  VER +1.2  ·  LEC +2.3", data.compactText)
+        assertEquals("42/53", data.compactChip)
+        assertEquals("NOR", data.leaderCode)
+    }
+
+    @Test fun compactChipFallsBackToLeaderThenLive() {
+        val noLap = NowBarContent.parse(snapshot().put("totalLaps", 0), JSONObject(), "", "")
+        assertEquals("P1 NOR", noLap.compactChip)
+        val empty = NowBarContent.parse(JSONObject("""{"status":"live","sessionType":"Race"}"""), JSONObject(), "", "")
+        assertEquals("LIVE", empty.compactChip)
+        assertNull(empty.leaderCode)
+    }
+
     @Test fun stopsForEndedRaceAndSprintQualifying() {
         assertFalse(NowBarContent.parse(snapshot().put("status", "ended"), JSONObject(), "", "").live)
         assertFalse(NowBarContent.parse(snapshot().put("sessionType", "Sprint Qualifying"), JSONObject(), "", "").live)
@@ -33,7 +50,15 @@ class NowBarContentTest {
     @Test fun missingDriversAndLapDoNotProduceNullTextOrFakeProgress() {
         val data = NowBarContent.parse(JSONObject("""{"status":"live","sessionType":"Race"}"""), JSONObject(), "", "")
         assertEquals("LIVE", data.chip)
-        assertEquals("순위 정보 기다리는 중…", data.text)
+        assertEquals(NowBarContent.WAITING, data.text)
+        assertEquals(NowBarContent.WAITING, data.compactText)
         assertFalse(data.title.contains("LAP"))
+    }
+
+    @Test fun metricDesignFallsBackToProgressBelowAndroid17() {
+        assertEquals(NowBarDesign.PROGRESS, NowBarDesign.METRIC.resolve(36))
+        assertEquals(NowBarDesign.METRIC, NowBarDesign.AUTO.resolve(37))
+        assertEquals(NowBarDesign.CLASSIC, NowBarDesign.CLASSIC.resolve(37))
+        assertEquals(NowBarDesign.AUTO, NowBarDesign.from("nonsense"))
     }
 }

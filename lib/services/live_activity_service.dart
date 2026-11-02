@@ -51,6 +51,7 @@ class LiveActivityBridge with WidgetsBindingObserver {
     await _channel.invokeMethod<bool>('start', {
       'liveJsonUrl': kLiveJsonUrl,
       'driverNames': driverNameKoByCode,
+      'driverColors': _driverColors(),
       'raceName': race?.nameKo ?? snapshot.raceName ?? 'F1 라이브',
       'sessionName': snapshot.sessionTitleKo,
     });
@@ -72,8 +73,32 @@ class LiveActivityBridge with WidgetsBindingObserver {
   static Future<void> openSettings() =>
       _channel.invokeMethod<void>('openSettings');
 
+  /// 선두 배지·진행 바 색. 네이티브는 TLA 로 찾고, 매핑에 없으면 앱 레드로 그린다.
+  static Map<String, int> _driverColors() => {
+    for (final code in driverNameKoByCode.keys)
+      code: liveDriverAccent(code).toARGB32(),
+  };
+
+  /// Now Bar 시안(classic/progress/metric/auto). 디버그 설정에서만 바꾼다.
+  static const designs = ['auto', 'progress', 'metric', 'classic'];
+
+  static Future<String> debugDesign() async {
+    if (!isAndroid) return 'auto';
+    return await _channel.invokeMethod<String>('getDesign') ?? 'auto';
+  }
+
+  static Future<void> debugSetDesign(String design) async {
+    if (isAndroid) {
+      await _channel.invokeMethod<void>('setDesign', {'design': design});
+    }
+  }
+
   static Future<bool> debugStartDemo() async =>
-      isAndroid && (await _channel.invokeMethod<bool>('startDemo') ?? false);
+      isAndroid &&
+      (await _channel.invokeMethod<bool>('startDemo', {
+            'driverColors': _driverColors(),
+          }) ??
+          false);
 
   static Future<void> debugStop() async {
     if (isAndroid) await _channel.invokeMethod<void>('stop');

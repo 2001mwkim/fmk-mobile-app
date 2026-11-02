@@ -14,9 +14,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -30,6 +27,7 @@ class LiveActivityService : Service() {
         private const val CHANNEL_ID = "fmk_live_activity"
         private const val NOTIFICATION_ID = 424242
         private const val ACCENT = 0xFFE10600.toInt()
+        private const val DEMO_FIRST_LAP = 37
         var demoRunning = false
             private set
         private var running = false
@@ -79,6 +77,8 @@ class LiveActivityService : Service() {
     private var localizedRace = ""
     private var localizedSession = ""
     private var names = JSONObject()
+    private var teamColors = JSONObject()
+    private var design = NowBarDesign.AUTO
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -94,6 +94,8 @@ class LiveActivityService : Service() {
         localizedRace = prefs.getString("raceName", "").orEmpty()
         localizedSession = prefs.getString("sessionName", "").orEmpty()
         names = runCatching { JSONObject(prefs.getString("driverNames", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        teamColors = runCatching { JSONObject(prefs.getString("driverColors", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        design = NowBarDesign.from(prefs.getString("design", null))
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Now Bar 경기 정보",
             NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -102,15 +104,15 @@ class LiveActivityService : Service() {
             enableVibration(false)
             setShowBadge(false)
         })
-        val initial = if (demoRunning) notification(
-            "벨기에 그랑프리 · 레이스 · 42/66 LAP",
-            "1 랜도 노리스  —\n2 막스 베르스타펜  +1.234\n3 샤를 르클레르  +2.567", "L42")
-        else notification("$localizedRace · $localizedSession", "순위 정보 기다리는 중…", "LIVE")
+        val initial = notification(if (demoRunning) NowBarContent.demo(DEMO_FIRST_LAP)
+            else NowBarContent.LiveData(true, localizedRace, localizedSession, 0, 0, emptyList()))
         startForeground(NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         // OEM eligibility is not a guarantee. Remove unpromoted notifications instead of
         // retaining an ordinary notification fallback. A brief initial card is OS-managed.
         handler.postDelayed({ verifyPromotion() }, 2000)
         if (demoRunning) {
+            // 랩을 15초마다 올려 진행 바·칩이 실제로 갱신되는 모습을 확인한다.
+            for (step in 1..7) handler.postDelayed({ postDemoLap(DEMO_FIRST_LAP + step) }, step * 15_000L)
             handler.postDelayed({ stopCleanly() }, 120_000)
         } else {
             val url = intent.getStringExtra("liveJsonUrl")
@@ -134,13 +136,16 @@ class LiveActivityService : Service() {
         }
     }
 
-    private fun notification(title: String, text: String, chip: String): Notification {
+    private fun postDemoLap(lap: Int) {
+        if (destroyed) return
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, notification(NowBarContent.demo(lap)))
+    }
+
+    private fun notification(content: NowBarContent.LiveData): Notification {
         if (Build.VERSION.SDK_INT < 36) {
             throw IllegalStateException("Now Bar requires Android 16")
         }
-        val styled = SpannableString(text)
-        if (text.startsWith("1 ")) styled.setSpan(ForegroundColorSpan(ACCENT), 0, 1,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse("fmkwidget://live")
@@ -148,13 +153,9 @@ class LiveActivityService : Service() {
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val dismiss = PendingIntent.getBroadcast(this, 1, Intent(this, NowBarDismissReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text.replace('\n', ' '))
-            .setStyle(Notification.BigTextStyle().bigText(styled))
             .setSubText("LIVE")
-            .setShortCriticalText(chip)
             .setColor(ACCENT)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -163,7 +164,8 @@ class LiveActivityService : Service() {
             .setDeleteIntent(dismiss)
             .addAction(Notification.Action.Builder(null, "표시 중지", dismiss).build())
             .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
-            .build()
+        NowBarStyles.apply(this, builder, content, design, teamColors)
+        return builder.build()
     }
 
     private fun poll(url: String) {
@@ -181,7 +183,7 @@ class LiveActivityService : Service() {
             }
             try {
                 getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, notification(data.title, data.text, data.chip))
+                    .notify(NOTIFICATION_ID, notification(data))
             } catch (_: SecurityException) {
                 stopCleanly()
                 return@post

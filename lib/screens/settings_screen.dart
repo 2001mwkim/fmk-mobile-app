@@ -1108,8 +1108,39 @@ class _DebugPositionCard extends StatelessWidget {
   }
 }
 
-class _DebugLiveActivityCard extends StatelessWidget {
+class _DebugLiveActivityCard extends StatefulWidget {
   const _DebugLiveActivityCard();
+
+  @override
+  State<_DebugLiveActivityCard> createState() => _DebugLiveActivityCardState();
+}
+
+class _DebugLiveActivityCardState extends State<_DebugLiveActivityCard> {
+  // 2026-11 Now Bar 디자인 시안 비교용. 바꾼 뒤 데모를 다시 시작해야 반영된다.
+  static const _designLabels = {
+    'auto': '자동 (17+ Metric · 16 진행 바)',
+    'progress': '진행 바',
+    'metric': 'Metric (안드로이드 17)',
+    'classic': '기존 텍스트',
+  };
+  String _design = 'auto';
+
+  @override
+  void initState() {
+    super.initState();
+    LiveActivityBridge.debugDesign().then((design) {
+      if (mounted) setState(() => _design = design);
+    });
+  }
+
+  Future<void> _cycleDesign() async {
+    const designs = LiveActivityBridge.designs;
+    final next = designs[(designs.indexOf(_design) + 1) % designs.length];
+    await LiveActivityBridge.debugSetDesign(next);
+    if (!mounted) return;
+    setState(() => _design = next);
+    _showSnackBar(context, '시안: ${_designLabels[next]} — 데모를 다시 시작하세요');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1117,9 +1148,14 @@ class _DebugLiveActivityCard extends StatelessWidget {
       child: Column(
         children: [
           _DlRow(
+            label: 'Now Bar 시안',
+            value: _designLabels[_design] ?? _design,
+            showTopBorder: false,
+            onTap: _cycleDesign,
+          ),
+          _DlRow(
             label: 'Now Bar 데모 시작',
             value: '켜기',
-            showTopBorder: false,
             onTap: () async {
               try {
                 final started = await LiveActivityBridge.debugStartDemo();
