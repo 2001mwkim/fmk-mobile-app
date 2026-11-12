@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 디버그 빌드 전용. Now Bar 서비스(HttpURLConnection)가 Wi-Fi 로 노트북의 시뮬레이션
+         서버(http://<IP>:8787)에 붙을 수 있게 한다 — 비행기 모드 TC 는 USB(adb reverse)로는
+         끊기지 않는다. localhost 는 이 설정 없이도 되고, 릴리스 빌드에는 들어가지 않는다. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>
