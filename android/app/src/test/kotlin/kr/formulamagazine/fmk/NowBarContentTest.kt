@@ -58,17 +58,18 @@ class NowBarContentTest {
 
     @Test fun qualifyingShowsSegmentAndCountdown() {
         val data = parse(qualifying(1))
-        assertEquals("벨기에 GP Q1 · P1 NOR", data.title)
+        assertEquals("벨기에 GP · Q1", data.title)
         // 칩이 null 이면 시스템 카운트다운(남은 시간)을 쓴다.
         assertNull(data.chip)
         assertTrue(data.countdownUsable)
         assertEquals(18 * 60_000L, data.remainingMs)
         assertEquals("Q1 남은 시간", data.metrics[0].label)
         assertEquals(18 * 60_000L, data.metrics[0].countdownMs)
-        // 퀄리파잉 본문에는 간격을 붙이지 않는다(랩타임 세션).
-        assertEquals("NOR  ·  VER  ·  LEC  ·  MY HAM P5", data.text)
+        // 칩이 카운트다운이면 잠금화면 알약 둘째 줄은 본문이다 — 선두와 MY 를 짧게.
+        assertEquals("P1 NOR  ·  MY HAM P5", data.text)
+        assertEquals("P1 NOR  ·  P2 VER", parse(qualifying(1), my = null).text)
         val sprint = parse(qualifying(2).put("sessionName", "Sprint Qualifying"))
-        assertEquals("벨기에 GP SQ2 · P1 NOR", sprint.title)
+        assertEquals("벨기에 GP · SQ2", sprint.title)
     }
 
     @Test fun stoppedClockShowsFrozenTimeInsteadOfRunningCountdown() {
@@ -110,7 +111,7 @@ class NowBarContentTest {
         val fp = parse(JSONObject().put("status", "live").put("sessionType", "Practice")
             .put("sessionName", "Practice 2").put("remainingTime", "45:10")
             .put("classification", classification()))
-        assertEquals("벨기에 GP FP2 · P1 NOR", fp.title)
+        assertEquals("벨기에 GP · FP2", fp.title)
         assertEquals(45 * 60_000L + 10_000L, fp.remainingMs)
         val sprint = parse(race().put("sessionName", "Sprint"))
         assertEquals("벨기에 GP 스프린트 · P1 NOR", sprint.title)

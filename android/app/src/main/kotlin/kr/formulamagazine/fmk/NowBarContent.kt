@@ -93,6 +93,9 @@ internal object NowBarContent {
                     (leaderCode?.let { " · ${winnerWord()} $it" } ?: "")
                 phase == Phase.BREAK -> "$shortGp · ${segment ?: endedLabel} 종료"
                 flag != null -> "$shortGp · ${flag.title}"
+                // 시간제 세션은 칩이 카운트다운이라 잠금화면 알약 둘째 줄에 본문이 온다.
+                // 제목은 세션만 짧게 쓰고 선두는 본문("P1 NOR · MY HAM P5")이 맡는다.
+                !raceLike -> "$shortGp ·$shortSession"
                 leaderCode != null -> "$shortGp$shortSession · P1 $leaderCode"
                 else -> "$shortGp$shortSession"
             }
@@ -122,11 +125,18 @@ internal object NowBarContent {
         val countdownUsable: Boolean get() =
             !raceLike && phase == Phase.RUNNING && !clockStopped && (remainingMs ?: 0) > 0
 
-        /** 본문 한 줄: 상위 3명(레이스는 앞차 간격) + MY DRIVER. */
+        /**
+         * 본문 한 줄. 레이스: 상위 3명과 앞차 간격 + MY DRIVER.
+         * 시간제 세션: 선두 + MY DRIVER(없으면 2위) — 잠금화면 알약 둘째 줄에 그대로 보인다.
+         */
         val text: String get() {
-            val top = rows.take(3).mapIndexed { i, r ->
-                if (i == 0 || !raceLike) r.code else "${r.code} ${r.interval}"
+            if (!raceLike) {
+                val lead = leader ?: return WAITING
+                val second = my?.let { "MY ${it.code} P${it.position}" }
+                    ?: rows.getOrNull(1)?.let { "P2 ${it.code}" }
+                return listOfNotNull("P1 ${lead.code}", second).joinToString("  ·  ")
             }
+            val top = rows.take(3).mapIndexed { i, r -> if (i == 0) r.code else "${r.code} ${r.interval}" }
             val parts = top + listOfNotNull(my?.let { "MY ${it.code} P${it.position}" })
             return parts.joinToString("  ·  ").ifBlank { WAITING }
         }
