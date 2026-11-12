@@ -87,7 +87,7 @@ class NowBarContentTest {
         assertEquals("Q1 종료", q1Over.chip)
         val q3Over = parse(qualifying(3).put("status", "ended"))
         assertEquals(NowBarContent.Phase.ENDED, q3Over.phase)
-        assertEquals("퀄리파잉 종료 · 폴 포지션 NOR", q3Over.title)
+        assertEquals("퀄리파잉 종료 · 폴 NOR", q3Over.title)
         assertEquals("종료", q3Over.chip)
     }
 

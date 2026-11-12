@@ -88,9 +88,14 @@ internal object NowBarContent {
         val title: String get() {
             val leaderCode = leader?.code
             return when {
-                // 결과 문구는 GP 이름을 빼야 우승자까지 한 줄에 들어간다.
-                phase == Phase.ENDED -> "$endedLabel 종료" +
-                    (leaderCode?.let { " · ${winnerWord()} $it" } ?: "")
+                // 결과 문구는 GP 이름을 빼야 우승자까지 한 줄에 들어간다. 잠금화면 알약은
+                // 한글 10자 남짓에서 잘려서("퀄리파잉 종료 · 폴 포지…", 2026-11 실기기)
+                // 제목에서만 "폴 포지션" 을 "폴" 로, 스프린트 퀄리는 "SQ" 로 줄인다.
+                phase == Phase.ENDED ->
+                    (if (kind == Kind.SPRINT_QUALIFYING) "SQ" else endedLabel) + " 종료" +
+                    (leaderCode?.let {
+                        " · ${if (qualifyingLike) "폴" else winnerWord()} $it"
+                    } ?: "")
                 phase == Phase.BREAK -> "$shortGp · ${segment ?: endedLabel} 종료"
                 flag != null -> "$shortGp · ${flag.title}"
                 // 시간제 세션은 칩이 카운트다운이라 잠금화면 알약 둘째 줄에 본문이 온다.
