@@ -41,7 +41,8 @@ class MainActivity : FlutterActivity() {
                                 .putString("driverNames", JSONObject(call.argument<Map<String, String>>("driverNames") ?: emptyMap<String, String>()).toString())
                                 .putString("driverColors", JSONObject(call.argument<Map<String, Any>>("driverColors") ?: emptyMap<String, Any>()).toString())
                                 .putString("raceName", call.argument<String>("raceName"))
-                                .putString("sessionName", call.argument<String>("sessionName"))
+                                // MY DRIVER(TLA). 고르지 않았으면 키를 지워 카드에서도 뺀다.
+                                .putString("myDriver", call.argument<String>("myDriver"))
                                 .apply()
                             try {
                                 result.success(LiveActivityService.start(applicationContext, url))
@@ -51,7 +52,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "status" -> result.success(LiveActivityService.status(this))
-                    // 시안 선택(디버그). 다음 알림 게시부터 적용되므로 데모는 다시 시작해야 반영된다.
+                    // 시안 선택(디버그). 카드를 새로 띄울 때 적용된다.
                     "getDesign" -> result.success(NowBarDesign.from(
                         getSharedPreferences("now_bar", MODE_PRIVATE).getString("design", null)).key)
                     "setDesign" -> {
@@ -83,25 +84,9 @@ class MainActivity : FlutterActivity() {
                             result.error("settings_unavailable", e.message, null)
                         }
                     }
-                    "stopLive" -> {
-                        if (!LiveActivityService.demoRunning) LiveActivityService.stop(this)
-                        result.success(null)
-                    }
                     "stop" -> {
                         LiveActivityService.stop(applicationContext)
                         result.success(true)
-                    }
-                    "startDemo" -> {
-                        // 데모도 실제 세션과 같은 팀 컬러 배지·진행 바 색을 쓰도록 저장한다.
-                        call.argument<Map<String, Any>>("driverColors")?.let {
-                            getSharedPreferences("now_bar", MODE_PRIVATE).edit()
-                                .putString("driverColors", JSONObject(it).toString()).apply()
-                        }
-                        try {
-                            result.success(LiveActivityService.startDemo(applicationContext))
-                        } catch (e: Exception) {
-                            result.error("demo_failed", e.message, null)
-                        }
                     }
                     else -> result.notImplemented()
                 }

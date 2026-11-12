@@ -17,19 +17,28 @@ import android.os.Looper
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
-/** Samsung Android 16+ Live Updates, explicitly enabled by the user. */
+/**
+ * Samsung Now Bar(Android 16+ Live Updates) 카드. 사용자가 설정에서 켠 경우에만 돈다.
+ *
+ * 앱(Flutter)이 꺼져도 이 서비스가 live.json 을 직접 폴링해 카드를 갱신한다.
+ * 유지·종료 규칙은 [NowBarLifecycle], 문구는 [NowBarContent], 모양은 [NowBarStyles].
+ */
 class LiveActivityService : Service() {
     companion object {
         private const val CHANNEL_ID = "fmk_live_activity"
         private const val NOTIFICATION_ID = 424242
         private const val ACCENT = 0xFFE10600.toInt()
-        private const val DEMO_FIRST_LAP = 37
-        var demoRunning = false
-            private set
+        // 앱의 레이스 중 폴링 주기와 같다. Cloudflare 경유라 Vercel 요청 수와 무관하고,
+        // 세션이 진행 중이고 사용자가 Now Bar 를 켠 기기에서만 돈다(시간당 360건).
+        private const val POLL_SECONDS = 10L
+        // home_widget 플러그인이 이 액션의 인텐트만 딥링크로 Flutter 에 넘긴다.
+        // 일반 ACTION_VIEW 로 열면 앱은 뜨지만 라이브 탭으로 가지 않았다.
+        private const val LAUNCH_ACTION = "es.antonborri.home_widget.action.LAUNCH"
         private var running = false
 
         fun status(context: Context): Map<String, Boolean> {
@@ -53,29 +62,24 @@ class LiveActivityService : Service() {
         fun start(context: Context, liveJsonUrl: String): Boolean {
             if (Build.VERSION.SDK_INT < 36 || !canStart(context)) return false
             if (running) return true
-            context.startForegroundService(Intent(context, LiveActivityService::class.java)
-                .putExtra("liveJsonUrl", liveJsonUrl))
+            // 시스템이 서비스를 되살릴 때(최근 앱에서 밀어 종료 등)는 인텐트 없이 오므로 저장해 둔다.
+            context.getSharedPreferences("now_bar", Context.MODE_PRIVATE).edit()
+                .putString("liveJsonUrl", liveJsonUrl).putBoolean("active", true).apply()
+            context.startForegroundService(Intent(context, LiveActivityService::class.java))
             return true
         }
 
         fun stop(context: Context) {
             context.stopService(Intent(context, LiveActivityService::class.java))
         }
-
-        fun startDemo(context: Context): Boolean {
-            if (Build.VERSION.SDK_INT < 36 || !canStart(context) || running) return false
-            context.startForegroundService(Intent(context, LiveActivityService::class.java)
-                .putExtra("demo", true))
-            return true
-        }
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var executor: ScheduledExecutorService? = null
     private var destroyed = false
-    private var lastSuccess = System.currentTimeMillis()
+    private var lifecycle = NowBarLifecycle(System.currentTimeMillis())
     private var localizedRace = ""
-    private var localizedSession = ""
+    private var myDriver: String? = null
     private var names = JSONObject()
     private var teamColors = JSONObject()
     private var design = NowBarDesign.AUTO
@@ -83,47 +87,44 @@ class LiveActivityService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Build.VERSION.SDK_INT < 36 || intent == null || !canStart(this)) {
+        val prefs = getSharedPreferences("now_bar", MODE_PRIVATE)
+        val url = prefs.getString("liveJsonUrl", null)
+        if (Build.VERSION.SDK_INT < 36 || !prefs.getBoolean("active", false) ||
+            url.isNullOrBlank() || !canStart(this)) {
             stopCleanly()
             return START_NOT_STICKY
         }
-        if (running) return START_NOT_STICKY
+        if (running) return START_STICKY
         running = true
-        demoRunning = intent.getBooleanExtra("demo", false)
-        val prefs = getSharedPreferences("now_bar", MODE_PRIVATE)
+        lifecycle = NowBarLifecycle(System.currentTimeMillis())
         localizedRace = prefs.getString("raceName", "").orEmpty()
-        localizedSession = prefs.getString("sessionName", "").orEmpty()
+        myDriver = prefs.getString("myDriver", null)
         names = runCatching { JSONObject(prefs.getString("driverNames", "{}") ?: "{}") }.getOrDefault(JSONObject())
         teamColors = runCatching { JSONObject(prefs.getString("driverColors", "{}") ?: "{}") }.getOrDefault(JSONObject())
         design = NowBarDesign.from(prefs.getString("design", null))
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Now Bar 경기 정보",
             NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "레이스·스프린트 실시간 상위 3명과 랩 수"
+            description = "세션 진행 상황(랩·남은 시간·선두·깃발)"
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
         })
-        val initial = notification(if (demoRunning) NowBarContent.demo(DEMO_FIRST_LAP)
-            else NowBarContent.LiveData(true, localizedRace, localizedSession, 0, 0, emptyList()))
-        startForeground(NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        try {
+            startForeground(NOTIFICATION_ID, placeholder(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (_: Exception) {
+            // 백그라운드에서 되살아났는데 시스템이 포그라운드 승격을 막은 경우 등.
+            stopCleanly()
+            return START_NOT_STICKY
+        }
         // OEM eligibility is not a guarantee. Remove unpromoted notifications instead of
         // retaining an ordinary notification fallback. A brief initial card is OS-managed.
         handler.postDelayed({ verifyPromotion() }, 2000)
-        if (demoRunning) {
-            // 랩을 15초마다 올려 진행 바·칩이 실제로 갱신되는 모습을 확인한다.
-            for (step in 1..7) handler.postDelayed({ postDemoLap(DEMO_FIRST_LAP + step) }, step * 15_000L)
-            handler.postDelayed({ stopCleanly() }, 120_000)
-        } else {
-            val url = intent.getStringExtra("liveJsonUrl")
-            if (url.isNullOrBlank()) stopCleanly()
-            else {
-                executor = Executors.newSingleThreadScheduledExecutor().also {
-                    it.scheduleWithFixedDelay({ poll(url) }, 0, 20, TimeUnit.SECONDS)
-                }
-            }
+        executor = Executors.newSingleThreadScheduledExecutor().also {
+            it.scheduleWithFixedDelay({ poll(url) }, 0, POLL_SECONDS, TimeUnit.SECONDS)
         }
-        return START_NOT_STICKY
+        // 프로세스가 죽어도 진행 중이던 카드를 이어 가도록 되살아난다(prefs 의 active·url 로 복원).
+        return START_STICKY
     }
 
     private fun verifyPromotion() {
@@ -136,72 +137,85 @@ class LiveActivityService : Service() {
         }
     }
 
-    private fun postDemoLap(lap: Int) {
-        if (destroyed) return
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, notification(NowBarContent.demo(lap)))
-    }
-
-    private fun notification(content: NowBarContent.LiveData): Notification {
-        if (Build.VERSION.SDK_INT < 36) {
-            throw IllegalStateException("Now Bar requires Android 16")
-        }
+    private fun baseBuilder(): Notification.Builder {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).apply {
-            action = Intent.ACTION_VIEW
+            action = LAUNCH_ACTION
             data = Uri.parse("fmkwidget://live")
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val dismiss = PendingIntent.getBroadcast(this, 1, Intent(this, NowBarDismissReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val builder = Notification.Builder(this, CHANNEL_ID)
+        return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setSubText("LIVE")
             .setColor(ACCENT)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setContentIntent(open)
             .setDeleteIntent(dismiss)
+            .addAction(Notification.Action.Builder(null, "라이브 센터", open).build())
             .addAction(Notification.Action.Builder(null, "표시 중지", dismiss).build())
             .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+    }
+
+    /** 첫 스냅샷을 받기 전(보통 1초 이내) 잠깐 보이는 카드. */
+    private fun placeholder(): Notification = baseBuilder()
+        .setContentTitle(NowBarContent.shortGp(localizedRace).ifBlank { "F1 라이브" })
+        .setContentText(NowBarContent.WAITING)
+        .setShortCriticalText("LIVE")
+        .build()
+
+    private fun notification(content: NowBarContent.LiveData): Notification {
+        val builder = baseBuilder()
         NowBarStyles.apply(this, builder, content, design, teamColors)
         return builder.build()
     }
 
     private fun poll(url: String) {
-        if (!canStart(this) || System.currentTimeMillis() - lastSuccess > 180_000) {
+        if (!canStart(this)) {
             handler.post { stopCleanly() }
             return
         }
-        val data = runCatching { fetch(url) }.getOrNull() ?: return
-        lastSuccess = System.currentTimeMillis()
-        handler.post {
-            if (destroyed) return@post
-            if (!data.live || !canStart(this)) {
-                stopCleanly()
-                return@post
+        val snapshot = runCatching { fetch(url) }.getOrNull()
+        handler.post { onSnapshot(snapshot) }
+    }
+
+    private fun onSnapshot(snapshot: JSONObject?) {
+        if (destroyed) return
+        val now = System.currentTimeMillis()
+        if (snapshot == null) {
+            // 통신이 끊겨도 마지막 정보를 그대로 둔다(빈 카드·오류 문구 금지).
+            if (!lifecycle.onFailure(now)) stopCleanly()
+            return
+        }
+        val data = NowBarContent.parse(snapshot, names, localizedRace, myDriver)
+        val endedAt = runCatching { Instant.parse(snapshot.optString("endedAt")).toEpochMilli() }.getOrNull()
+        when (lifecycle.onData(data, endedAt, now)) {
+            NowBarLifecycle.Action.REMOVE -> stopCleanly()
+            NowBarLifecycle.Action.UNCHANGED -> Unit
+            NowBarLifecycle.Action.SHOW -> {
+                try {
+                    getSystemService(NotificationManager::class.java)
+                        .notify(NOTIFICATION_ID, notification(data))
+                } catch (_: SecurityException) {
+                    stopCleanly()
+                    return
+                }
+                handler.postDelayed({ verifyPromotion() }, 1000)
             }
-            try {
-                getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, notification(data))
-            } catch (_: SecurityException) {
-                stopCleanly()
-                return@post
-            }
-            handler.postDelayed({ verifyPromotion() }, 1000)
         }
     }
 
-    private fun fetch(url: String): NowBarContent.LiveData? {
+    private fun fetch(url: String): JSONObject? {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 8000
         }
         try {
             if (connection.responseCode != 200) return null
-            val snapshot = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                .optJSONObject("snapshot") ?: return null
-            return NowBarContent.parse(snapshot, names, localizedRace, localizedSession)
+            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                .optJSONObject("snapshot")
         } finally {
             connection.disconnect()
         }
@@ -210,7 +224,8 @@ class LiveActivityService : Service() {
     private fun stopCleanly() {
         destroyed = true
         running = false
-        demoRunning = false
+        // 스스로 끝낸 카드는 시스템이 되살리지 않게 한다(세션 종료·취소·사용자 끄기).
+        getSharedPreferences("now_bar", MODE_PRIVATE).edit().putBoolean("active", false).apply()
         handler.removeCallbacksAndMessages(null)
         executor?.shutdownNow()
         executor = null
@@ -221,8 +236,9 @@ class LiveActivityService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) = stopCleanly()
 
     override fun onDestroy() {
+        // 시스템이 프로세스를 죽일 때는 onDestroy 가 불리지 않는다. 여기로 오는 건
+        // stopService·stopSelf 같은 의도된 종료뿐이라 active 를 내려도 된다.
         stopCleanly()
         super.onDestroy()
     }
-
 }

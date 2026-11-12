@@ -9,17 +9,18 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
+import android.util.Log
 import org.json.JSONObject
+import java.time.Instant
 
 /**
- * 시안별 Now Bar 표현. Live Update 는 커스텀 RemoteViews·colorized 가 금지라
- * 시스템 템플릿(BigText / Progress / Metric) 선택과 문구 길이, 아이콘이 디자인의 전부다.
+ * Now Bar 표현. Live Update 는 커스텀 RemoteViews·colorized 가 금지라
+ * 시스템 템플릿(Metric / Progress / BigText) 선택과 문구 길이, 아이콘이 디자인의 전부다.
+ * 2026-11 시안 비교에서 Metric 으로 확정했고, Android 16 기기는 진행 바로 대신한다.
  */
 internal object NowBarStyles {
     private const val ACCENT = 0xFFE10600.toInt()
+    private const val SAFETY_CAR = 0xFFF5B301.toInt()
 
     fun apply(
         context: Context,
@@ -27,61 +28,73 @@ internal object NowBarStyles {
         data: NowBarContent.LiveData,
         design: NowBarDesign,
         teamColors: JSONObject,
+        now: Long = System.currentTimeMillis(),
     ) {
-        val leaderColor = data.leaderCode?.let { teamColors.optInt(it, 0) }?.takeIf { it != 0 }
-        when (design.resolve(Build.VERSION.SDK_INT)) {
-            NowBarDesign.CLASSIC -> classic(builder, data)
-            NowBarDesign.METRIC -> if (!metric(builder, data)) progress(context, builder, data, leaderColor)
-            else -> progress(context, builder, data, leaderColor)
-        }
-        if (design.resolve(Build.VERSION.SDK_INT) != NowBarDesign.CLASSIC) {
-            data.leaderCode?.let { code ->
-                builder.setLargeIcon(Icon.createWithBitmap(leaderBadge(code, leaderColor ?: ACCENT)))
+        builder.setContentTitle(data.title).setContentText(data.text)
+        applyChip(builder, data, now)
+
+        val leaderColor = data.leader?.code?.let { teamColors.optInt(it, 0) }?.takeIf { it != 0 }
+        if (design.resolve(Build.VERSION.SDK_INT) == NowBarDesign.METRIC && metric(builder, data, now)) return
+
+        // Android 16 대체 표현: 레이스 진행 중이면 랩 진행 바, 그 밖엔 순위 표.
+        builder.setSubText(if (data.phase == NowBarContent.Phase.RUNNING) "LIVE" else null)
+        if (data.raceLike && data.total > 0 && data.phase == NowBarContent.Phase.RUNNING) {
+            val color = when (data.flag) {
+                NowBarContent.Flag.RED -> ACCENT
+                null -> leaderColor ?: ACCENT
+                else -> SAFETY_CAR
             }
+            builder.setStyle(
+                Notification.ProgressStyle()
+                    .setProgressSegments(listOf(Notification.ProgressStyle.Segment(data.total).setColor(color)))
+                    .setProgress(data.lap.coerceIn(0, data.total))
+                    .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_nowbar_car))
+                    .setStyledByProgress(true)
+            )
+        } else {
+            builder.setStyle(Notification.BigTextStyle().bigText(table(data)))
         }
-    }
-
-    private fun classic(builder: Notification.Builder, data: NowBarContent.LiveData) {
-        val styled = SpannableString(data.text)
-        if (data.text.startsWith("1 ")) styled.setSpan(ForegroundColorSpan(ACCENT), 0, 1,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        builder.setContentTitle(data.title)
-            .setContentText(data.text.replace('\n', ' '))
-            .setStyle(Notification.BigTextStyle().bigText(styled))
-            .setShortCriticalText(data.chip)
-    }
-
-    /** 랩 진행을 실제 막대로. 막대 색은 선두 팀 컬러, 끝을 달리는 트래커는 차 아이콘. */
-    private fun progress(
-        context: Context,
-        builder: Notification.Builder,
-        data: NowBarContent.LiveData,
-        leaderColor: Int?,
-    ) {
-        builder.setContentTitle(data.compactTitle)
-            .setContentText(data.compactText)
-            .setShortCriticalText(data.compactChip)
-        if (data.total <= 0) {
-            builder.setStyle(Notification.BigTextStyle().bigText(data.tableText))
-            return
-        }
-        builder.setStyle(
-            Notification.ProgressStyle()
-                .setProgressSegments(listOf(
-                    Notification.ProgressStyle.Segment(data.total).setColor(leaderColor ?: ACCENT)))
-                .setProgress(data.lap.coerceIn(0, data.total))
-                .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_nowbar_car))
-                .setStyledByProgress(true)
-        )
+        data.leader?.let { builder.setLargeIcon(Icon.createWithBitmap(leaderBadge(it.code, leaderColor ?: ACCENT))) }
     }
 
     /**
-     * Android 17 MetricStyle: LAP · 선두 · 2위 간격 세 칸.
-     * compileSdk 가 36 이라 리플렉션으로 만든다(공개 API — 숨김 API 제한 대상 아님).
-     * compileSdk 37 로 올리면 직접 호출로 바꿀 것. 실패하면 false → 진행 바로 대체.
+     * 칩 = 상태바 Info Chip 과 잠금화면 알약 둘째 줄. 시간제 세션은 문자열 대신
+     * 시스템 카운트다운을 써서 폴링 주기(10초)와 무관하게 매초 흐르게 한다.
      */
-    private fun metric(builder: Notification.Builder, data: NowBarContent.LiveData): Boolean {
+    private fun applyChip(builder: Notification.Builder, data: NowBarContent.LiveData, now: Long) {
+        val chip = data.chip
+        val remaining = data.remainingMs
+        if (chip == null && remaining != null) {
+            builder.setShortCriticalText(null)
+                .setWhen(now + remaining)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setShowWhen(true)
+        } else {
+            builder.setShortCriticalText(chip ?: "LIVE")
+                .setUsesChronometer(false)
+                .setShowWhen(false)
+        }
+    }
+
+    private fun table(data: NowBarContent.LiveData): String {
+        val top = data.rows.take(3).map { r ->
+            val gap = if (data.raceLike && r.position > 1) "   ${r.interval}" else ""
+            "${r.position}   ${r.code}$gap"
+        }
+        val my = data.my?.let { "MY   ${it.code}   P${it.position}" }
+        return (top + listOfNotNull(my)).joinToString("\n").ifBlank { NowBarContent.WAITING }
+    }
+
+    /**
+     * Android 17 MetricStyle 세 칸.
+     * compileSdk 가 36 이라 리플렉션으로 만든다(공개 API — 숨김 API 제한 대상 아님).
+     * compileSdk 37 로 올리면 직접 호출로 바꿀 것. 실패하면 false → 대체 표현.
+     */
+    private fun metric(builder: Notification.Builder, data: NowBarContent.LiveData, now: Long): Boolean {
         if (Build.VERSION.SDK_INT < 37) return false
+        val metrics = data.metrics
+        if (metrics.isEmpty()) return false
         return runCatching {
             val metricCls = Class.forName("android.app.Notification\$Metric")
             val valueCls = Class.forName("android.app.Notification\$Metric\$MetricValue")
@@ -91,21 +104,22 @@ internal object NowBarStyles {
             val styleCls = Class.forName("android.app.Notification\$MetricStyle")
             val style = styleCls.getConstructor().newInstance()
             val add = styleCls.getMethod("addMetric", metricCls)
-            fun metric(value: String, label: String) =
-                add.invoke(style, metricCtor.newInstance(textCtor.newInstance(value), label))
-
-            metric(if (data.total > 0) "${data.lap}/${data.total}" else "—", "LAP")
-            data.rows.getOrNull(0)?.let { metric(it.code, "P1") }
-            data.rows.getOrNull(1)?.let { metric(it.interval, "P2 ${it.code}") }
+            for (m in metrics) {
+                val value = if (m.value == null && m.countdownMs != null) {
+                    // FORMAT_CHRONOMETER(2): "18:42" 처럼 매초 줄어드는 시계.
+                    Class.forName("android.app.Notification\$Metric\$TimeDifference")
+                        .getMethod("forTimer", Instant::class.java, Int::class.javaPrimitiveType)
+                        .invoke(null, Instant.ofEpochMilli(now + m.countdownMs), 2)
+                } else {
+                    textCtor.newInstance(m.value ?: "—")
+                }
+                add.invoke(style, metricCtor.newInstance(value, m.label))
+            }
             styleCls.getMethod("setCriticalMetric", Int::class.javaPrimitiveType).invoke(style, 0)
             // 세 칸이 이미 진행 중임을 말해 주므로 서브텍스트 "LIVE" 는 뺀다(2026-11 시안 결정).
-            builder.setContentTitle(data.compactTitle)
-                .setContentText(data.compactText)
-                .setShortCriticalText(data.compactChip)
-                .setSubText(null)
-                .setStyle(style as Notification.Style)
+            builder.setSubText(null).setStyle(style as Notification.Style)
             true
-        }.getOrDefault(false)
+        }.onFailure { Log.w("NowBar", "MetricStyle unavailable, falling back", it) }.getOrDefault(false)
     }
 
     /** 선두 드라이버 배지: 팀 컬러 원 + TLA. 공식 로고는 라이선스 문제로 쓰지 않는다. */

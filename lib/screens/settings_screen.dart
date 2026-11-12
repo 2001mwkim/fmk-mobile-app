@@ -1116,12 +1116,12 @@ class _DebugLiveActivityCard extends StatefulWidget {
 }
 
 class _DebugLiveActivityCardState extends State<_DebugLiveActivityCard> {
-  // 2026-11 Now Bar 디자인 시안 비교용. 바꾼 뒤 데모를 다시 시작해야 반영된다.
+  // Now Bar 표현 선택. 기본 '자동'이 출시 값이고 나머지는 기기별 모양 확인용이다.
+  // 실제 세션 없이 카드를 띄우려면 tools/nowbar_sim_server.mjs(가짜 live.json 서버)를 쓴다.
   static const _designLabels = {
     'auto': '자동 (17+ Metric · 16 진행 바)',
-    'progress': '진행 바',
     'metric': 'Metric (안드로이드 17)',
-    'classic': '기존 텍스트',
+    'progress': '진행 바',
   };
   String _design = 'auto';
 
@@ -1139,7 +1139,7 @@ class _DebugLiveActivityCardState extends State<_DebugLiveActivityCard> {
     await LiveActivityBridge.debugSetDesign(next);
     if (!mounted) return;
     setState(() => _design = next);
-    _showSnackBar(context, '시안: ${_designLabels[next]} — 데모를 다시 시작하세요');
+    _showSnackBar(context, '표현: ${_designLabels[next]} — 카드를 새로 띄울 때 적용됩니다');
   }
 
   @override
@@ -1148,36 +1148,17 @@ class _DebugLiveActivityCardState extends State<_DebugLiveActivityCard> {
       child: Column(
         children: [
           _DlRow(
-            label: 'Now Bar 시안',
+            label: 'Now Bar 표현',
             value: _designLabels[_design] ?? _design,
             showTopBorder: false,
             onTap: _cycleDesign,
           ),
           _DlRow(
-            label: 'Now Bar 데모 시작',
-            value: '켜기',
-            onTap: () async {
-              try {
-                final started = await LiveActivityBridge.debugStartDemo();
-                if (context.mounted) {
-                  _showSnackBar(
-                    context,
-                    started
-                        ? '데모 요청 완료 — 잠금화면에서 표시 여부를 확인하세요'
-                        : 'Now Bar 설정과 권한을 확인하세요. 이미 실행 중이면 중지 후 시도하세요.',
-                  );
-                }
-              } catch (_) {
-                if (context.mounted) _showSnackBar(context, '데모를 시작하지 못했습니다');
-              }
-            },
-          ),
-          _DlRow(
-            label: 'Now Bar 데모 중지',
-            value: '끄기',
+            label: 'Now Bar 카드 내리기',
+            value: '내리기',
             onTap: () async {
               await LiveActivityBridge.debugStop();
-              if (context.mounted) _showSnackBar(context, '데모 중지');
+              if (context.mounted) _showSnackBar(context, '카드를 내렸습니다');
             },
           ),
         ],
@@ -1259,8 +1240,8 @@ class _NowBarCardState extends State<_NowBarCard> with WidgetsBindingObserver {
             : !allowed
             ? '시스템 설정에서 앱 알림과 실시간 알림을 허용해주세요.'
             : enabled
-            ? '레이스·스프린트 진행 중 랩 수와 상위 3명을 표시합니다. 경기 시작 후 앱을 한 번 열어주세요.'
-            : '잠금화면에서 레이스·스프린트의 랩 수와 상위 3명을 확인하세요.');
+            ? '세션 진행 중 랩·남은 시간, 선두, 깃발 상황과 내 드라이버 순위를 표시합니다. 세션 시작 후 앱을 한 번 열어주세요.'
+            : '잠금화면에서 세션 진행 상황과 선두, 내 드라이버 순위를 확인하세요.');
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
