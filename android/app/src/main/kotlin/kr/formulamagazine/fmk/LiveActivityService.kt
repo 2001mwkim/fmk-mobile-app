@@ -39,6 +39,8 @@ class LiveActivityService : Service() {
         // home_widget 의 위젯 클릭 스트림에 얹었더니(LAUNCH 액션) 런처로 켠 앱에선
         // 신호가 Flutter 까지 오지 않는 경우가 있었다(2026-11 실기기 재현).
         const val EXTRA_OPEN_LIVE = "kr.formulamagazine.fmk.OPEN_LIVE"
+        // 기본(1.0)보다 한 단계 이상 키우면 잠금화면 알약에서 제목이 잘리기 시작한다.
+        private const val LARGE_FONT_SCALE = 1.15f
         private var running = false
 
         fun status(context: Context): Map<String, Boolean> {
@@ -190,7 +192,9 @@ class LiveActivityService : Service() {
             if (!lifecycle.onFailure(now)) stopCleanly()
             return
         }
-        val data = NowBarContent.parse(snapshot, names, localizedRace, myDriver)
+        // 글자 크기를 키운 기기는 짧은 제목을 쓴다(매 폴링마다 읽어 설정 변경을 따라간다).
+        val largeFont = resources.configuration.fontScale > LARGE_FONT_SCALE
+        val data = NowBarContent.parse(snapshot, names, localizedRace, myDriver, largeFont)
         val endedAt = runCatching { Instant.parse(snapshot.optString("endedAt")).toEpochMilli() }.getOrNull()
         when (lifecycle.onData(data, endedAt, now)) {
             NowBarLifecycle.Action.REMOVE -> stopCleanly()

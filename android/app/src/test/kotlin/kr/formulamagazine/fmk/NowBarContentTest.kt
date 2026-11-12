@@ -91,6 +91,19 @@ class NowBarContentTest {
         assertEquals("종료", q3Over.chip)
     }
 
+    @Test fun largeFontUsesTitlesWithoutGpName() {
+        fun compact(snapshot: JSONObject) =
+            NowBarContent.parse(snapshot, JSONObject(), "벨기에 그랑프리", "HAM", compact = true)
+        assertEquals("레이스 · P1 NOR", compact(race()).title)
+        assertEquals("세이프티카", compact(race().put("trackStatus", "4")).title)
+        assertEquals("우승 NOR", compact(race().put("status", "ended")).title)
+        assertEquals("퀄리파잉 Q1", compact(qualifying(1)).title)
+        assertEquals("Q1 종료", compact(qualifying(1).put("status", "ended")).title)
+        assertEquals("폴 NOR", compact(qualifying(3).put("status", "ended")).title)
+        // 칩·본문·세 칸은 그대로다.
+        assertEquals("12/57", compact(race()).chip)
+    }
+
     @Test fun endedRaceShowsWinnerAndPodium() {
         val data = parse(race().put("status", "ended"))
         assertEquals("레이스 종료 · 우승 NOR", data.title)

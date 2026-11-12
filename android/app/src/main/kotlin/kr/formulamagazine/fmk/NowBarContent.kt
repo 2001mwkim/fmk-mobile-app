@@ -50,6 +50,11 @@ internal object NowBarContent {
         val remainingMs: Long?,
         val rows: List<Row>,
         val myCode: String?,
+        /**
+         * 글자 크기를 키운 기기. 잠금화면 알약 폭은 그대로라 제목이 잘리므로
+         * ("상파울루 GP · P1 …", 2026-11 실기기 글자 크기 1.5) GP 이름을 뺀 짧은 제목을 쓴다.
+         */
+        val compact: Boolean = false,
     ) {
         val raceLike: Boolean get() = kind == Kind.RACE || kind == Kind.SPRINT
         val qualifyingLike: Boolean get() = kind == Kind.QUALIFYING || kind == Kind.SPRINT_QUALIFYING
@@ -85,7 +90,26 @@ internal object NowBarContent {
             if (kind == Kind.SPRINT_QUALIFYING) "스프린트 퀄리" else sessionLabel
         private val shortGp: String get() = shortGp(gp)
 
-        val title: String get() {
+        val title: String get() = if (compact) compactTitle else fullTitle
+
+        /** GP 이름 없이 지금 상황만. 둘째 줄(랩·"종료" 칩)이 나머지를 말해 준다. */
+        private val compactTitle: String get() {
+            val leaderCode = leader?.code
+            return when {
+                phase == Phase.ENDED -> leaderCode
+                    ?.let { "${if (qualifyingLike) "폴" else winnerWord()} $it" }
+                    ?: "${if (kind == Kind.SPRINT_QUALIFYING) "SQ" else endedLabel} 종료"
+                phase == Phase.BREAK -> "${segment ?: endedLabel} 종료"
+                flag != null -> flag.title
+                kind == Kind.QUALIFYING -> "퀄리파잉" + (segment?.let { " $it" } ?: "")
+                !raceLike -> shortSession.trim()
+                leaderCode == null -> sessionLabel
+                kind == Kind.SPRINT -> "스프린트 P1 $leaderCode"
+                else -> "레이스 · P1 $leaderCode"
+            }
+        }
+
+        private val fullTitle: String get() {
             val leaderCode = leader?.code
             return when {
                 // 결과 문구는 GP 이름을 빼야 우승자까지 한 줄에 들어간다. 잠금화면 알약은
@@ -211,7 +235,10 @@ internal object NowBarContent {
         return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 
-    internal fun parse(snapshot: JSONObject, names: JSONObject, gpName: String, myCode: String?): LiveData {
+    internal fun parse(
+        snapshot: JSONObject, names: JSONObject, gpName: String, myCode: String?,
+        compact: Boolean = false,
+    ): LiveData {
         val sessionType = snapshot.optString("sessionType")
         val sessionName = snapshot.optString("sessionName")
         val kind = kindOf(sessionType, sessionName)
@@ -256,6 +283,7 @@ internal object NowBarContent {
             remainingMs = parseClock(snapshot.optNullableString("remainingTime")),
             rows = rows,
             myCode = myCode?.trim()?.uppercase()?.ifBlank { null },
+            compact = compact,
         )
     }
 
