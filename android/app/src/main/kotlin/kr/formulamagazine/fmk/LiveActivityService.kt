@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -36,9 +35,10 @@ class LiveActivityService : Service() {
         // 앱의 레이스 중 폴링 주기와 같다. Cloudflare 경유라 Vercel 요청 수와 무관하고,
         // 세션이 진행 중이고 사용자가 Now Bar 를 켠 기기에서만 돈다(시간당 360건).
         private const val POLL_SECONDS = 10L
-        // home_widget 플러그인이 이 액션의 인텐트만 딥링크로 Flutter 에 넘긴다.
-        // 일반 ACTION_VIEW 로 열면 앱은 뜨지만 라이브 탭으로 가지 않았다.
-        private const val LAUNCH_ACTION = "es.antonborri.home_widget.action.LAUNCH"
+        // 카드 탭 → 라이브 탭. MainActivity 가 이 extra 를 보고 Flutter 에 직접 알린다.
+        // home_widget 의 위젯 클릭 스트림에 얹었더니(LAUNCH 액션) 런처로 켠 앱에선
+        // 신호가 Flutter 까지 오지 않는 경우가 있었다(2026-11 실기기 재현).
+        const val EXTRA_OPEN_LIVE = "kr.formulamagazine.fmk.OPEN_LIVE"
         private var running = false
 
         fun status(context: Context): Map<String, Boolean> {
@@ -138,11 +138,12 @@ class LiveActivityService : Service() {
     }
 
     private fun baseBuilder(): Notification.Builder {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).apply {
-            action = LAUNCH_ACTION
-            data = Uri.parse("fmkwidget://live")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
+        // 인텐트에 data URI 를 붙이지 않는다. Flutter 가 data 가 있는 인텐트를 딥링크로
+        // 받아 새 라우트(홈 화면)를 한 겹 더 쌓아서, 라이브 탭으로 바꾼 직후 홈으로
+        // 덮였다. CLEAR_TOP 도 뺀다 — 실행 중인 화면을 그대로 두고 onNewIntent 만 받는다.
+        val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).apply {
+            putExtra(EXTRA_OPEN_LIVE, true)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val dismiss = PendingIntent.getBroadcast(this, 1, Intent(this, NowBarDismissReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

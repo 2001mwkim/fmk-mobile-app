@@ -30,6 +30,16 @@ class LiveActivityBridge with WidgetsBindingObserver {
   static void bindTo(LiveSessionController controller) {
     if (!isAndroid || _controller != null) return;
     _controller = controller;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'openLive') openLiveRequested.value = true;
+    });
+    // 카드 탭으로 앱이 새로 켜진 경우(콜드 스타트)는 네이티브가 기억해 둔다.
+    _channel
+        .invokeMethod<bool>('consumeOpenLive')
+        .then((pending) {
+          if (pending == true) openLiveRequested.value = true;
+        })
+        .catchError((Object _) {});
     WidgetsBinding.instance.addObserver(_observer);
     controller.addListener(_queueSync);
     _queueSync();
@@ -38,6 +48,16 @@ class LiveActivityBridge with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _queueSync();
+  }
+
+  /// Now Bar 카드(또는 "라이브 센터" 버튼)를 탭했다는 신호. 메인 셸이 듣고
+  /// 라이브 탭으로 옮긴 뒤 [consumeOpenLive] 로 내린다.
+  static final ValueNotifier<bool> openLiveRequested = ValueNotifier(false);
+
+  static bool consumeOpenLive() {
+    final requested = openLiveRequested.value;
+    openLiveRequested.value = false;
+    return requested;
   }
 
   static void _queueSync() {

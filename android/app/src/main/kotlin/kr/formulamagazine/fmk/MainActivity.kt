@@ -16,10 +16,28 @@ class MainActivity : FlutterActivity() {
     // 전방향 허용. screenOrientation 은 매니페스트 리소스로 설정별 분기가 안 되므로
     // (릴리스 lint: ManifestResource) 런타임에서 처리한다. smallestScreenWidthDp 는
     // 기기 고정값이라 onCreate 1회 판정으로 충분하다.
+    private var liveActivityChannel: MethodChannel? = null
+    // Now Bar 카드 탭으로 앱이 새로 켜진 경우. Flutter 가 준비되면 한 번 가져간다.
+    private var pendingOpenLive = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 시스템이 액티비티를 복원할 때(savedInstanceState != null)는 옛 인텐트가
+        // 다시 오므로 탭으로 치지 않는다.
+        if (savedInstanceState == null &&
+            intent?.getBooleanExtra(LiveActivityService.EXTRA_OPEN_LIVE, false) == true) {
+            pendingOpenLive = true
+        }
         if (resources.configuration.smallestScreenWidthDp >= 600) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(LiveActivityService.EXTRA_OPEN_LIVE, false)) {
+            val channel = liveActivityChannel
+            if (channel != null) channel.invokeMethod("openLive", null) else pendingOpenLive = true
         }
     }
 
@@ -29,8 +47,13 @@ class MainActivity : FlutterActivity() {
         // 라이브 액티비티(Now Bar) 제어 채널. Dart(LiveActivityBridge)가
         // 라이브 세션 시작/종료에 맞춰 포그라운드 서비스를 켜고 끈다.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LIVE_ACTIVITY_CHANNEL)
+            .also { liveActivityChannel = it }
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "consumeOpenLive" -> {
+                        result.success(pendingOpenLive)
+                        pendingOpenLive = false
+                    }
                     "start" -> {
                         val url = call.argument<String>("liveJsonUrl")
                         if (url.isNullOrBlank()) {

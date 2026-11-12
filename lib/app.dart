@@ -13,6 +13,7 @@ import 'screens/settings_screen.dart';
 import 'screens/standings_screen.dart';
 import 'services/app_theme_controller.dart';
 import 'services/fmk_home_widget_bridge.dart';
+import 'services/live_activity_service.dart';
 import 'services/app_update_service.dart';
 import 'services/error_reporting.dart';
 import 'theme/app_colors.dart';
@@ -94,6 +95,8 @@ class _MainShellState extends State<MainShell> {
       null,
     ];
     _bindWidgetLaunch();
+    LiveActivityBridge.openLiveRequested.addListener(_openLiveFromNowBar);
+    _openLiveFromNowBar();
     // 테마 전환 리마운트 직후라면 설정 화면을 즉시(무애니메이션) 복원한다 —
     // 사용자는 설정에서 테마를 바꿨는데 홈으로 튕기면 어색하다.
     if (appThemeController.consumeReopenSettings()) {
@@ -205,6 +208,7 @@ class _MainShellState extends State<MainShell> {
     // 있는데(무해), 그건 앱 코드에서 못 잡으므로 main.dart 의 Sentry
     // beforeSend(_isBenignStreamCancel) 에서 걸러낸다.
     _widgetClickSub?.cancel();
+    LiveActivityBridge.openLiveRequested.removeListener(_openLiveFromNowBar);
     super.dispose();
   }
 
@@ -217,6 +221,13 @@ class _MainShellState extends State<MainShell> {
       // 테스트/플러그인 미등록 환경의 채널 오류는 조용히 무시.
       onError: (Object _) {},
     );
+  }
+
+  /// Now Bar 카드 탭 → 라이브 탭. 설정 등 위에 쌓인 화면은 닫는다.
+  void _openLiveFromNowBar() {
+    if (!mounted || !LiveActivityBridge.consumeOpenLive()) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _onTabSelected(3);
   }
 
   void _handleWidgetUri(Uri? uri) {

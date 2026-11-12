@@ -11,7 +11,6 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.util.Log
 import org.json.JSONObject
-import java.time.Instant
 
 /**
  * Now Bar 표현. Live Update 는 커스텀 RemoteViews·colorized 가 금지라
@@ -107,9 +106,16 @@ internal object NowBarStyles {
             for (m in metrics) {
                 val value = if (m.value == null && m.countdownMs != null) {
                     // FORMAT_CHRONOMETER(2): "18:42" 처럼 매초 줄어드는 시계.
+                    // java.time.Instant 를 코드에서 직접 쓰면 core library desugaring 이
+                    // j$.time.Instant 로 바꿔치기해 시스템 메서드 시그니처와 어긋난다
+                    // (NoSuchMethodException 으로 Metric 전체가 대체 표현으로 떨어졌다).
+                    // 문자열로 찾은 플랫폼 클래스는 바뀌지 않는다.
+                    val instantCls = Class.forName("java.time.Instant")
+                    val end = instantCls.getMethod("ofEpochMilli", Long::class.javaPrimitiveType)
+                        .invoke(null, now + m.countdownMs)
                     Class.forName("android.app.Notification\$Metric\$TimeDifference")
-                        .getMethod("forTimer", Instant::class.java, Int::class.javaPrimitiveType)
-                        .invoke(null, Instant.ofEpochMilli(now + m.countdownMs), 2)
+                        .getMethod("forTimer", instantCls, Int::class.javaPrimitiveType)
+                        .invoke(null, end, 2)
                 } else {
                     textCtor.newInstance(m.value ?: "—")
                 }
