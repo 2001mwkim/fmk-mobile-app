@@ -1,43 +1,133 @@
-# Android Now Bar
+# Android Now Bar — 동작 규칙과 삼성 검증 TC
 
-The feature is opt-in under Settings → Now Bar → Now Bar 경기 정보. Native
-preferences default to disabled. It currently tracks live races and sprints.
-Open the app after the session starts to begin tracking; once started, the
-foreground service polls every 20 seconds even when Flutter is backgrounded.
-It does not remotely launch an activity while the app is closed.
+삼성 Now Bar(One UI 8+, Android 16 Live Updates) 카드의 동작 규칙, 삼성 Allowlist
+검증 TC 와의 대응, 실제 세션 없이 시나리오를 돌리는 방법을 적는다.
 
-Content follows the iOS Live Activity: localized GP/session, lap count, and top
-three driver names and intervals. The compact chip shows the current lap.
-Android's BigTextStyle owns layout, typography, and available space; custom
-RemoteViews are not used because they are ineligible for Live Updates.
+- 문구: `android/.../NowBarContent.kt` (단위 테스트 `NowBarContentTest`)
+- 유지·종료 규칙: `android/.../NowBarLifecycle.kt` (`NowBarLifecycleTest`)
+- 모양: `android/.../NowBarStyles.kt` — Android 17 은 MetricStyle 세 칸, 16 은 진행 바
+- 서비스: `android/.../LiveActivityService.kt` — live.json 을 10초마다 직접 폴링
+- 시작 신호: `lib/services/live_activity_service.dart` (`LiveActivityBridge`)
 
-Samsung Android 16+, notification/channel permission, and promoted notification
-permission are required. These checks do not prove Now Bar rendering. The
-service checks FLAG_PROMOTED_ONGOING after posting and removes the notification
-if it was not promoted. There may be a brief OS-managed initial notification;
-there is no persistent ordinary-notification fallback. The flag itself also
-does not certify that a particular lock-screen surface is visible.
+## 동작 규칙
 
-## Device verification (still required)
+| 상황 | 동작 |
+|---|---|
+| 켜기 | 설정 › Now Bar › Now Bar 경기 정보. 기본 꺼짐(opt-in) |
+| 생성 | 세션이 라이브일 때 앱이 화면에 있으면 자동 생성. **앱이 꺼져 있으면 생성되지 않는다** — 포그라운드 서비스는 앱이 화면에 있을 때만 시작할 수 있고 서버 푸시가 없다. 세션 시작 후 앱을 한 번 열어야 한다 |
+| 대상 세션 | 연습(FP), 퀄리파잉, 스프린트 퀄리파잉, 스프린트, 레이스 |
+| 갱신 | 생성된 뒤에는 앱을 닫거나 최근 앱에서 밀어도 서비스가 10초마다 갱신 |
+| 세션 종료 | 결과 문구로 **5분** 유지 후 자동 제거 |
+| 퀄리파잉 단계 사이 | "Q1 종료" 로 유지. 20분 안에 다음 단계가 안 열리면 제거 |
+| 레드 플래그 | "레드 플래그" 로 유지(연습·퀄리파잉은 피드 상태가 inactive 로 와도 유지) |
+| 세션 취소 | 제거. 폴링 2회 연속 확인하므로 최대 20초 걸린다 |
+| 통신 끊김 | 마지막 정보를 그대로 유지. 10분 넘게 못 받으면 제거 |
+| 끄기 | 앱 설정 OFF, 카드의 "표시 중지", 카드 밀어서 닫기 → 즉시 제거하고 설정도 꺼진다 |
+| 탭 | 카드 또는 "라이브 센터" 버튼 → 앱의 라이브 탭 |
+| 승격 실패 | 시스템이 Live Update 로 승격하지 않으면 일반 알림으로 남기지 않고 제거 |
 
-- Use a Samsung device with developer overrides disabled.
-- Enable the app setting and allow notifications/live notifications in system settings.
-- In a debug build, tap Now Bar 데모 시작. The demo lasts two minutes and requires
-  the same opt-in and permissions as real tracking. Verify collapsed/expanded
-  Now Bar, Korean names, lap count, light/dark themes, and tap-to-live navigation.
-- If promotion fails, check 상태 다시 확인. Toggle off/on to retry after changing
-  system settings. Do not report support based on canPostPromotedNotifications alone.
-- Check switch-off, 표시 중지, notification dismissal, session end, permission
-  revocation, and loss of network. Dismissal disables the saved preference;
-  network failure stops the service after roughly three minutes.
-- Check an older/non-Samsung device: no service or ordinary fallback should start.
-- Check real race updates while the app is backgrounded. Debug defaults to a
-  local live endpoint; use LIVE_JSON_URL pointing at a reachable collector for
-  real-data testing. The static demo needs no collector.
+## 표시 문구 (실제 구현)
 
-Restoring the dataSync foreground service also restores the corresponding Play
-Console foreground-service declaration requirement for the next store release.
-Android's dataSync timeout is handled by stopping the service.
+GP 이름은 "그랑프리" 를 "GP" 로 줄이고 드라이버는 TLA 로 쓴다. 잠금화면 알약은
+"제목 / 칩" 두 줄이라 제목이 선두·깃발·결과를, 칩이 랩·남은 시간을 맡는다.
 
-References: https://developer.android.com/develop/ui/views/notifications/live-update
-and https://developer.android.com/develop/background-work/services/fgs/timeout
+| 상태 | 제목 | 칩(상태바·알약 둘째 줄) | Metric 세 칸 |
+|---|---|---|---|
+| 레이스 | 상파울루 GP · P1 NOR | 12/71 | LAP 12/71 · P1 NOR · MY HAM P5 |
+| 스프린트 | 상파울루 GP 스프린트 · P1 NOR | 12/24 | 위와 같음 |
+| 퀄리파잉 | 상파울루 GP Q1 · P1 NOR | 남은 시간 카운트다운 | Q1 남은 시간 17:42 · P1 NOR · MY HAM P5 |
+| 스프린트 퀄리파잉 | 상파울루 GP SQ1 · P1 NOR | 남은 시간 카운트다운 | SQ1 남은 시간 … |
+| 연습 | 상파울루 GP FP1 · P1 NOR | 남은 시간 카운트다운 | 남은 시간 58:10 · P1 NOR · MY HAM P5 |
+| 세이프티카 | 상파울루 GP · 세이프티카 | SC | 변화 없음 |
+| VSC | 상파울루 GP · VSC (해제 중: VSC 종료) | VSC | 변화 없음 |
+| 레드 플래그 | 상파울루 GP · 레드 플래그 | 적기 | 시간제 세션은 멈춘 시간을 고정 표시 |
+| 퀄리파잉 단계 사이 | 상파울루 GP · Q1 종료 | Q1 종료 | 단계 Q1 종료 · P1 · MY |
+| 레이스 종료 | 레이스 종료 · 우승 VER | 종료 | 우승 VER · P2 NOR · MY HAM P4 |
+| 퀄리파잉 종료 | 퀄리파잉 종료 · 폴 포지션 VER | 종료 | 폴 포지션 VER · P2 · MY |
+
+- MY DRIVER 를 고르지 않았거나 MY DRIVER 가 선두면 셋째 칸은 2위(레이스는 앞차 간격 `P2 VER +1.017`).
+- 옐로 플래그는 구간 단위로 잦아 카드에 올리지 않는다.
+- Android 16 기기(진행 바 표현)는 같은 제목·칩에 랩 진행 막대와 "NOR · VER +1.0 · LEC +1.2 · MY HAM P5" 한 줄을 쓴다.
+
+## 삼성 검증 TC 대응
+
+엑셀 "Now bar Testcase" 시트의 서비스별 TC(TC-01~19)를 실제 구현 기준으로 맞춘 결과.
+`N` = 5분.
+
+| ID | 실제 동작 | TC 가정과 다른 점 |
+|---|---|---|
+| TC-01 | 레이스 시작 → 생성. "상파울루 GP · P1 NOR" / 칩 "1/71" | "{GP명} 레이스"·"LAP 1/57" 형식이 아님. **앱이 실행 중이어야 생성** |
+| TC-02 | "상파울루 GP Q1 · P1 NOR" / 남은 시간 카운트다운 | "퀄리파잉 Q1" 대신 "Q1" |
+| TC-03 | 미생성 | — |
+| TC-04 | 칩·첫 칸 "12/71" → "13/71" | "LAP" 은 칸 라벨로만 표시 |
+| TC-05 | 제목 "… · 세이프티카"/"… · VSC", 칩 "SC"/"VSC" → 복귀 | — |
+| TC-06 | 제목 "… · 레드 플래그", 칩 "적기" → 복귀 | "· 세션 중단" 은 뺐다(알약에서 잘림) |
+| TC-07 | Q1 → "Q1 종료" → Q2 → "Q2 종료" → Q3, 남은 시간 갱신 | 단계 사이에 "Qn 종료" 가 낀다 |
+| TC-08 | 제목 선두 TLA, 셋째 칸 MY HAM P5 → P4 | — |
+| TC-09 | GP, 랩/남은 시간, 선두, MY 순위, 깃발 | 레이스는 세션명을 생략(랩 칩이 대신함) |
+| TC-10 | 펼치면 세 칸(LAP · P1 · MY) + 버튼 2개 | **Top3·선두와의 간격·남은 랩은 없다** — MetricStyle 은 세 칸이 한도 |
+| TC-11 | 카드/"라이브 센터" 탭 → 라이브 탭 | — |
+| TC-12 | "레이스 종료 · 우승 VER"(퀄리: "퀄리파잉 종료 · 폴 포지션 VER") → 5분 뒤 제거 | 결과 문구에 GP 이름 없음 |
+| TC-13 | 5분 동안 결과 유지 | — |
+| TC-14 | 즉시 제거, 다시 켜기 전엔 재생성 없음 | — |
+| TC-15 | 시작 전 미생성 / 취소 시 제거 | 즉시가 아니라 **최대 20초** |
+| TC-16 | 결과 문구 → 5분 뒤 제거 | — |
+| TC-17 | 마지막 정보 유지 → 복구 후 갱신 | 10분 넘게 끊기면 제거 |
+| TC-18 | 유지·갱신 | — |
+| TC-19 | 미생성, 설정 카드에 권한 안내 | — |
+
+### 실기기 확인 현황 (2026-11-12, SM-S931N · One UI 9 · Android 17)
+
+확인함: TC-01, 04, 05, 06, 08, 12(레이스 문구와 5분 뒤 자동 제거), 13.
+아직 실기기로 못 봄: TC-02, 03, 07, 09~11, 14~19 와 삼성 공통 TC(C-01~15). 로직은
+단위 테스트로 덮여 있지만 영상 촬영 전에 한 번씩 돌려 봐야 한다.
+
+## 시뮬레이션 (실제 세션 없이 TC 돌리기)
+
+앱에는 시뮬레이션 코드가 없다. `tools/nowbar_sim_server.mjs` 가 collector 의
+`/live.json` 과 같은 모양을 단계별로 내보내고, 디버그 빌드의 기본 주소
+(`http://localhost:8787/live.json`)가 이 서버를 본다. 홈·라이브 센터·Now Bar 가 같은
+데이터를 보므로 TC-11(같은 정보 표시)과 앱 강제 종료·화면 꺼짐 TC 를 그대로 찍을 수 있다.
+
+```bash
+node tools/nowbar_sim_server.mjs          # 노트북, 8787 포트 (MY 드라이버 기본 HAM, --my=VER 로 변경)
+adb reverse tcp:8787 tcp:8787             # 폰 localhost:8787 → 노트북 (USB 연결 유지)
+flutter build apk --debug                 # LIVE_JSON_URL 을 주지 않는다
+adb shell settings put secure enable_notification_nowbar_test 1   # Allowlist 등재 전 필수
+```
+
+서버 터미널 명령(같은 이름으로 `curl localhost:8787/sim/<명령>` 도 된다):
+
+| 명령 | 내용 |
+|---|---|
+| `race` | 시작 → 랩 12 → 13 → SC → 그린 → VSC → 해제 → 레드 플래그 → 재개 → 순위 변동 → 체커기 |
+| `quali` | Q1 → Q1 종료 → Q2 → Q2 종료 → Q3 → 종료(폴 포지션) |
+| `sprint` / `fp` | 스프린트 / FP1(레드 플래그 중단 포함) |
+| `cancel` | 세션 진행 → 취소(TC-15) |
+| `redend` | 레이스 → 레드 플래그 → 재개 없이 종료(TC-16) |
+| `n` 또는 빈 줄 / `p` | 다음 / 이전 단계 |
+| `idle` | 세션 없음 |
+| `off` | 서버가 503 을 돌려준다(통신 장애 흉내), 다시 치면 복구 |
+
+주의:
+
+- 앱에서 MY DRIVER 를 서버의 `--my` 와 같은 드라이버(기본 해밀턴)로 골라야 TC-08 의 P5→P4 가 보인다.
+- 앱은 세션 창 밖에서 5분마다만 폴링한다. 시나리오를 시작한 뒤 앱을 다시 열거나
+  당겨서 새로고침하면 바로 반영된다.
+- **TC-17(비행기 모드)**: `adb reverse` 는 USB 라서 비행기 모드로 끊기지 않는다. 진짜
+  비행기 모드로 찍으려면 서버를 Wi-Fi 로 열고
+  `--dart-define=LIVE_JSON_URL=http://<노트북 IP>:8787/live.json` 로 빌드한다(같은 공유기,
+  Windows 방화벽 8787 허용). USB 로 찍을 때는 서버 `off` 로 장애를 흉내 낼 수 있지만
+  이는 실제 비행기 모드가 아니므로 영상에서 구분해 적는다.
+- Allowlist 등재 전에는 숨은 설정(`enable_notification_nowbar_test`)을 켜야 카드가 보인다.
+  촬영이 끝나면 `0` 으로 되돌린다.
+
+## 릴리스 전 확인
+
+- dataSync 포그라운드 서비스를 다시 선언했으므로 Play Console 의 포그라운드 서비스
+  선언(용도 설명·영상)이 다음 스토어 릴리스에 필요하다.
+- Android 의 dataSync 시간 제한(24시간 중 6시간)에 걸리면 `onTimeout` 에서 카드를 내린다.
+- 폴링은 Now Bar 를 켠 기기에서 세션 진행 중에만 시간당 360건, 전부 Cloudflare
+  (`live.formulamagazine.kr`)라 Vercel 한도와 무관하다.
+
+참고: https://developer.android.com/develop/ui/views/notifications/live-update
