@@ -584,6 +584,11 @@ class FmkHomeWidgetBridge {
           HomeWidget.saveWidgetData<int>('${key}Visible', row == null ? 0 : 1),
           HomeWidget.saveWidgetData<int>('${key}Pos', row?.position ?? i + 1),
           HomeWidget.saveWidgetData<String>('${key}Name', row?.name ?? ''),
+          // 2×2(콤팩트) 위젯용 약어 — 한글 이름은 2셀 폭에서 잘린다.
+          HomeWidget.saveWidgetData<String>(
+            '${key}Short',
+            row?.shortName ?? '',
+          ),
           HomeWidget.saveWidgetData<String>('${key}Pts', row?.points ?? ''),
           HomeWidget.saveWidgetData<String>(
             '${key}Change',
@@ -898,6 +903,7 @@ class FmkStandingsWidgetRow {
   const FmkStandingsWidgetRow({
     required this.position,
     required this.name,
+    required this.shortName,
     required this.points,
     required this.changeLabel,
     required this.changeColor,
@@ -906,6 +912,11 @@ class FmkStandingsWidgetRow {
 
   final int position;
   final String name;
+
+  /// 작은(2×2) 위젯용 약어 — 드라이버는 TLA('VER'), 팀은 팀 약어('MCL').
+  /// 한글 이름이 2셀 폭에서 잘린다는 사용자 제보(2026-11)로 추가.
+  /// 네이티브는 이 값이 비면(구버전 저장 데이터) [name] 으로 폴백한다.
+  final String shortName;
   final String points;
 
   /// 순위 탭과 같은 표기: '▲2'/'▼1'/'—', 변동 정보 없으면 빈 문자열.
@@ -923,6 +934,7 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
   FmkStandingsWidgetRow row({
     required int position,
     required String name,
+    required String shortName,
     required String teamKo,
     required num points,
     required int? change,
@@ -946,6 +958,7 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
     return FmkStandingsWidgetRow(
       position: position,
       name: name,
+      shortName: shortName,
       points: _formatWidgetPoints(points),
       changeLabel: label,
       changeColor: color,
@@ -959,6 +972,9 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
         row(
           position: d.position,
           name: d.driverKo,
+          // MY TEAM 위젯 소속 드라이버와 같은 규칙(매핑 없으면 성 앞 3글자).
+          shortName:
+              driverCodeByNameKo[d.driverKo] ?? _lastNameCode(d.driverEn),
           teamKo: d.teamKo,
           points: d.points,
           change: d.positionChange,
@@ -971,6 +987,7 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
       row(
         position: c.position,
         name: c.teamKo,
+        shortName: teamCode(c.teamKo, fallbackEn: c.teamEn),
         teamKo: c.teamKo,
         points: c.points,
         change: c.positionChange,

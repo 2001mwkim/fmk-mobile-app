@@ -230,12 +230,34 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
       val stored = data.getInt("sessionHighlightIndex", 0)
       val index =
           if (stored in 1..5 && data.getInt("session${stored}Visible", 0) == 1) stored else 1
-      setTextViewText(R.id.tv_c_label, data.getString("session${index}Name", "").dashIfBlank())
+      // 2셀 폭에선 '프리 프랙티스 1' 같은 한글 풀네임이 잘려서 약어를 쓴다.
+      setTextViewText(
+          R.id.tv_c_label,
+          shortSessionName(data.getString("session${index}Id", ""))
+              ?: data.getString("session${index}Name", "").dashIfBlank(),
+      )
       setTextViewText(R.id.tv_c_big, data.getString("session${index}Time", "").dashIfBlank())
       val date = data.getString("session${index}Date", "").orEmpty().trim()
       setTextViewText(R.id.tv_c_sub, if (date.isEmpty()) "KST" else "$date · KST")
     }
   }
+
+  /**
+   * 콤팩트 화면용 세션 약어. 세션 id 는 races.dart 와 동일하다. 모르는 id 면
+   * null 을 돌려 호출부가 원래 이름으로 폴백한다. iOS `fmkCompactSessionName`
+   * (FmkPayloadStore.swift)과 같은 표기 — 한쪽을 바꾸면 함께 수정할 것.
+   */
+  private fun shortSessionName(id: String?): String? =
+      when (id?.trim()) {
+        "fp1" -> "FP1"
+        "fp2" -> "FP2"
+        "fp3" -> "FP3"
+        "qualifying" -> "QUALI"
+        "sprint_qualifying" -> "SQ"
+        "sprint" -> "SPRINT"
+        "race" -> "RACE"
+        else -> null
+      }
 
   private fun String?.dashIfBlank(): String {
     val value = this?.trim().orEmpty()

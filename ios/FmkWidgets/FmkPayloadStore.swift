@@ -14,6 +14,25 @@ struct FmkSessionRow {
   let end: Date?
 }
 
+/// 작은 홈 위젯(systemSmall)용 세션 약어. 브리지가 보내는 이름은 한글 풀네임
+/// ('프리 프랙티스 1')이라 2×2 에서 잘린다. 세션 id 는 races.dart 와 동일.
+/// Android `shortSessionName`(FmkHomeWidgetProvider.kt)과 같은 표기 — 한쪽을
+/// 바꾸면 함께 수정할 것. 워치 원형·코너 슬롯은 더 좁아서 별도의
+/// fmkShortSessionName(Q/SPR)을 쓴다.
+func fmkCompactSessionName(_ row: FmkSessionRow?) -> String {
+  guard let row else { return "—" }
+  switch row.id {
+  case "fp1": return "FP1"
+  case "fp2": return "FP2"
+  case "fp3": return "FP3"
+  case "qualifying": return "QUALI"
+  case "sprint_qualifying": return "SQ"
+  case "sprint": return "SPRINT"
+  case "race": return "RACE"
+  default: return row.name.isEmpty ? "—" : row.name
+  }
+}
+
 // Codable uses Double for epochs, including on the 32-bit watch architecture.
 struct FmkScheduleCalendar: Decodable {
   let version: Int
@@ -84,8 +103,12 @@ struct FmkStandingRow: Identifiable {
   let changeLabel: String
   let changeColorArgb: Int
   let teamColorArgb: Int
+  /// 작은 위젯용 약어(TLA/팀 약어, `{prefix}{n}Short` 키). 구버전 저장
+  /// 데이터엔 없으니 비어 있으면 name 으로 폴백한다(compactName).
+  var shortName: String = ""
 
   var id: Int { position }
+  var compactName: String { shortName.isEmpty ? name : shortName }
 }
 
 /// MY DRIVER 위젯 데이터(myDriver* 키). 브리지 _saveMyPicksPayload 와 동기화.
@@ -355,7 +378,8 @@ struct FmkPayload {
           changeLabel: store?.string(forKey: "\(key)Change") ?? "",
           changeColorArgb: normalizedColor(
             store?.integer(forKey: "\(key)ChangeColor") ?? 0, fallback: 0xFFA1A1AA),
-          teamColorArgb: normalizedColor(store?.integer(forKey: "\(key)Color") ?? 0)
+          teamColorArgb: normalizedColor(store?.integer(forKey: "\(key)Color") ?? 0),
+          shortName: store?.string(forKey: "\(key)Short") ?? ""
         ))
     }
     return rows

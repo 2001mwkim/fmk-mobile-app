@@ -232,6 +232,8 @@ void main() {
 
     expect(rows.length, 5); // Top 5 로 자른다
     expect(rows.first.name, '드라이버A');
+    // 코드 매핑에 없는 드라이버는 영문 성 앞 3글자로 폴백한다.
+    expect(rows.first.shortName, 'A');
     expect(rows.first.points, '179');
     expect(rows.first.changeLabel, '—');
     expect(rows[1].points, '154.5');
@@ -256,6 +258,7 @@ void main() {
     );
 
     expect(rows.single.name, '메르세데스');
+    expect(rows.single.shortName, 'MER'); // 2×2 위젯용 팀 약어
     expect(rows.single.points, '333');
     expect(rows.single.changeLabel, '—');
   });

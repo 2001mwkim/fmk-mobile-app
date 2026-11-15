@@ -172,7 +172,13 @@ open class FmkStandingsWidgetProvider : HomeWidgetProvider() {
         setTextViewText(posIds[i], data.getInt("${key}Pos", i + 1).toString())
         setTextColor(posIds[i], if (i == 0) context.fmkColor(R.color.fmk_red) else context.fmkColor(R.color.fmk_dim))
         setInt(barIds[i], "setColorFilter", rowColor(data, "${key}Color"))
-        setTextViewText(nameIds[i], data.getString("${key}Name", "").orEmpty())
+        // 2셀 폭에선 한글 이름이 잘려서 약어(TLA/팀 약어)를 쓴다. 약어 키가
+        // 없는 구버전 저장 데이터는 기존 이름으로 폴백.
+        val short = data.getString("${key}Short", "").orEmpty().trim()
+        setTextViewText(
+            nameIds[i],
+            short.ifEmpty { data.getString("${key}Name", "").orEmpty() },
+        )
         setTextColor(nameIds[i], context.fmkColor(R.color.fmk_white))
         setTextViewText(ptsIds[i], data.getString("${key}Pts", "").orEmpty())
         setTextColor(ptsIds[i], context.fmkColor(R.color.fmk_text))

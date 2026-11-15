@@ -153,7 +153,8 @@ struct FmkLockWidgetView: View {
           Text(daysLeft.map { $0 == 0 ? "D-DAY" : "D-\($0)" } ?? "—")
             .font(.system(size: 15, weight: .heavy)).fmkMonoDigits()
             .lineLimit(1).minimumScaleFactor(0.7)
-          Text(nextRow?.name ?? "")
+          // 원형 슬롯엔 한글 풀네임이 들어가지 않는다 — 약어로.
+          Text(nextRow.map { fmkCompactSessionName($0) } ?? "")
             .font(.system(size: 9, weight: .semibold))
             .lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -282,7 +283,8 @@ struct FmkScheduleCompactView: View {
           .minimumScaleFactor(0.8)
       }
       Spacer(minLength: 0)
-      Text(row?.name ?? "—")
+      // systemSmall 은 '프리 프랙티스 1' 이 잘려서 약어(FP1)로 보여준다.
+      Text(fmkCompactSessionName(row))
         .font(.system(size: 13, weight: .semibold))
         .foregroundColor(FmkTheme.dim)
         .lineLimit(1)

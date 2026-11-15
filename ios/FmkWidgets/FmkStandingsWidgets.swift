@@ -152,7 +152,8 @@ struct FmkStandingsView: View {
             RoundedRectangle(cornerRadius: 1.5)
               .fill(Color(argb: row.teamColorArgb))
               .frame(width: 3.5, height: compact ? 12 : 15)
-            Text(row.name)
+            // systemSmall 은 한글 이름이 잘려서 약어(TLA/팀 약어)를 쓴다.
+            Text(compact ? row.compactName : row.name)
               .font(.system(size: compact ? 12 : 14, weight: .bold))
               .foregroundColor(FmkTheme.white)
               .lineLimit(1)
