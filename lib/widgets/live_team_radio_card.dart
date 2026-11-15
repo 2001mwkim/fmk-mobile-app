@@ -39,14 +39,38 @@ class LiveTeamRadioCard extends StatefulWidget {
   State<LiveTeamRadioCard> createState() => _LiveTeamRadioCardState();
 }
 
-class _LiveTeamRadioCardState extends State<LiveTeamRadioCard> {
+class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
+    with WidgetsBindingObserver {
   AudioPlayer? _player;
   StreamSubscription<PlayerState>? _stateSub;
   String? _playingUrl;
   String? _loadingUrl;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// 앱이 백그라운드로 가면 무전을 멈춘다.
+  ///
+  /// 앱에 백그라운드 오디오 모드가 없어 iOS 는 어차피 소리를 끊는다. 문제는
+  /// 전화·다른 앱 소리로 재생이 '중단'된 상태에서 백그라운드로 가는 경우다 —
+  /// just_audio 가 중단 종료 때 await 없이 play() 를 다시 부르고, iOS 가
+  /// 백그라운드 세션 활성화를 거부해(561015905 '!pla') 잡히지 않은 예외가 된다
+  /// (Sentry, 0.2.3+55 iOS 26.6.1). stop() 이 그 자동 재개 플래그를 지운다.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.paused) {
+      return;
+    }
+    if (_playingUrl != null || _loadingUrl != null) _stop();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stateSub?.cancel();
     _player?.dispose();
     if (_playingUrl != null) liveTalkingRacingNumber.value = null;
@@ -69,6 +93,8 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard> {
     try {
       await player.setUrl(radio.url);
       if (!mounted) return;
+      // 로딩 중에 앱을 나갔으면 재생하지 않는다(백그라운드 play 는 위와 같이 실패).
+      if (_loadingUrl != radio.url) return;
       setState(() {
         _loadingUrl = null;
         _playingUrl = radio.url;
