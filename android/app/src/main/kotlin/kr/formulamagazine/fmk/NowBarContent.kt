@@ -104,8 +104,9 @@ internal object NowBarContent {
                 kind == Kind.QUALIFYING -> "퀄리파잉" + (segment?.let { " $it" } ?: "")
                 !raceLike -> shortSession.trim()
                 leaderCode == null -> sessionLabel
-                kind == Kind.SPRINT -> "스프린트 P1 $leaderCode"
-                else -> "레이스 · P1 $leaderCode"
+                // 쉬운 사용 모드 알약은 한글 6자쯤에서 잘린다("레이스 · P1 N…", 2026-11 실기기).
+                // 레이스·스프린트는 둘째 줄의 랩 칩이 구분해 주므로 선두만 쓴다.
+                else -> "P1 $leaderCode"
             }
         }
 

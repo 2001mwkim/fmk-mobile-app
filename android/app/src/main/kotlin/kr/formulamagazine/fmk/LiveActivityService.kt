@@ -193,7 +193,7 @@ class LiveActivityService : Service() {
             return
         }
         // 글자 크기를 키운 기기는 짧은 제목을 쓴다(매 폴링마다 읽어 설정 변경을 따라간다).
-        val largeFont = resources.configuration.fontScale > LARGE_FONT_SCALE
+        val largeFont = hasLargeText()
         val data = NowBarContent.parse(snapshot, names, localizedRace, myDriver, largeFont)
         val endedAt = runCatching { Instant.parse(snapshot.optString("endedAt")).toEpochMilli() }.getOrNull()
         when (lifecycle.onData(data, endedAt, now)) {
@@ -210,6 +210,18 @@ class LiveActivityService : Service() {
                 handler.postDelayed({ verifyPromotion() }, 1000)
             }
         }
+    }
+
+    /**
+     * 글자가 기본보다 눈에 띄게 크거나 굵은가. 글자 크기 설정만 보면 안 된다 — 삼성 쉬운 사용
+     * 모드는 fontScale 은 1.08 로 두고 화면 배율(480→540dpi)과 굵은 글꼴로 키워서, 잠금화면
+     * 알약 제목이 "상파울루 GP ·…" 로 잘렸다(2026-11 실기기). 화면 크게 보기·굵은 글꼴도 같다.
+     */
+    private fun hasLargeText(): Boolean {
+        val config = resources.configuration
+        val zoom = config.densityDpi.toFloat() / android.util.DisplayMetrics.DENSITY_DEVICE_STABLE
+        val bold = Build.VERSION.SDK_INT >= 31 && config.fontWeightAdjustment > 0
+        return config.fontScale * zoom > LARGE_FONT_SCALE || bold
     }
 
     private fun fetch(url: String): JSONObject? {

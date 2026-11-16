@@ -94,7 +94,7 @@ class NowBarContentTest {
     @Test fun largeFontUsesTitlesWithoutGpName() {
         fun compact(snapshot: JSONObject) =
             NowBarContent.parse(snapshot, JSONObject(), "벨기에 그랑프리", "HAM", compact = true)
-        assertEquals("레이스 · P1 NOR", compact(race()).title)
+        assertEquals("P1 NOR", compact(race()).title)
         assertEquals("세이프티카", compact(race().put("trackStatus", "4")).title)
         assertEquals("우승 NOR", compact(race().put("status", "ended")).title)
         assertEquals("퀄리파잉 Q1", compact(qualifying(1)).title)
