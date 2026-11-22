@@ -19,6 +19,13 @@ final ValueNotifier<String?> liveTalkingRacingNumber = ValueNotifier<String?>(
 /// 목록은 live.json `teamRadio`(최신순 20건)이고, 재생 버튼을 누를 때만
 /// F1 정적 서버의 mp3 를 직접 스트리밍한다(한 건 100~700KB, 우리 서버 비용 0).
 /// 플레이어는 첫 재생 때 만든다 — 목록만 보는 사용자는 오디오 세션을 잡지 않는다.
+///
+/// 자막 UI 원칙(2026-11 결정):
+/// - 자막은 **조작 없이 전부 보인다** — 재생하지 않고 대화를 읽는 것이 이 카드의
+///   장점이다. 긴 무전(6줄 초과)만 4줄로 접고 '더 보기'를 둔다.
+/// - 재생과 자막 노출은 서로 독립이다(재생해도 펼쳐지거나 접히지 않는다).
+/// - 지난 무전을 읽는 중에 새 무전이 와도 목록이 밀리지 않는다 — 맨 위를 보고
+///   있을 때만 바로 끼워 넣고, 아니면 '새 팀 라디오 N건' 버튼으로 알린다.
 class LiveTeamRadioCard extends StatefulWidget {
   const LiveTeamRadioCard({
     super.key,
@@ -49,10 +56,59 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
   /// 자막을 번역 대신 영어 원문으로 볼지(레이스 컨트롤 카드의 '원문 보기'와 같은 방식).
   bool _showOriginal = false;
 
+  final ScrollController _scroll = ScrollController();
+
+  /// 이미 본 적 있는 무전 — 새로 들어온 무전을 가려내는 기준.
+  final Set<String> _knownUrls = {};
+
+  /// 사용자가 아래쪽을 읽는 동안 들어와 아직 목록에 끼워 넣지 않은 무전.
+  final Set<String> _pendingUrls = {};
+
+  /// '더 보기'로 펼친 긴 무전.
+  final Set<String> _expandedUrls = {};
+
+  /// 이 값보다 아래로 스크롤해 있으면 "지난 무전을 읽는 중"으로 본다.
+  static const double _atTopThreshold = 24;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _knownUrls.addAll(widget.radios.map((r) => r.url));
+    _scroll.addListener(_releasePendingAtTop);
+  }
+
+  @override
+  void didUpdateWidget(covariant LiveTeamRadioCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final readingOlder = _scroll.hasClients && _scroll.offset > _atTopThreshold;
+    final current = <String>{};
+    for (final radio in widget.radios) {
+      current.add(radio.url);
+      if (_knownUrls.add(radio.url) && readingOlder) {
+        _pendingUrls.add(radio.url);
+      }
+    }
+    // 목록에서 빠진 무전(20건 밖으로 밀림·세션 전환)은 상태에서도 지운다.
+    _pendingUrls.retainAll(current);
+    _expandedUrls.retainAll(current);
+  }
+
+  /// 사용자가 직접 맨 위로 올라오면 보류해 둔 새 무전을 바로 보여 준다.
+  void _releasePendingAtTop() {
+    if (_pendingUrls.isEmpty || _scroll.offset > _atTopThreshold) return;
+    setState(_pendingUrls.clear);
+  }
+
+  void _showPending() {
+    setState(_pendingUrls.clear);
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   /// 앱이 백그라운드로 가면 무전을 멈춘다.
@@ -74,6 +130,7 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scroll.dispose();
     _stateSub?.cancel();
     _player?.dispose();
     if (_playingUrl != null) liveTalkingRacingNumber.value = null;
@@ -134,6 +191,10 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
         if (d.racingNumber != null) d.racingNumber!: d,
     };
     final now = (widget.clock ?? DateTime.now)();
+    final radios = [
+      for (final r in widget.radios)
+        if (!_pendingUrls.contains(r.url)) r,
+    ];
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,6 +243,47 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
             ],
           ),
           const SizedBox(height: 12),
+          if (_pendingUrls.isNotEmpty) ...[
+            Center(
+              child: Semantics(
+                button: true,
+                child: Material(
+                  color: AppColors.red,
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: _showPending,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.arrow_upward_rounded,
+                            size: 13,
+                            color: AppColors.onAccent,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '새 팀 라디오 ${_pendingUrls.length}건',
+                            style: TextStyle(
+                              color: AppColors.onAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (widget.radios.isEmpty)
             Text(
               widget.emptyMessage,
@@ -193,19 +295,29 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
               // 자막이 붙으면 행이 길어져 높이를 넉넉히 준다.
               constraints: const BoxConstraints(maxHeight: 360),
               child: ListView.separated(
+                controller: _scroll,
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
-                itemCount: widget.radios.length,
+                itemCount: radios.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
-                  final radio = widget.radios[index];
+                  final radio = radios[index];
+                  final playing = _playingUrl == radio.url;
                   return _RadioRow(
+                    key: ValueKey(radio.url),
                     radio: radio,
                     driver: byNumber[radio.racingNumber],
                     now: now,
-                    playing: _playingUrl == radio.url,
+                    playing: playing,
                     loading: _loadingUrl == radio.url,
+                    player: playing ? _player : null,
                     showOriginal: _showOriginal,
+                    expanded: _expandedUrls.contains(radio.url),
+                    onToggleExpanded: () => setState(() {
+                      if (!_expandedUrls.remove(radio.url)) {
+                        _expandedUrls.add(radio.url);
+                      }
+                    }),
                     onTap: () => _toggle(radio),
                   );
                 },
@@ -226,66 +338,54 @@ String _speakerLabel(LiveTeamRadioSpeaker speaker) => switch (speaker) {
 
 class _RadioRow extends StatelessWidget {
   const _RadioRow({
+    super.key,
     required this.radio,
     required this.driver,
     required this.now,
     required this.playing,
     required this.loading,
+    required this.player,
     required this.showOriginal,
+    required this.expanded,
+    required this.onToggleExpanded,
     required this.onTap,
   });
 
   final bool showOriginal;
+  final bool expanded;
+  final VoidCallback onToggleExpanded;
   final LiveTeamRadio radio;
   final LiveDriverPosition? driver;
   final DateTime now;
   final bool playing;
   final bool loading;
+
+  /// 재생 중일 때만 넘어온다 — 진행 막대의 위치 스트림 출처.
+  final AudioPlayer? player;
   final VoidCallback onTap;
 
-  /// 자막 줄들. 준비 전이면 방금 들어온 무전에만 '자막 준비 중'을 보여 준다 —
+  /// 자막 영역. 준비 전이면 방금 들어온 무전에만 '자막 준비 중'을 보여 준다 —
   /// 받아쓰기·번역에 보통 10~30초가 걸리고, 그보다 오래 비어 있으면 자막이 없는
   /// 무전(구버전 서버·실패)이라 안내를 계속 띄우지 않는다.
-  List<Widget> _subtitle(Duration age) {
+  Widget? _subtitle(Duration age) {
     final lines = radio.lines;
     if (lines == null) {
-      if (age.inSeconds >= 90) return const [];
-      return [
-        const SizedBox(height: 6),
-        Text(
+      if (age.inSeconds >= 90) return null;
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
           '자막 준비 중…',
           style: TextStyle(color: AppColors.muted, fontSize: 12),
         ),
-      ];
+      );
     }
-    return [
-      for (final line in lines) ...[
-        const SizedBox(height: 6),
-        Text.rich(
-          TextSpan(
-            children: [
-              if (_speakerLabel(line.speaker).isNotEmpty)
-                TextSpan(
-                  text: '${_speakerLabel(line.speaker)}  ',
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              TextSpan(
-                text: showOriginal || line.ko.isEmpty ? line.en : line.ko,
-              ),
-            ],
-          ),
-          style: TextStyle(
-            color: AppColors.textSoft,
-            fontSize: 13,
-            height: 1.4,
-          ),
-        ),
-      ],
-    ];
+    if (lines.isEmpty) return null;
+    return _Subtitles(
+      lines: lines,
+      showOriginal: showOriginal,
+      expanded: expanded,
+      onToggleExpanded: onToggleExpanded,
+    );
   }
 
   @override
@@ -307,6 +407,7 @@ class _RadioRow extends StatelessWidget {
         : age.inMinutes < 60
         ? '${age.inMinutes}분 전'
         : '${age.inHours}시간 전';
+    final subtitle = _subtitle(age);
 
     return Container(
       decoration: BoxDecoration(
@@ -314,120 +415,304 @@ class _RadioRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
+      // 팀 컬러 띠는 왼쪽 테두리로 그린다. 예전엔 IntrinsicHeight 로 띠를 행 높이에
+      // 맞췄는데, 자막 줄 수를 재는 LayoutBuilder 가 그 안에서는 동작하지 않는다.
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: accent, width: 4)),
+        ),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(width: 4, color: accent),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          code,
-                          style: TextStyle(
-                            color: AppColors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Text(
-                          '$clock · $ago',
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 11,
-                          ),
-                        ),
-                        if (fresh) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.red.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              'NEW',
+                        Row(
+                          children: [
+                            Text(
+                              code,
                               style: TextStyle(
-                                color: AppColors.redSoft,
-                                fontSize: 9,
+                                color: AppColors.white,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    ..._subtitle(age),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Semantics(
-                button: true,
-                label: '$code 무전 ${playing ? '정지' : '재생'}',
-                child: Material(
-                  color: playing ? AppColors.textSoft : AppColors.red,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onTap,
-                    child: SizedBox(
-                      width: 36,
-                      height: 36,
-                      child: loading
-                          ? Padding(
-                              padding: const EdgeInsets.all(10),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.onAccent,
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 12,
+                                ),
                               ),
-                            )
-                          : Icon(
-                              playing
-                                  ? Icons.stop_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 20,
-                              color: playing
-                                  ? AppColors.background
-                                  : AppColors.onAccent,
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Text(
+                              '$clock · $ago',
+                              style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                            if (fresh) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.red.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  'NEW',
+                                  style: TextStyle(
+                                    color: AppColors.redSoft,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        ?subtitle,
+                      ],
                     ),
                   ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Semantics(
+                    button: true,
+                    label: '$code 무전 ${playing ? '정지' : '재생'}',
+                    child: Material(
+                      color: playing ? AppColors.textSoft : AppColors.red,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onTap,
+                        child: SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: loading
+                              ? Padding(
+                                  padding: const EdgeInsets.all(10),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.onAccent,
+                                  ),
+                                )
+                              : Icon(
+                                  playing
+                                      ? Icons.stop_rounded
+                                      : Icons.play_arrow_rounded,
+                                  size: 20,
+                                  color: playing
+                                      ? AppColors.background
+                                      : AppColors.onAccent,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (playing && player != null) _PlaybackProgress(player: player!),
           ],
         ),
       ),
     );
+  }
+}
+
+/// 재생 중인 무전의 진행 막대(행 맨 아래 2px). 무전이 10~40초로 짧아서 남은
+/// 길이를 숫자 대신 막대로만 보여 준다.
+class _PlaybackProgress extends StatelessWidget {
+  const _PlaybackProgress({required this.player});
+
+  final AudioPlayer player;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Duration>(
+      stream: player.positionStream,
+      builder: (context, snapshot) {
+        final total = player.duration?.inMilliseconds ?? 0;
+        final position = snapshot.data?.inMilliseconds ?? 0;
+        return LinearProgressIndicator(
+          minHeight: 2,
+          // 길이를 아직 모르면(스트림 시작 직후) 빈 막대로 둔다.
+          value: total > 0 ? (position / total).clamp(0.0, 1.0) : 0,
+          color: AppColors.textSoft,
+          backgroundColor: AppColors.textSoft.withValues(alpha: 0.12),
+        );
+      },
+    );
+  }
+}
+
+/// 자막 본문 — 화자 라벨을 왼쪽 열에 두는 대본형 레이아웃.
+///
+/// 말풍선 대신 텍스트 레이아웃을 유지하되, 화자가 바뀌는 지점이 눈에 띄도록
+/// ① 라벨을 고정 폭 열로 빼서 발화가 길어져도 본문과 섞이지 않게 하고
+/// ② 같은 화자가 이어 말하면 라벨을 생략하고 간격을 좁히며
+/// ③ 화자가 바뀌면 간격을 넓힌다.
+class _Subtitles extends StatelessWidget {
+  const _Subtitles({
+    required this.lines,
+    required this.showOriginal,
+    required this.expanded,
+    required this.onToggleExpanded,
+  });
+
+  final List<LiveTeamRadioLine> lines;
+  final bool showOriginal;
+  final bool expanded;
+  final VoidCallback onToggleExpanded;
+
+  /// 전체가 이 줄 수를 넘는 무전만 접는다 — 1~3줄짜리 일반 무전은 그대로 다 보인다.
+  static const int _collapseOverLines = 6;
+
+  /// 접었을 때 보여 주는 줄 수. 대화 초반은 조작 없이 읽히게 한다.
+  static const int _collapsedLines = 4;
+  static const double _labelWidth = 46;
+
+  @override
+  Widget build(BuildContext context) {
+    final bodyStyle = TextStyle(
+      color: AppColors.textSoft,
+      fontSize: 13,
+      height: 1.4,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textWidth = (constraints.maxWidth - _labelWidth).clamp(
+          40.0,
+          double.infinity,
+        );
+        final texts = [
+          for (final line in lines)
+            showOriginal || line.ko.isEmpty ? line.en : line.ko,
+        ];
+        final lineCounts = [
+          for (final text in texts)
+            _lineCount(context, text, bodyStyle, textWidth),
+        ];
+        final total = lineCounts.fold<int>(0, (sum, n) => sum + n);
+        final collapsible = total > _collapseOverLines;
+        final clamped = collapsible && !expanded;
+
+        final children = <Widget>[];
+        var budget = _collapsedLines;
+        for (var i = 0; i < lines.length; i++) {
+          if (clamped && budget <= 0) break;
+          final sameSpeaker =
+              i > 0 &&
+              lines[i].speaker == lines[i - 1].speaker &&
+              lines[i].speaker != LiveTeamRadioSpeaker.unknown;
+          final label = sameSpeaker ? '' : _speakerLabel(lines[i].speaker);
+          children.add(
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 6 : (sameSpeaker ? 2 : 8)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: _labelWidth,
+                    child: Padding(
+                      // 11px 라벨의 기준선을 13px 본문 첫 줄에 맞춘다.
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: lines[i].speaker == LiveTeamRadioSpeaker.driver
+                              ? AppColors.white
+                              : AppColors.muted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      texts[i],
+                      style: bodyStyle,
+                      maxLines: clamped ? budget : null,
+                      overflow: clamped ? TextOverflow.ellipsis : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+          budget -= lineCounts[i];
+        }
+        if (collapsible) {
+          children.add(
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggleExpanded,
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  left: _labelWidth,
+                  top: 6,
+                  bottom: 2,
+                  right: 12,
+                ),
+                child: Text(
+                  expanded ? '접기' : '더 보기',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        );
+      },
+    );
+  }
+
+  static int _lineCount(
+    BuildContext context,
+    String text,
+    TextStyle style,
+    double width,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: width);
+    final count = painter.computeLineMetrics().length;
+    painter.dispose();
+    return count < 1 ? 1 : count;
   }
 }

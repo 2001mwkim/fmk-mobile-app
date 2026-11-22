@@ -223,14 +223,106 @@ void main() {
         ),
       );
       expect(find.text('자막 준비 중…'), findsOneWidget);
-      expect(find.textContaining('이번 랩에 박스.', findRichText: true), findsOneWidget);
-      expect(find.textContaining('엔지니어', findRichText: true), findsOneWidget);
-      expect(find.textContaining('Box this lap.', findRichText: true), findsNothing);
+      expect(find.text('이번 랩에 박스.'), findsOneWidget);
+      expect(find.text('엔지니어'), findsOneWidget);
+      expect(find.text('드라이버'), findsOneWidget);
+      expect(find.text('Box this lap.'), findsNothing);
+      // 짧은 무전은 접지 않는다.
+      expect(find.text('더 보기'), findsNothing);
 
       await tester.tap(find.text('원문 보기'));
       await tester.pump();
-      expect(find.textContaining('Box this lap.', findRichText: true), findsOneWidget);
+      expect(find.text('Box this lap.'), findsOneWidget);
       expect(find.text('번역 보기'), findsOneWidget);
+    });
+
+    testWidgets('only long radios collapse behind 더 보기; same speaker label is not repeated', (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 10, 30, 19, 10);
+      final long = List.generate(
+        9,
+        (i) => LiveTeamRadioLine(
+          speaker: i < 2 ? LiveTeamRadioSpeaker.engineer : LiveTeamRadioSpeaker.driver,
+          en: 'Line $i',
+          ko: '발화 $i',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LiveTeamRadioCard(
+              radios: [
+                LiveTeamRadio(
+                  utc: now.subtract(const Duration(minutes: 5)),
+                  racingNumber: '44',
+                  url: 'https://livetiming.formula1.com/static/x/LONG.mp3',
+                  lines: long,
+                ),
+              ],
+              drivers: const [ham],
+              clock: () => now,
+            ),
+          ),
+        ),
+      );
+      // 9줄 → 앞 4줄만 보이고 나머지는 접힌다.
+      expect(find.text('발화 0'), findsOneWidget);
+      expect(find.text('발화 3'), findsOneWidget);
+      expect(find.text('발화 4'), findsNothing);
+      // 엔지니어가 두 번 연달아 말해도 라벨은 한 번만.
+      expect(find.text('엔지니어'), findsOneWidget);
+
+      await tester.tap(find.text('더 보기'));
+      await tester.pump();
+      expect(find.text('발화 8'), findsOneWidget);
+      expect(find.text('접기'), findsOneWidget);
+    });
+
+    testWidgets('a new radio does not shift the list while older ones are being read', (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 10, 30, 19, 10);
+      LiveTeamRadio radio(int n) => LiveTeamRadio(
+        utc: now.subtract(Duration(minutes: 30 - n)),
+        racingNumber: '44',
+        url: 'https://livetiming.formula1.com/static/x/R$n.mp3',
+        lines: [
+          LiveTeamRadioLine(
+            speaker: LiveTeamRadioSpeaker.driver,
+            en: 'Radio $n',
+            ko: '무전 $n',
+          ),
+        ],
+      );
+      Widget card(List<LiveTeamRadio> radios) => MaterialApp(
+        home: Scaffold(
+          body: LiveTeamRadioCard(
+            radios: radios,
+            drivers: const [ham],
+            clock: () => now,
+          ),
+        ),
+      );
+      final initial = [for (var n = 10; n >= 1; n--) radio(n)];
+      await tester.pumpWidget(card(initial));
+
+      // 맨 위를 보고 있을 때는 새 무전이 바로 끼어든다.
+      await tester.pumpWidget(card([radio(11), ...initial]));
+      expect(find.text('무전 11'), findsOneWidget);
+      expect(find.textContaining('새 팀 라디오'), findsNothing);
+
+      // 아래로 내려 지난 무전을 읽는 중이면 보류하고 버튼으로 알린다.
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pump();
+      await tester.pumpWidget(card([radio(12), radio(11), ...initial]));
+      expect(find.text('새 팀 라디오 1건'), findsOneWidget);
+      expect(find.text('무전 12'), findsNothing);
+
+      await tester.tap(find.text('새 팀 라디오 1건'));
+      await tester.pumpAndSettle();
+      expect(find.text('무전 12'), findsOneWidget);
+      expect(find.textContaining('새 팀 라디오'), findsNothing);
     });
 
     testWidgets('track map card draws from injected data without network', (
