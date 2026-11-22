@@ -231,11 +231,35 @@ class LiveTeamRadio {
     required this.utc,
     required this.racingNumber,
     required this.url,
+    this.lines,
   });
 
   final DateTime utc;
   final String racingNumber;
   final String url;
+
+  /// 자막(2026-11) — collector 가 mp3 를 받아써서 번역한 화자별 발화.
+  /// null 이면 아직 준비 전(또는 자막 미지원 서버), 빈 목록이면 말이 없는 무전.
+  final List<LiveTeamRadioLine>? lines;
+}
+
+enum LiveTeamRadioSpeaker { driver, engineer, unknown }
+
+/// 팀 라디오 자막 한 줄. 웹 `lib/live/types.ts` 의 LiveTeamRadioLine 과 수동 동기화.
+class LiveTeamRadioLine {
+  const LiveTeamRadioLine({
+    required this.speaker,
+    required this.en,
+    required this.ko,
+  });
+
+  final LiveTeamRadioSpeaker speaker;
+
+  /// 받아쓴 영어 원문.
+  final String en;
+
+  /// 한국어 번역.
+  final String ko;
 }
 
 /// 웹 LiveSessionSnapshot 대응(표시에 필요한 필드만).

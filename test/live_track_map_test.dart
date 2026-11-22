@@ -118,6 +118,22 @@ void main() {
       expect(snapshot.teamRadio.map((r) => r.racingNumber), ['25', '67']);
     });
 
+    test('parses subtitle lines; missing field means not ready yet', () {
+      final snapshot = parseLiveJson(r'''
+{"snapshot":{"status":"live","updatedAt":"x","teamRadio":[
+ {"utc":"2026-10-30T19:08:39Z","racingNumber":"25","url":"https://livetiming.formula1.com/static/2026/x/TeamRadio/B.mp3",
+  "lines":[{"speaker":"engineer","en":"Box box.","ko":"박스 박스."},{"speaker":"alien","en":"Copy.","ko":"알겠어."}]},
+ {"utc":"2026-10-30T19:04:37Z","racingNumber":"67","url":"https://livetiming.formula1.com/static/2026/x/TeamRadio/A.mp3"},
+ {"utc":"2026-10-30T19:01:00Z","racingNumber":"1","url":"https://livetiming.formula1.com/static/2026/x/TeamRadio/C.mp3","lines":[]}
+]}}''')!;
+      final ready = snapshot.teamRadio[0].lines!;
+      expect(ready.map((l) => l.ko), ['박스 박스.', '알겠어.']);
+      expect(ready[0].speaker, LiveTeamRadioSpeaker.engineer);
+      expect(ready[1].speaker, LiveTeamRadioSpeaker.unknown);
+      expect(snapshot.teamRadio[1].lines, isNull);
+      expect(snapshot.teamRadio[2].lines, isEmpty);
+    });
+
     test('defaults to no radio and no map for older collectors', () {
       final snapshot = parseLiveJson('{"snapshot":{"status":"live","updatedAt":"x"}}')!;
       expect(snapshot.teamRadio, isEmpty);
@@ -164,6 +180,57 @@ void main() {
       expect(find.text('NEW'), findsOneWidget);
       expect(find.text('#99'), findsOneWidget);
       expect(find.textContaining('04:09'), findsOneWidget); // 19:09:40Z → 04:09 KST
+    });
+
+    testWidgets('team radio card shows Korean subtitles with an original toggle', (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 10, 30, 19, 10);
+      LiveTeamRadio radio(int secondsAgo, String file, List<LiveTeamRadioLine>? lines) =>
+          LiveTeamRadio(
+            utc: now.subtract(Duration(seconds: secondsAgo)),
+            racingNumber: '44',
+            url: 'https://livetiming.formula1.com/static/x/$file.mp3',
+            lines: lines,
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LiveTeamRadioCard(
+              radios: [
+                // 방금 들어와 자막 준비 중
+                radio(20, 'A', null),
+                // 자막 완성
+                radio(200, 'B', const [
+                  LiveTeamRadioLine(
+                    speaker: LiveTeamRadioSpeaker.engineer,
+                    en: 'Box this lap.',
+                    ko: '이번 랩에 박스.',
+                  ),
+                  LiveTeamRadioLine(
+                    speaker: LiveTeamRadioSpeaker.driver,
+                    en: 'Copy.',
+                    ko: '알겠어.',
+                  ),
+                ]),
+                // 오래됐는데 자막이 없으면(구버전 서버·실패) 안내를 띄우지 않는다
+                radio(600, 'C', null),
+              ],
+              drivers: const [ham],
+              clock: () => now,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('자막 준비 중…'), findsOneWidget);
+      expect(find.textContaining('이번 랩에 박스.', findRichText: true), findsOneWidget);
+      expect(find.textContaining('엔지니어', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Box this lap.', findRichText: true), findsNothing);
+
+      await tester.tap(find.text('원문 보기'));
+      await tester.pump();
+      expect(find.textContaining('Box this lap.', findRichText: true), findsOneWidget);
+      expect(find.text('번역 보기'), findsOneWidget);
     });
 
     testWidgets('track map card draws from injected data without network', (

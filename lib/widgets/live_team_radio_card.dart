@@ -46,6 +46,9 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
   String? _playingUrl;
   String? _loadingUrl;
 
+  /// 자막을 번역 대신 영어 원문으로 볼지(레이스 컨트롤 카드의 '원문 보기'와 같은 방식).
+  bool _showOriginal = false;
+
   @override
   void initState() {
     super.initState();
@@ -147,6 +150,25 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
                   ),
                 ),
               ),
+              if (widget.radios.any((r) => r.lines?.isNotEmpty ?? false))
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _showOriginal = !_showOriginal),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      _showOriginal ? '번역 보기' : '원문 보기',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
               // 빈 상태에선 '0건' 대신 아래 안내 문구만 둔다.
               if (widget.radios.isNotEmpty)
                 Text(
@@ -168,7 +190,8 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
           else
             ConstrainedBox(
               // 레이스 컨트롤 카드처럼 고정 높이 안에서 스크롤 — 20건이 화면을 밀지 않게.
-              constraints: const BoxConstraints(maxHeight: 260),
+              // 자막이 붙으면 행이 길어져 높이를 넉넉히 준다.
+              constraints: const BoxConstraints(maxHeight: 360),
               child: ListView.separated(
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
@@ -182,6 +205,7 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
                     now: now,
                     playing: _playingUrl == radio.url,
                     loading: _loadingUrl == radio.url,
+                    showOriginal: _showOriginal,
                     onTap: () => _toggle(radio),
                   );
                 },
@@ -193,6 +217,13 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
   }
 }
 
+/// 화자 라벨 — 드라이버/엔지니어를 색 대신 글자로 구분한다(색맹·작은 화면 대비).
+String _speakerLabel(LiveTeamRadioSpeaker speaker) => switch (speaker) {
+  LiveTeamRadioSpeaker.driver => '드라이버',
+  LiveTeamRadioSpeaker.engineer => '엔지니어',
+  LiveTeamRadioSpeaker.unknown => '',
+};
+
 class _RadioRow extends StatelessWidget {
   const _RadioRow({
     required this.radio,
@@ -200,15 +231,62 @@ class _RadioRow extends StatelessWidget {
     required this.now,
     required this.playing,
     required this.loading,
+    required this.showOriginal,
     required this.onTap,
   });
 
+  final bool showOriginal;
   final LiveTeamRadio radio;
   final LiveDriverPosition? driver;
   final DateTime now;
   final bool playing;
   final bool loading;
   final VoidCallback onTap;
+
+  /// 자막 줄들. 준비 전이면 방금 들어온 무전에만 '자막 준비 중'을 보여 준다 —
+  /// 받아쓰기·번역에 보통 10~30초가 걸리고, 그보다 오래 비어 있으면 자막이 없는
+  /// 무전(구버전 서버·실패)이라 안내를 계속 띄우지 않는다.
+  List<Widget> _subtitle(Duration age) {
+    final lines = radio.lines;
+    if (lines == null) {
+      if (age.inSeconds >= 90) return const [];
+      return [
+        const SizedBox(height: 6),
+        Text(
+          '자막 준비 중…',
+          style: TextStyle(color: AppColors.muted, fontSize: 12),
+        ),
+      ];
+    }
+    return [
+      for (final line in lines) ...[
+        const SizedBox(height: 6),
+        Text.rich(
+          TextSpan(
+            children: [
+              if (_speakerLabel(line.speaker).isNotEmpty)
+                TextSpan(
+                  text: '${_speakerLabel(line.speaker)}  ',
+                  style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              TextSpan(
+                text: showOriginal || line.ko.isEmpty ? line.en : line.ko,
+              ),
+            ],
+          ),
+          style: TextStyle(
+            color: AppColors.textSoft,
+            fontSize: 13,
+            height: 1.4,
+          ),
+        ),
+      ],
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -306,6 +384,7 @@ class _RadioRow extends StatelessWidget {
                         ],
                       ],
                     ),
+                    ..._subtitle(age),
                   ],
                 ),
               ),

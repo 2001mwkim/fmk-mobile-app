@@ -427,10 +427,42 @@ List<LiveTeamRadio> _parseTeamRadio(dynamic value) {
     final url = _string(map['url']);
     if (utc == null || number == null || url == null) continue;
     if (!url.startsWith('https://livetiming.formula1.com/static/')) continue;
-    result.add(LiveTeamRadio(utc: utc, racingNumber: number, url: url));
+    result.add(
+      LiveTeamRadio(
+        utc: utc,
+        racingNumber: number,
+        url: url,
+        lines: _parseTeamRadioLines(map['lines']),
+      ),
+    );
   }
   result.sort((a, b) => b.utc.compareTo(a.utc));
   return result.take(20).toList(growable: false);
+}
+
+/// 팀 라디오 자막. 필드가 없으면 null(준비 전), 있으면 목록(비어 있을 수 있음).
+List<LiveTeamRadioLine>? _parseTeamRadioLines(dynamic value) {
+  if (value is! List) return null;
+  final result = <LiveTeamRadioLine>[];
+  for (final item in value.take(12)) {
+    if (item is! Map) continue;
+    final map = item.cast<String, dynamic>();
+    final en = _string(map['en']) ?? '';
+    final ko = _string(map['ko']) ?? '';
+    if (en.isEmpty && ko.isEmpty) continue;
+    result.add(
+      LiveTeamRadioLine(
+        speaker: switch (_string(map['speaker'])) {
+          'driver' => LiveTeamRadioSpeaker.driver,
+          'engineer' => LiveTeamRadioSpeaker.engineer,
+          _ => LiveTeamRadioSpeaker.unknown,
+        },
+        en: en,
+        ko: ko,
+      ),
+    );
+  }
+  return result;
 }
 
 List<LiveRaceControlMessage> _parseRaceControlMessages(dynamic value) {
