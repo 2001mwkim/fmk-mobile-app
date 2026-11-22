@@ -24,6 +24,7 @@ final ValueNotifier<String?> liveTalkingRacingNumber = ValueNotifier<String?>(
 /// - 자막은 **조작 없이 전부 보인다** — 재생하지 않고 대화를 읽는 것이 이 카드의
 ///   장점이다. 긴 무전(6줄 초과)만 4줄로 접고 '더 보기'를 둔다.
 /// - 재생과 자막 노출은 서로 독립이다(재생해도 펼쳐지거나 접히지 않는다).
+///   재생 진행은 정지 버튼을 감싼 링으로 보여 준다.
 /// - 지난 무전을 읽는 중에 새 무전이 와도 목록이 밀리지 않는다 — 맨 위를 보고
 ///   있을 때만 바로 끼워 넣고, 아니면 '새 팀 라디오 N건' 버튼으로 알린다.
 class LiveTeamRadioCard extends StatefulWidget {
@@ -501,40 +502,51 @@ class _RadioRow extends StatelessWidget {
                   child: Semantics(
                     button: true,
                     label: '$code 무전 ${playing ? '정지' : '재생'}',
-                    child: Material(
-                      color: playing ? AppColors.textSoft : AppColors.red,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: onTap,
-                        child: SizedBox(
-                          width: 36,
-                          height: 36,
-                          child: loading
-                              ? Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.onAccent,
-                                  ),
-                                )
-                              : Icon(
-                                  playing
-                                      ? Icons.stop_rounded
-                                      : Icons.play_arrow_rounded,
-                                  size: 20,
-                                  color: playing
-                                      ? AppColors.background
-                                      : AppColors.onAccent,
-                                ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Material(
+                          // 재생 중엔 버튼을 어둡게 가라앉히고 진행 링만 액센트로 남긴다.
+                          color: playing
+                              ? AppColors.textSoft.withValues(alpha: 0.14)
+                              : AppColors.red,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: onTap,
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: loading
+                                  ? Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.onAccent,
+                                      ),
+                                    )
+                                  : Icon(
+                                      playing
+                                          ? Icons.stop_rounded
+                                          : Icons.play_arrow_rounded,
+                                      size: 20,
+                                      color: playing
+                                          ? AppColors.white
+                                          : AppColors.onAccent,
+                                    ),
+                            ),
+                          ),
                         ),
-                      ),
+                        if (playing && player != null)
+                          IgnorePointer(
+                            child: _PlaybackProgress(player: player!),
+                          ),
+                      ],
                     ),
                   ),
                 ),
               ],
             ),
-            if (playing && player != null) _PlaybackProgress(player: player!),
           ],
         ),
       ),
@@ -542,8 +554,11 @@ class _RadioRow extends StatelessWidget {
   }
 }
 
-/// 재생 중인 무전의 진행 막대(행 맨 아래 2px). 무전이 10~40초로 짧아서 남은
-/// 길이를 숫자 대신 막대로만 보여 준다.
+/// 재생 중인 무전의 진행 링 — 정지 버튼을 감싼다.
+///
+/// 처음엔 행 맨 아래 2px 막대였는데 둥근 모서리에 묻혀 거의 보이지 않았다
+/// (2026-11 시안 검토). 손가락이 가는 버튼 자리에 두면 따로 찾을 필요가 없고,
+/// 무전이 10~40초로 짧아 남은 길이는 숫자 없이 링으로 충분하다.
 class _PlaybackProgress extends StatelessWidget {
   const _PlaybackProgress({required this.player});
 
@@ -556,12 +571,17 @@ class _PlaybackProgress extends StatelessWidget {
       builder: (context, snapshot) {
         final total = player.duration?.inMilliseconds ?? 0;
         final position = snapshot.data?.inMilliseconds ?? 0;
-        return LinearProgressIndicator(
-          minHeight: 2,
-          // 길이를 아직 모르면(스트림 시작 직후) 빈 막대로 둔다.
-          value: total > 0 ? (position / total).clamp(0.0, 1.0) : 0,
-          color: AppColors.textSoft,
-          backgroundColor: AppColors.textSoft.withValues(alpha: 0.12),
+        return SizedBox(
+          width: 36,
+          height: 36,
+          child: CircularProgressIndicator(
+            // 길이를 아직 모르면(스트림 시작 직후) 빈 링으로 둔다.
+            value: total > 0 ? (position / total).clamp(0.0, 1.0) : 0,
+            strokeWidth: 3,
+            strokeCap: StrokeCap.round,
+            color: AppColors.red,
+            backgroundColor: AppColors.textSoft.withValues(alpha: 0.22),
+          ),
         );
       },
     );
