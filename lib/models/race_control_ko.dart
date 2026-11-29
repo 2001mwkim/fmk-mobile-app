@@ -61,7 +61,8 @@ String _carLabels(String group) {
         final number = m.group(1)!;
         final code = m.group(2);
         if (code == null) return '$number번';
-        final name = driverNameKoByCode[code];
+        final name =
+            driverNameKoByCode[code] ?? reserveDriverNameKoByCode[code];
         // 성만 쓴다(목록이 길어지는 다중 차량 메시지 대비). 미등록 드라이버는 TLA.
         final short = name == null ? code : name.split(' ').last;
         return '$short($number)';

@@ -110,7 +110,30 @@ const Map<String, int> _driverAccent = {
 Color liveDriverAccent(String code) =>
     Color(_driverAccent[code] ?? AppColors.muted.toARGB32());
 
+/// FP1 대체 출전(루키·리저브) 드라이버 코드 → 한글 이름.
+///
+/// [driverNameKoByCode] 와 분리한 이유: 그 맵은 정규 라인업 목록으로도 쓰여서
+/// (MY PICKS 선택기, 위젯·Live Activity 이름표) 여기 넣으면 선택지에 섞인다.
+/// 표시용 조회([driverNameKo], 레이스 컨트롤 번역)에서만 대비로 쓴다.
+/// 서버 쪽 같은 목록은 자매 저장소 lib/standingsNames.ts.
+const Map<String, String> reserveDriverNameKoByCode = {
+  'ARO': '폴 아론',
+  'BEG': '디노 베가노비치',
+  'BRO': '루크 브라우닝',
+  'CAM': '하파엘 카마라',
+  'CRA': '잭 크로퍼드',
+  'FOR': '레오나르도 포르나롤리',
+  'HER': '콜턴 허타',
+  'HIR': '료 히라카와',
+  'IWA': '아유무 이와사',
+  'MIN': '가브리엘레 미니',
+  'SLA': '프레디 슬레이터',
+  'TSO': '니콜라 촐로프',
+  'VES': '프레데릭 베스티',
+};
+
 /// 드라이버 코드의 한글 이름. 매핑에 없으면 [fallback](원문 이름 등)을 쓴다.
 String driverNameKo(String code, String fallback) {
-  return driverNameKoByCode[code.trim().toUpperCase()] ?? fallback;
+  final key = code.trim().toUpperCase();
+  return driverNameKoByCode[key] ?? reserveDriverNameKoByCode[key] ?? fallback;
 }
