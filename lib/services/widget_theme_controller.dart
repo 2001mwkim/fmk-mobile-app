@@ -27,18 +27,13 @@ enum WidgetThemeMode {
 
 const String widgetBgTransparencyPrefsKey = 'widget_bg_transparency';
 
-/// 위젯 배경 투명도 단계(%). 0 = 불투명(기본), 100 = 배경 없음. 갤럭시 기본
-/// 위젯의 '배경 투명도'와 같은 방향이다. Android 는 단계마다 배경 drawable 이
-/// 따로 있어서(FmkWidgetTheme.kt) 단계를 늘리면 drawable 도 추가해야 한다.
-const List<int> widgetTransparencySteps = [0, 25, 50, 75, 100];
+/// 위젯 배경 투명도(%). 0 = 불투명(기본), 100 = 배경 없음(글자만). 처음엔
+/// 25% 단계였지만 중간 단계는 쓸모가 적어 둘로 줄였다(2026-11). Android 전용 —
+/// FmkWidgetTheme.kt 가 50 을 기준으로 투명 여부를 가른다.
+const List<int> widgetTransparencySteps = [0, 100];
 
-/// 저장값을 가장 가까운 단계로 맞춘다(없거나 범위 밖이면 0/100 으로 클램프).
-int snapWidgetTransparency(int? value) {
-  final clamped = (value ?? 0).clamp(0, 100);
-  return widgetTransparencySteps.reduce(
-    (a, b) => (clamped - a).abs() <= (clamped - b).abs() ? a : b,
-  );
-}
+/// 저장값을 0/100 으로 맞춘다(없으면 0, 예전 25% 단계 값은 가까운 쪽으로).
+int snapWidgetTransparency(int? value) => (value ?? 0) >= 50 ? 100 : 0;
 
 class WidgetThemeController {
   const WidgetThemeController();

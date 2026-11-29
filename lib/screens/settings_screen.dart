@@ -376,7 +376,7 @@ class _WidgetThemeCardState extends State<_WidgetThemeCard> {
           ),
           if (_supportsTransparency) ...[
             const SizedBox(height: 20),
-            const _CardHeaderRow(title: '배경 투명도', badge: '홈 화면'),
+            const _CardHeaderRow(title: '위젯 배경', badge: '홈 화면'),
             const SizedBox(height: 16),
             IgnorePointer(
               ignoring: _loading || _saving,
@@ -385,14 +385,14 @@ class _WidgetThemeCardState extends State<_WidgetThemeCard> {
                 child: AppSegmentedControl<int>(
                   values: widgetTransparencySteps,
                   selected: _transparency,
-                  labelFor: (percent) => '$percent%',
+                  labelFor: (percent) => percent == 0 ? '불투명' : '투명',
                   onChanged: _saveTransparency,
                 ),
               ),
             ),
             const SizedBox(height: 12),
             Text(
-              '숫자가 클수록 배경화면이 더 비쳐 보여요. 글씨가 잘 안 보이면 위젯 테마를 바꿔 보세요 — 다크는 흰 글씨, 라이트는 검은 글씨예요.',
+              '투명으로 하면 배경 없이 글씨만 배경화면 위에 보여요. 밝은 배경화면엔 라이트, 어두운 배경화면엔 다크 테마가 잘 어울려요.',
               style: TextStyle(
                 fontSize: 11.5,
                 color: _muted,

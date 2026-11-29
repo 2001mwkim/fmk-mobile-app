@@ -131,7 +131,10 @@ abstract class FmkMyPickWidgetProvider : HomeWidgetProvider() {
         return@apply
       }
       setViewVisibility(ids.content, View.VISIBLE)
-      setViewVisibility(ids.glow, View.VISIBLE)
+      // 팀 컬러 글로우는 카드 배경 위의 장식이라, 배경이 없는 투명 모드에선
+      // 배경화면 위에 색 얼룩만 떠 보여 숨긴다.
+      setViewVisibility(
+          ids.glow, if (fmkWidgetTransparent(data)) View.GONE else View.VISIBLE)
       setViewVisibility(ids.empty, View.GONE)
       setTextColor(ids.kicker, theme.fmkColor(R.color.fmk_red))
       setTextColor(ids.code, theme.fmkColor(R.color.fmk_white))

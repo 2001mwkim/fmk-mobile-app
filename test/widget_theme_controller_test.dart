@@ -38,19 +38,19 @@ void main() {
   });
 
   test('배경 투명도를 저장하고 다시 읽는다', () async {
-    await widgetThemeController.saveTransparency(75);
-    expect(await widgetThemeController.loadTransparency(), 75);
+    await widgetThemeController.saveTransparency(100);
+    expect(await widgetThemeController.loadTransparency(), 100);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getInt(widgetBgTransparencyPrefsKey), 75);
+    expect(prefs.getInt(widgetBgTransparencyPrefsKey), 100);
   });
 
-  test('단계 밖의 투명도는 가장 가까운 단계로 맞춘다', () {
-    // Android 는 단계별 배경 drawable 만 있어서 단계 밖 값이 나가면 안 된다.
+  test('투명도는 0/100 둘 중 하나로만 저장된다', () {
+    // 예전 25% 단계로 저장된 값이 남아 있어도 가까운 쪽으로 읽는다.
     expect(snapWidgetTransparency(null), 0);
     expect(snapWidgetTransparency(-20), 0);
-    expect(snapWidgetTransparency(30), 25);
-    expect(snapWidgetTransparency(60), 50);
-    expect(snapWidgetTransparency(90), 100);
+    expect(snapWidgetTransparency(25), 0);
+    expect(snapWidgetTransparency(50), 100);
+    expect(snapWidgetTransparency(75), 100);
     expect(snapWidgetTransparency(250), 100);
   });
 }
