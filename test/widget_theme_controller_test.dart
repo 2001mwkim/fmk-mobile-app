@@ -32,4 +32,25 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(widgetThemeModePrefsKey), 'light');
   });
+
+  test('배경 투명도 기본값은 0(불투명)', () async {
+    expect(await widgetThemeController.loadTransparency(), 0);
+  });
+
+  test('배경 투명도를 저장하고 다시 읽는다', () async {
+    await widgetThemeController.saveTransparency(75);
+    expect(await widgetThemeController.loadTransparency(), 75);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt(widgetBgTransparencyPrefsKey), 75);
+  });
+
+  test('단계 밖의 투명도는 가장 가까운 단계로 맞춘다', () {
+    // Android 는 단계별 배경 drawable 만 있어서 단계 밖 값이 나가면 안 된다.
+    expect(snapWidgetTransparency(null), 0);
+    expect(snapWidgetTransparency(-20), 0);
+    expect(snapWidgetTransparency(30), 25);
+    expect(snapWidgetTransparency(60), 50);
+    expect(snapWidgetTransparency(90), 100);
+    expect(snapWidgetTransparency(250), 100);
+  });
 }

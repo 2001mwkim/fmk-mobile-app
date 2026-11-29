@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 투명 배경 + 다크 테마(흰 글씨, 어두운 그림자). 실제 내용은 widget_fmk_standings_content.xml 이고, 이 파일은 글자 그림자 테마
+     (styles.xml FmkWidgetShadow.*)만 정한다 — RemoteViews 로는 그림자를 켜고 끌
+     수 없어서 레이아웃을 갈아 끼운다(FmkWidgetTheme.kt fmkWidgetLayout). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:theme="@style/FmkWidgetShadow.Dark">
+    <include layout="@layout/widget_fmk_standings_content" />
+</FrameLayout>

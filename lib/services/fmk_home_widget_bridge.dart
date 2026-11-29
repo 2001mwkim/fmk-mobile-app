@@ -341,6 +341,29 @@ class FmkHomeWidgetBridge {
     }
   }
 
+  /// 위젯 배경 투명도(0=불투명 ~ 100=완전 투명)를 저장하고 Android 위젯을 즉시
+  /// 다시 그린다. Android 전용 — iOS WidgetKit 은 홈 화면 위젯 배경을 투명하게
+  /// 만들 수 없어서 값을 보내지 않는다. FmkWidgetTheme.kt 가
+  /// 'widgetBgTransparency' 키로 읽는다.
+  static Future<void> updateBackgroundTransparency(int percent) async {
+    if (!_supported || _isIOS) return;
+    try {
+      await HomeWidget.saveWidgetData<int>('widgetBgTransparency', percent);
+      for (final provider in const [
+        fmkHomeWidgetProviderQualifiedName,
+        fmkStandingsWidgetProviderQualifiedName,
+        fmkConstructorStandingsWidgetProviderQualifiedName,
+        fmkMyDriverWidgetProviderQualifiedName,
+        fmkMyTeamWidgetProviderQualifiedName,
+      ]) {
+        await HomeWidget.updateWidget(qualifiedAndroidName: provider);
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Failed to update widget transparency: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
   /// iOS 위젯 전용 보조 데이터. 위젯 익스텐션이 live.json 을 직접 fetch 할 때
   /// 필요한 것들을 앱(Dart)이 단일 출처로 내려보낸다:
   /// 드라이버 한글 이름/팀 액센트(drivers.dart), fetch URL(dart-define 반영).

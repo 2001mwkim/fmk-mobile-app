@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯 배경 투명도 75% 단계(light). widget_bg_light.xml 과 같은 색에 알파만 낮춘
+     것이다 — RemoteViews 로는 루트 배경의 알파를 직접 바꿀 수 없어 단계별
+     drawable 을 둔다(선택은 FmkWidgetTheme.kt applyFmkWidgetBackground). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="#40EEF0F6"
+        android:startColor="#40FFFFFF" />
+    <corners android:radius="22dp" />
+    <stroke android:width="1dp" android:color="#12000000" />
+</shape>

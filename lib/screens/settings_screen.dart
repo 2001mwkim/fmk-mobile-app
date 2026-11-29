@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -278,8 +279,14 @@ class _WidgetThemeCard extends StatefulWidget {
 
 class _WidgetThemeCardState extends State<_WidgetThemeCard> {
   WidgetThemeMode _mode = WidgetThemeMode.dark;
+  int _transparency = 0;
   bool _loading = true;
   bool _saving = false;
+
+  // 배경 투명도는 Android 위젯만 지원한다 — iOS WidgetKit 은 홈 화면 위젯
+  // 배경을 투명하게 만들 수 없어서 컨트롤 자체를 숨긴다.
+  bool get _supportsTransparency =>
+      defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
@@ -289,11 +296,31 @@ class _WidgetThemeCardState extends State<_WidgetThemeCard> {
 
   Future<void> _load() async {
     final mode = await widgetThemeController.load();
+    final transparency = await widgetThemeController.loadTransparency();
     if (!mounted) return;
     setState(() {
       _mode = mode;
+      _transparency = transparency;
       _loading = false;
     });
+  }
+
+  Future<void> _saveTransparency(int percent) async {
+    if (_loading || _saving || percent == _transparency) return;
+    final previous = _transparency;
+    setState(() {
+      _transparency = percent;
+      _saving = true;
+    });
+    try {
+      await widgetThemeController.saveTransparency(percent);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _transparency = previous);
+      _showSnackBar(context, '위젯 투명도를 저장하지 못했습니다.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _save(WidgetThemeMode mode) async {
@@ -347,6 +374,33 @@ class _WidgetThemeCardState extends State<_WidgetThemeCard> {
               fontWeight: FontWeight.w500,
             ),
           ),
+          if (_supportsTransparency) ...[
+            const SizedBox(height: 20),
+            const _CardHeaderRow(title: '배경 투명도', badge: '홈 화면'),
+            const SizedBox(height: 16),
+            IgnorePointer(
+              ignoring: _loading || _saving,
+              child: Opacity(
+                opacity: _loading || _saving ? 0.65 : 1,
+                child: AppSegmentedControl<int>(
+                  values: widgetTransparencySteps,
+                  selected: _transparency,
+                  labelFor: (percent) => '$percent%',
+                  onChanged: _saveTransparency,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '숫자가 클수록 배경화면이 더 비쳐 보여요. 글씨가 잘 안 보이면 위젯 테마를 바꿔 보세요 — 다크는 흰 글씨, 라이트는 검은 글씨예요.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: _muted,
+                height: 1.4,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
         ],
       ),
     );

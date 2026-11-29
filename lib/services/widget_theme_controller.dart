@@ -25,6 +25,21 @@ enum WidgetThemeMode {
   }
 }
 
+const String widgetBgTransparencyPrefsKey = 'widget_bg_transparency';
+
+/// 위젯 배경 투명도 단계(%). 0 = 불투명(기본), 100 = 배경 없음. 갤럭시 기본
+/// 위젯의 '배경 투명도'와 같은 방향이다. Android 는 단계마다 배경 drawable 이
+/// 따로 있어서(FmkWidgetTheme.kt) 단계를 늘리면 drawable 도 추가해야 한다.
+const List<int> widgetTransparencySteps = [0, 25, 50, 75, 100];
+
+/// 저장값을 가장 가까운 단계로 맞춘다(없거나 범위 밖이면 0/100 으로 클램프).
+int snapWidgetTransparency(int? value) {
+  final clamped = (value ?? 0).clamp(0, 100);
+  return widgetTransparencySteps.reduce(
+    (a, b) => (clamped - a).abs() <= (clamped - b).abs() ? a : b,
+  );
+}
+
 class WidgetThemeController {
   const WidgetThemeController();
 
@@ -39,6 +54,18 @@ class WidgetThemeController {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(widgetThemeModePrefsKey, mode.storageValue);
     await FmkHomeWidgetBridge.updateTheme(mode.storageValue);
+  }
+
+  Future<int> loadTransparency() async {
+    final prefs = await SharedPreferences.getInstance();
+    return snapWidgetTransparency(prefs.getInt(widgetBgTransparencyPrefsKey));
+  }
+
+  Future<void> saveTransparency(int percent) async {
+    final snapped = snapWidgetTransparency(percent);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(widgetBgTransparencyPrefsKey, snapped);
+    await FmkHomeWidgetBridge.updateBackgroundTransparency(snapped);
   }
 }
 

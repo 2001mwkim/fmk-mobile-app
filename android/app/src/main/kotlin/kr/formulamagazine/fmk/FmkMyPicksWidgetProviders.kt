@@ -109,7 +109,7 @@ abstract class FmkMyPickWidgetProvider : HomeWidgetProvider() {
       wide: Boolean,
   ): RemoteViews {
     val theme = context.forFmkWidgetTheme(data)
-    return RemoteViews(context.packageName, layoutRes).apply {
+    return RemoteViews(context.packageName, context.fmkWidgetLayout(data, layoutRes)).apply {
       applyFmkWidgetBackground(theme, data, ids.root)
       val isSet = data.getInt("${keyPrefix}Set", 0) == 1
       setOnClickPendingIntent(

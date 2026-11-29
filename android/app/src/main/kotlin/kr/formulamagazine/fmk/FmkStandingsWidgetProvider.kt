@@ -100,7 +100,7 @@ open class FmkStandingsWidgetProvider : HomeWidgetProvider() {
       data: SharedPreferences,
       prefix: String,
   ): RemoteViews {
-    return RemoteViews(context.packageName, R.layout.widget_fmk_standings).apply {
+    return RemoteViews(context.packageName, context.fmkWidgetLayout(data, R.layout.widget_fmk_standings)).apply {
       applyFmkWidgetBackground(context, data, R.id.widget_root_standings)
       // 토글 없는 단일 순위 위젯: 토글 그룹 숨기고 제목으로 종류를 구분한다.
       setViewVisibility(R.id.toggle_group_standings, View.GONE)
@@ -147,7 +147,7 @@ open class FmkStandingsWidgetProvider : HomeWidgetProvider() {
       data: SharedPreferences,
       prefix: String,
   ): RemoteViews {
-    return RemoteViews(context.packageName, R.layout.widget_fmk_standings_compact).apply {
+    return RemoteViews(context.packageName, context.fmkWidgetLayout(data, R.layout.widget_fmk_standings_compact)).apply {
       applyFmkWidgetBackground(context, data, R.id.widget_root_standings_compact)
       setOnClickPendingIntent(
           R.id.widget_root_standings_compact,

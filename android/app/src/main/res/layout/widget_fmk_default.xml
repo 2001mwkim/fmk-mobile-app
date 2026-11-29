@@ -1,86 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4x2 일정 화면. 헤더(브랜드 바 + GP명 + KST + 토글) / 헤어라인 / 세션 5행.
-     GP명은 sans-serif-black — 앱 히어로 카드의 900 웨이트와 톤을 맞춘다. -->
+<!-- 그림자 없음(기본). 실제 내용은 widget_fmk_default_content.xml 이고, 이 파일은 글자 그림자 테마
+     (styles.xml FmkWidgetShadow.*)만 정한다 — RemoteViews 로는 그림자를 켜고 끌
+     수 없어서 레이아웃을 갈아 끼운다(FmkWidgetTheme.kt fmkWidgetLayout). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root_default"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="12dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="3dp"
-            android:layout_height="16dp"
-            android:layout_marginEnd="8dp"
-            android:src="@drawable/accent_bar"
-            android:scaleType="fitXY"
-            android:tint="@color/fmk_red"
-            android:contentDescription="@null" />
-
-        <TextView
-            android:id="@+id/tv_gp_flag"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:includeFontPadding="false"
-            android:textColor="@color/fmk_white"
-            android:textSize="15sp" />
-
-        <TextView
-            android:id="@+id/tv_gp_name"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-black"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/fmk_white"
-            android:textSize="18sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:includeFontPadding="false"
-            android:letterSpacing="0.12"
-            android:text="KST"
-            android:textColor="@color/fmk_faint"
-            android:textSize="9sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="9dp"
-        android:layout_marginBottom="5dp"
-        android:background="@color/fmk_divider"
-        android:contentDescription="@null" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
-
-        <include layout="@layout/widget_fmk_session_row_1" />
-        <include layout="@layout/widget_fmk_session_row_2" />
-        <include layout="@layout/widget_fmk_session_row_3" />
-        <include layout="@layout/widget_fmk_session_row_4" />
-        <include layout="@layout/widget_fmk_session_row_5" />
-    </LinearLayout>
-    </LinearLayout>
+    android:theme="@style/FmkWidgetShadow.None">
+    <include layout="@layout/widget_fmk_default_content" />
 </FrameLayout>

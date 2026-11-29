@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 홈 위젯 글자 그림자. 값은 styles.xml 의 FmkWidgetShadow.* 가 정하고,
+         위젯 레이아웃 래퍼가 android:theme 로 골라 쓴다. -->
+    <attr name="fmkWidgetShadowColor" format="color" />
+    <attr name="fmkWidgetShadowRadius" format="float" />
+    <attr name="fmkWidgetShadowDy" format="float" />
+</resources>

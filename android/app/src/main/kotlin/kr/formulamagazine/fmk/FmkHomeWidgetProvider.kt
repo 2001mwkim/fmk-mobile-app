@@ -105,7 +105,7 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
 
   /** Pure inflate of the default layout with no dynamic mutation — cannot fail on data. */
   private fun buildMinimal(context: Context, data: SharedPreferences): RemoteViews {
-    return RemoteViews(context.packageName, R.layout.widget_fmk_default).apply {
+    return RemoteViews(context.packageName, context.fmkWidgetLayout(data, R.layout.widget_fmk_default)).apply {
       applyFmkWidgetBackground(context, data, R.id.widget_root_default)
       setTextColor(R.id.tv_gp_flag, context.fmkColor(R.color.fmk_white))
       setTextColor(R.id.tv_gp_name, context.fmkColor(R.color.fmk_white))
@@ -116,7 +116,7 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
       context: Context,
       data: SharedPreferences,
   ): RemoteViews {
-    return RemoteViews(context.packageName, R.layout.widget_fmk_default).apply {
+    return RemoteViews(context.packageName, context.fmkWidgetLayout(data, R.layout.widget_fmk_default)).apply {
       applyFmkWidgetBackground(context, data, R.id.widget_root_default)
       // 토글 없는 일정 전용 위젯: 토글 그룹은 항상 숨긴다.
       // 일정 화면 탭 → 홈 탭(딥링크 매핑: 앱 fmk_home_widget_bridge.dart).
@@ -202,7 +202,7 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
       context: Context,
       data: SharedPreferences,
   ): RemoteViews {
-    return RemoteViews(context.packageName, R.layout.widget_fmk_compact).apply {
+    return RemoteViews(context.packageName, context.fmkWidgetLayout(data, R.layout.widget_fmk_compact)).apply {
       applyFmkWidgetBackground(context, data, R.id.widget_root_compact)
       setTextColor(R.id.tv_c_kicker, context.fmkColor(R.color.fmk_faint))
       setTextColor(R.id.tv_c_badge, context.fmkColor(R.color.fmk_white))

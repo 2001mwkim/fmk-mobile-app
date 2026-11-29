@@ -17,4 +17,33 @@
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+
+    <!-- 홈 위젯 글자 그림자(배경 투명도 50% 이상에서만 켠다 — 배경화면 위에서
+         글씨가 묻히는 것을 막는다). 위젯 레이아웃 래퍼가 android:theme 로 셋 중
+         하나를 고르고, 모든 위젯 TextView 는 FmkWidgetText 로 그 값을 읽는다.
+         반지름·오프셋은 dp 가 아니라 px 다(TextView 그림자 속성의 단위). -->
+    <style name="FmkWidgetShadow" />
+    <style name="FmkWidgetShadow.None">
+        <item name="fmkWidgetShadowColor">#00000000</item>
+        <item name="fmkWidgetShadowRadius">0</item>
+        <item name="fmkWidgetShadowDy">0</item>
+    </style>
+    <!-- 다크 테마 = 흰 글씨 → 어두운 그림자. -->
+    <style name="FmkWidgetShadow.Dark">
+        <item name="fmkWidgetShadowColor">#CC000000</item>
+        <item name="fmkWidgetShadowRadius">8</item>
+        <item name="fmkWidgetShadowDy">2</item>
+    </style>
+    <!-- 라이트 테마 = 검은 글씨 → 밝은 후광. -->
+    <style name="FmkWidgetShadow.Light">
+        <item name="fmkWidgetShadowColor">#E6FFFFFF</item>
+        <item name="fmkWidgetShadowRadius">8</item>
+        <item name="fmkWidgetShadowDy">0</item>
+    </style>
+    <style name="FmkWidgetText">
+        <item name="android:shadowColor">?attr/fmkWidgetShadowColor</item>
+        <item name="android:shadowRadius">?attr/fmkWidgetShadowRadius</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">?attr/fmkWidgetShadowDy</item>
+    </style>
 </resources>
