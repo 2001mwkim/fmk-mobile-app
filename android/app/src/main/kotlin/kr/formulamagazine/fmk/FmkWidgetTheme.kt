@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
+import android.view.View
 import android.widget.RemoteViews
 
 private const val WIDGET_THEME_KEY = "widgetThemeMode"
@@ -118,14 +120,102 @@ internal fun Context.fmkWidgetLayout(data: SharedPreferences, base: Int): Int {
   }
 }
 
-/** Subtle inset panel used by the wide MY PICKS layouts. */
-internal fun RemoteViews.applyFmkWidgetCard(
-    context: Context,
+/**
+ * 순위 위젯 행의 MY 태그(내 드라이버/내 팀 표시)를 켜고 끈다. 불투명 배경에선
+ * 레드 16% 틴트 + 레드 글씨, 투명 배경에선 레드 90% + 흰 글씨 — 배경화면 위에서는
+ * 옅은 틴트가 묻혀서다. 배경 drawable 은 런처가 inflate 하므로 위젯 배경처럼
+ * 테마별 하드코딩 파일(widget_my_tag_*)을 고른다. [theme] 은 [forFmkWidgetTheme] 의 Context.
+ */
+internal fun RemoteViews.applyFmkMyTag(
+    theme: Context,
     data: SharedPreferences,
     viewId: Int,
+    visible: Boolean,
 ) {
-  val drawable =
-      if (context.fmkWidgetNight(data)) R.drawable.widget_stat_card_dark
-      else R.drawable.widget_stat_card_light
-  setInt(viewId, "setBackgroundResource", drawable)
+  setViewVisibility(viewId, if (visible) View.VISIBLE else View.GONE)
+  if (!visible) return
+  val night = theme.fmkWidgetNight(data)
+  if (fmkWidgetTransparent(data)) {
+    setInt(
+        viewId,
+        "setBackgroundResource",
+        if (night) R.drawable.widget_my_tag_solid_dark else R.drawable.widget_my_tag_solid_light,
+    )
+    setTextColor(viewId, Color.WHITE)
+  } else {
+    setInt(
+        viewId,
+        "setBackgroundResource",
+        if (night) R.drawable.widget_my_tag_dark else R.drawable.widget_my_tag_light,
+    )
+    setTextColor(viewId, theme.fmkColor(R.color.fmk_red))
+  }
 }
+
+/**
+ * 변동 표시(▲2/▼1)를 그린다. 변동이 없으면 숨긴다 — 브리지는 '변동 없음'을
+ * '—'(순위 행)·'–'(구버전)·빈 값으로 저장하는데, 리디자인에서는 자리만 차지하는
+ * 대시를 보여주지 않는다.
+ */
+internal fun RemoteViews.setFmkChange(viewId: Int, label: String?, color: Int) {
+  val has = fmkHasChange(label)
+  setViewVisibility(viewId, if (has) View.VISIBLE else View.GONE)
+  if (!has) return
+  setTextViewText(viewId, label.orEmpty().trim())
+  setTextColor(viewId, color)
+}
+
+/** 변동 라벨이 실제 변동(▲/▼)인지 — 빈 값과 대시는 '변동 없음'이다. */
+internal fun fmkHasChange(label: String?): Boolean {
+  val text = label?.trim().orEmpty()
+  return text.isNotEmpty() && text != "—" && text != "–" && text != "-"
+}
+
+/**
+ * 위젯용 영문 팀 표기: 대문자 + 꼬리의 ' RACING' 생략('Red Bull Racing' → 'RED BULL').
+ * 팀 순위 4×2 와 MY TEAM 이 같은 규칙을 쓰도록 여기 한 곳에 둔다. 'Racing Bulls' 는
+ * 꼬리가 아니라 그대로 남는다.
+ */
+internal fun fmkTeamDisplayName(nameEn: String): String =
+    nameEn.trim().uppercase().removeSuffix(" RACING").trim()
+
+/**
+ * [text] 가 [availableDp] 폭에 한 줄로 들어가도록 글자 크기(sp)를 [maxSp]~[minSp] 에서
+ * 고른다. RemoteViews 는 글자 폭을 잴 수 없고(뷰는 런처 프로세스에 있다) autoSize 도
+ * wrap_content 높이에선 동작하지 않아, 글자 종류별 대략적인 폭 비율로 추정한다.
+ * 추정이 빗나가도 TextView 의 말줄임이 받쳐 주므로 '대부분 안 잘리게'가 목표다.
+ * 시스템 글꼴 배율(fontScale)이 크면 sp 가 dp 보다 커지므로 그만큼 더 줄인다.
+ */
+internal fun Context.fmkFitTextSp(
+    text: String,
+    maxSp: Float,
+    minSp: Float,
+    availableDp: Float,
+): Float {
+  var em = 0f
+  for (ch in text) {
+    em +=
+        when {
+          ch == ' ' -> 0.28f
+          ch == 'I' || ch == '1' || ch == '.' || ch == '·' -> 0.34f
+          ch == 'M' || ch == 'W' -> 0.88f
+          ch.code >= 0x1100 -> 1.0f // 한글 등 전각 문자
+          ch.isUpperCase() || ch.isDigit() -> 0.66f // sans-serif-black 대문자·숫자
+          else -> 0.56f
+        }
+  }
+  if (em <= 0f) return maxSp
+  val fontScale = resources.configuration.fontScale.takeIf { it > 0f } ?: 1f
+  val fit = availableDp / (em * fontScale)
+  return fit.coerceIn(minSp, maxSp)
+}
+
+/**
+ * 선택 정수 키 읽기. 키가 없거나(업데이트 뒤 앱을 아직 열지 않은 기기) 플러그인이
+ * Long 으로 저장했어도 예외 없이 읽히도록 Number 로 받는다.
+ */
+internal fun SharedPreferences.fmkInt(key: String, default: Int = 0): Int =
+    (all[key] as? Number)?.toInt() ?: default
+
+/** dp → px(RemoteViews 의 setViewPadding·setMaxWidth 는 px 를 받는다). */
+internal fun Context.fmkDp(dp: Float): Int = (dp * resources.displayMetrics.density + 0.5f).toInt()

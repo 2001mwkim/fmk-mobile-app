@@ -1,119 +1,371 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 순위 위젯(드라이버/컨스트럭터 공용) 피커 미리보기(샘플 하드코딩).
-     미리보기는 항상 다크 기준으로 보이도록 배경·글자색 하드코딩(@color 는
-     라이트 폰에서 흰 배경 해석). 토글 없음. 팀컬러 fmk_preview_* 는 values
-     에만 있어 모드 무관이라 그대로 쓴다. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 순위 위젯 피커 미리보기(드라이버·컨스트럭터 공용, 샘플 하드코딩 — 다크 고정, FmkWidgetText 미사용).
+     구조·치수는 widget_fmk_standings_content.xml 과 같게 유지할 것 -->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
-    android:orientation="vertical"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="12dp">
-
+    android:background="@drawable/widget_bg_dark">
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="16dp">
         <ImageView
-            android:layout_width="3dp"
-            android:layout_height="16dp"
-            android:layout_marginEnd="8dp"
-            android:src="@drawable/accent_bar"
+            android:layout_width="4dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="14dp"
+            android:contentDescription="@null"
             android:scaleType="fitXY"
-            android:tint="#EF4444"
-            android:contentDescription="@null" />
-
-        <TextView
+            android:src="@drawable/accent_bar"
+            android:tint="@color/fmk_preview_mercedes" />
+        <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_weight="1"
-            android:fontFamily="sans-serif-black"
-            android:includeFontPadding="false"
-            android:text="챔피언십 순위"
-            android:textColor="#FAFAFA"
-            android:textSize="18sp" />
+            android:layout_marginEnd="14dp"
+            android:orientation="vertical">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.14"
+                android:maxLines="1"
+                android:text="DRIVERS · P1"
+                android:textColor="#A1A1AA"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.03"
+                android:maxLines="1"
+                android:text="ANT"
+                android:textColor="#FAFAFA"
+                android:textSize="44sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="390 PTS"
+                android:textColor="#FAFAFA"
+                android:textSize="16sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="키미 안토넬리"
+                android:textColor="#D4D4D8"
+                android:textSize="11sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="140dp"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="2"
+                    android:textColor="#A1A1AA"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="NOR"
+                        android:textColor="#FAFAFA"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="#EF4444"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#A1A1AA"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="357"
+                    android:textColor="#FAFAFA"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="3"
+                    android:textColor="#A1A1AA"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="LEC"
+                        android:textColor="#FAFAFA"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="#EF4444"
+                        android:textSize="8sp" />
+                </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#A1A1AA"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="310"
+                    android:textColor="#FAFAFA"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="4"
+                    android:textColor="#A1A1AA"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="PIA"
+                        android:textColor="#FAFAFA"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="#EF4444"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#A1A1AA"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="292"
+                    android:textColor="#FAFAFA"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="5"
+                    android:textColor="#A1A1AA"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="RUS"
+                        android:textColor="#FAFAFA"
+                        android:textSize="17sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="#EF4444"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#A1A1AA"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="245"
+                    android:textColor="#FAFAFA"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
-
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="9dp"
-        android:layout_marginBottom="5dp"
-        android:background="#14FFFFFF"
-        android:contentDescription="@null" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:gravity="center" android:includeFontPadding="false" android:text="1" android:textColor="#EF4444" android:textSize="14sp" android:textStyle="bold|italic" />
-            <ImageView android:layout_width="3dp" android:layout_height="match_parent" android:layout_marginVertical="5dp" android:layout_marginStart="2dp" android:scaleType="fitXY" android:src="@drawable/accent_bar" android:tint="@color/fmk_preview_mercedes" android:contentDescription="@null" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="키미 안토넬리" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="—" android:textColor="#A1A1AA" android:textSize="10sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="179" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:gravity="center" android:includeFontPadding="false" android:text="2" android:textColor="#A1A1AA" android:textSize="14sp" android:textStyle="bold|italic" />
-            <ImageView android:layout_width="3dp" android:layout_height="match_parent" android:layout_marginVertical="5dp" android:layout_marginStart="2dp" android:scaleType="fitXY" android:src="@drawable/accent_bar" android:tint="@color/fmk_preview_mercedes" android:contentDescription="@null" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="조지 러셀" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="—" android:textColor="#A1A1AA" android:textSize="10sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="154" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:gravity="center" android:includeFontPadding="false" android:text="3" android:textColor="#A1A1AA" android:textSize="14sp" android:textStyle="bold|italic" />
-            <ImageView android:layout_width="3dp" android:layout_height="match_parent" android:layout_marginVertical="5dp" android:layout_marginStart="2dp" android:scaleType="fitXY" android:src="@drawable/accent_bar" android:tint="@color/fmk_preview_ferrari" android:contentDescription="@null" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="샤를 르클레르" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="▲1" android:textColor="@color/fmk_preview_up" android:textSize="10sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="128" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:gravity="center" android:includeFontPadding="false" android:text="4" android:textColor="#A1A1AA" android:textSize="14sp" android:textStyle="bold|italic" />
-            <ImageView android:layout_width="3dp" android:layout_height="match_parent" android:layout_marginVertical="5dp" android:layout_marginStart="2dp" android:scaleType="fitXY" android:src="@drawable/accent_bar" android:tint="@color/fmk_preview_ferrari" android:contentDescription="@null" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="루이스 해밀턴" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="▼1" android:textColor="@color/fmk_preview_down" android:textSize="10sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="112" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView android:layout_width="22dp" android:layout_height="wrap_content" android:fontFamily="sans-serif-black" android:gravity="center" android:includeFontPadding="false" android:text="5" android:textColor="#A1A1AA" android:textSize="14sp" android:textStyle="bold|italic" />
-            <ImageView android:layout_width="3dp" android:layout_height="match_parent" android:layout_marginVertical="5dp" android:layout_marginStart="2dp" android:scaleType="fitXY" android:src="@drawable/accent_bar" android:tint="@color/fmk_preview_mclaren" android:contentDescription="@null" />
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:maxLines="1" android:text="랜도 노리스" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="—" android:textColor="#A1A1AA" android:textSize="10sp" android:textStyle="bold" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="98" android:textColor="#FAFAFA" android:textSize="13sp" android:textStyle="bold" />
-        </LinearLayout>
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>

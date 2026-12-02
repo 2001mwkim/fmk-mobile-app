@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 순위 위젯의 MY 태그 배경(다크 테마 · 불투명 배경). RemoteViews 배경은 런처가 inflate 해서 @color 를 쓰면
+     시스템 모드로 해석되므로 widget_bg_dark/light 처럼 색을 하드코딩한다. 값은 fmk_red(다크 #EF4444)의
+     16% — 고르는 곳은 FmkWidgetTheme.kt applyFmkMyTag. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#29EF4444" />
+    <corners android:radius="4dp" />
+</shape>

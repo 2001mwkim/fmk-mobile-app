@@ -1,99 +1,429 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4x2 챔피언십 순위 위젯: 헤더(브랜드 바 + 타이틀 + 드라이버/팀 토글) /
-     헤어라인 / 순위 5행. 순위 탭과 같은 데이터·표기(▲▼ 변동). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 드라이버·팀 순위 4×2(두 위젯이 공유). 맨 왼쪽 1위 팀 컬러 줄 + 1위 강조(큰 약어·포인트·한글 이름),
+     오른쪽에 2~5위 4행. 내 드라이버/팀 행에는 MY 태그가 붙는다(색·배경은 Provider 가 테마에 맞춰 지정).
+     글자 크기(드라이버 17sp/팀 12sp 등)는 Provider 가 종류에 맞춰 바꾼다 — 여기 값은 드라이버 기준.
+     치수·색 근거: docs/widget_redesign_spec.md(2026-12 리디자인) §3. 데이터 키는 lib/services/fmk_home_widget_bridge.dart 와 수동 동기화.
+     직접 inflate 금지 — 래퍼(X.xml / X_shadow_dark.xml)가 글자 그림자 테마를 정한다. -->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root_standings"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:paddingHorizontal="16dp"
-    android:paddingVertical="12dp">
-
+    android:background="@drawable/widget_bg">
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="16dp">
         <ImageView
-            android:layout_width="3dp"
-            android:layout_height="16dp"
-            android:layout_marginEnd="8dp"
-            android:src="@drawable/accent_bar"
+            android:id="@+id/iv_st_stripe"
+            android:layout_width="4dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="14dp"
+            android:contentDescription="@null"
             android:scaleType="fitXY"
-            android:tint="@color/fmk_red"
-            android:contentDescription="@null" />
-
-        <TextView style="@style/FmkWidgetText"
-            android:id="@+id/tv_st_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-black"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:text="챔피언십"
-            android:textColor="@color/fmk_white"
-            android:textSize="18sp" />
-
+            android:src="@drawable/accent_bar" />
         <LinearLayout
-            android:id="@+id/toggle_group_standings"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/widget_toggle_bg"
-            android:orientation="horizontal"
-            android:padding="2dp">
-
-            <TextView style="@style/FmkWidgetText"
-                android:id="@+id/btn_st_drivers"
-                android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginEnd="14dp"
+            android:orientation="vertical">
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_st_title"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_toggle_active_bg"
+                android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"
-                android:text="드라이버"
-                android:textColor="@color/fmk_white"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView style="@style/FmkWidgetText"
-                android:id="@+id/btn_st_teams"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"
-                android:text="팀"
+                android:letterSpacing="0.14"
+                android:maxLines="1"
+                android:text="DRIVERS · P1"
                 android:textColor="@color/fmk_dim"
-                android:textSize="12sp"
+                android:textSize="9sp"
                 android:textStyle="bold" />
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_st1_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.03"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_white"
+                android:textSize="44sp" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_st1_pts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_white"
+                android:textSize="16sp" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_st1_sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_text"
+                android:textSize="11sp" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/grp_st_rows"
+            android:layout_width="150dp"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+            <LinearLayout
+                android:id="@+id/row_st_2"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st2_pos"
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st2_name"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text=""
+                        android:textColor="@color/fmk_white"
+                        android:textSize="17sp" />
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st2_my"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="@color/fmk_red"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st2_change"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st2_pts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/row_st_3"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st3_pos"
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st3_name"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text=""
+                        android:textColor="@color/fmk_white"
+                        android:textSize="17sp" />
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st3_my"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="@color/fmk_red"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st3_change"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st3_pts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/row_st_4"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st4_pos"
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st4_name"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text=""
+                        android:textColor="@color/fmk_white"
+                        android:textSize="17sp" />
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st4_my"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="@color/fmk_red"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st4_change"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st4_pts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/row_st_5"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st5_pos"
+                    android:layout_width="12dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st5_name"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text=""
+                        android:textColor="@color/fmk_white"
+                        android:textSize="17sp" />
+                    <TextView
+                        style="@style/FmkWidgetText"
+                        android:id="@+id/tv_st5_my"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/widget_my_tag_dark"
+                        android:fontFamily="sans-serif-black"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingHorizontal="5dp"
+                        android:paddingVertical="1dp"
+                        android:text="MY"
+                        android:textColor="@color/fmk_red"
+                        android:textSize="8sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st5_change"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_st5_pts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_white"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="9dp"
-        android:layout_marginBottom="5dp"
-        android:background="@color/fmk_divider"
-        android:contentDescription="@null" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
-
-        <include layout="@layout/widget_fmk_standings_row_1" />
-        <include layout="@layout/widget_fmk_standings_row_2" />
-        <include layout="@layout/widget_fmk_standings_row_3" />
-        <include layout="@layout/widget_fmk_standings_row_4" />
-        <include layout="@layout/widget_fmk_standings_row_5" />
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>

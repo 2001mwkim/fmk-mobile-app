@@ -31,11 +31,15 @@
     </style>
     <!-- 값의 기준은 런처 아이콘 라벨(AOSP Launcher3: 번짐 1~2.5dp, 아래로 0.5dp,
          검정 20~40%) — 작고 흐린 글씨가 많아 그보다 조금 진하게 잡았다.
-         갤럭시 FHD+(약 2.6배) 기준 번짐 ≈2.3dp, 오프셋 ≈0.6dp. -->
+         갤럭시 FHD+(약 2.6배) 기준 번짐 ≈2.7dp, 오프셋 ≈0.8dp.
+         2026-12 리디자인에서 한 단계 올렸다(60%·6px·1.5px → 70%·7px·2px): 카드
+         장식을 걷어내 9~11sp 킥커·보조 글씨가 배경화면 위에 그대로 놓이기 때문이다.
+         시안은 그림자 2겹(가까운 것+넓은 것)이지만 TextView 는 하나만 가질 수 있어
+         그 사이 값으로 맞췄다. 실기기에서 번져 보이면 예전 값으로 되돌릴 것. -->
     <style name="FmkWidgetShadow.Dark">
-        <item name="fmkWidgetShadowColor">#99000000</item>
-        <item name="fmkWidgetShadowRadius">6</item>
-        <item name="fmkWidgetShadowDy">1.5</item>
+        <item name="fmkWidgetShadowColor">#B3000000</item>
+        <item name="fmkWidgetShadowRadius">7</item>
+        <item name="fmkWidgetShadowDy">2</item>
     </style>
     <style name="FmkWidgetText">
         <item name="android:shadowColor">?attr/fmkWidgetShadowColor</item>
