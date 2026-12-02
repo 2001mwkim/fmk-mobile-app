@@ -85,6 +85,9 @@ class FmkHomeWidgetPayload {
     required this.scheduleGpFlag,
     required this.scheduleGpName,
     this.scheduleRaceId = '',
+    this.scheduleRound = 0,
+    this.scheduleDateRange = '',
+    this.scheduleCircuit = '',
     required this.sessions,
     required this.sessionHighlightIndex,
     required this.liveBadge,
@@ -110,6 +113,18 @@ class FmkHomeWidgetPayload {
   /// 일정 화면 그랑프리의 races.dart id. iOS 위젯이 라이브 스냅샷의 raceId 와
   /// 대조해 '다음 세션 30분 전까지 노출' 규칙을 적용할 때 쓴다(Android 미사용).
   final String scheduleRaceId;
+
+  /// 일정 위젯 킥커('NEXT RACE · ROUND 24')용 라운드. 0 이면 위젯이 라운드를
+  /// 생략한다. 아래 두 값과 함께 2026-12 Android 위젯 리디자인에서 추가했고
+  /// (docs/widget_redesign_spec.md), 키가 없는 기기에서도 위젯이 그려지도록
+  /// 네이티브는 셋 다 선택 값으로 읽는다.
+  final int scheduleRound;
+
+  /// 주말 날짜 범위(KST) — '12월 4일 – 6일', 달이 바뀌면 '11월 29일 – 12월 1일'.
+  final String scheduleDateRange;
+
+  /// 짧은 서킷 이름('야스 마리나'). 일정 4×2 둘째 줄에 날짜와 함께 쓴다.
+  final String scheduleCircuit;
 
   /// 다음 그랑프리 세션 일정(최대 5개). 모드와 무관하게 항상 채운다.
   final List<FmkHomeWidgetSessionRow> sessions;
@@ -503,6 +518,17 @@ class FmkHomeWidgetBridge {
         'scheduleRaceId',
         payload.scheduleRaceId,
       ),
+      // Android 일정 위젯(FmkHomeWidgetProvider.kt)과 수동 동기화 — 킥커의
+      // 라운드, 4×2 둘째 줄의 날짜 범위·서킷. iOS 는 읽지 않는다.
+      HomeWidget.saveWidgetData<int>('scheduleRound', payload.scheduleRound),
+      HomeWidget.saveWidgetData<String>(
+        'scheduleDateRange',
+        payload.scheduleDateRange,
+      ),
+      HomeWidget.saveWidgetData<String>(
+        'scheduleCircuit',
+        payload.scheduleCircuit,
+      ),
       HomeWidget.saveWidgetData<String>('liveBadge', payload.liveBadge),
       // iOS 라이브·결과 위젯 배지용(Android 미사용).
       HomeWidget.saveWidgetData<String>(
@@ -612,6 +638,10 @@ class FmkHomeWidgetBridge {
             '${key}Short',
             row?.shortName ?? '',
           ),
+          // 4×2 팀 순위 위젯이 약어 자리에 쓰는 영문 이름('Red Bull Racing').
+          // 대문자화·' Racing' 생략 같은 표기 규칙은 Kotlin(fmkTeamDisplayName)
+          // 한 곳에 둔다 — MY TEAM 위젯의 myTeamEn 과 같은 규칙을 쓰기 위함.
+          HomeWidget.saveWidgetData<String>('${key}En', row?.nameEn ?? ''),
           HomeWidget.saveWidgetData<String>('${key}Pts', row?.points ?? ''),
           HomeWidget.saveWidgetData<String>(
             '${key}Change',
@@ -927,6 +957,7 @@ class FmkStandingsWidgetRow {
     required this.position,
     required this.name,
     required this.shortName,
+    this.nameEn = '',
     required this.points,
     required this.changeLabel,
     required this.changeColor,
@@ -940,6 +971,11 @@ class FmkStandingsWidgetRow {
   /// 한글 이름이 2셀 폭에서 잘린다는 사용자 제보(2026-11)로 추가.
   /// 네이티브는 이 값이 비면(구버전 저장 데이터) [name] 으로 폴백한다.
   final String shortName;
+
+  /// 영문 이름 — 팀은 'Red Bull Racing'(teams.dart), 드라이버는 영문 풀네임.
+  /// 4×2 팀 순위 위젯이 3글자 약어 대신 영문 팀명을 쓰려고 추가(2026-12).
+  /// 비어 있으면(구버전 저장 데이터) 네이티브가 [shortName] 으로 폴백한다.
+  final String nameEn;
   final String points;
 
   /// 순위 탭과 같은 표기: '▲2'/'▼1'/'—', 변동 정보 없으면 빈 문자열.
@@ -958,6 +994,7 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
     required int position,
     required String name,
     required String shortName,
+    required String nameEn,
     required String teamKo,
     required num points,
     required int? change,
@@ -982,6 +1019,7 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
       position: position,
       name: name,
       shortName: shortName,
+      nameEn: nameEn,
       points: _formatWidgetPoints(points),
       changeLabel: label,
       changeColor: color,
@@ -998,6 +1036,7 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
           // MY TEAM 위젯 소속 드라이버와 같은 규칙(매핑 없으면 성 앞 3글자).
           shortName:
               driverCodeByNameKo[d.driverKo] ?? _lastNameCode(d.driverEn),
+          nameEn: d.driverEn,
           teamKo: d.teamKo,
           points: d.points,
           change: d.positionChange,
@@ -1011,6 +1050,7 @@ List<FmkStandingsWidgetRow> buildFmkStandingsWidgetRows({
         position: c.position,
         name: c.teamKo,
         shortName: teamCode(c.teamKo, fallbackEn: c.teamEn),
+        nameEn: teamNameEn(c.teamKo, c.teamEn),
         teamKo: c.teamKo,
         points: c.points,
         change: c.positionChange,
@@ -1061,6 +1101,9 @@ FmkHomeWidgetPayload _buildResultPayload(
     scheduleGpFlag: _flagForRace(schedule.race),
     scheduleGpName: schedule.race.nameKo,
     scheduleRaceId: schedule.race.id,
+    scheduleRound: schedule.race.round,
+    scheduleDateRange: fmkScheduleDateRange(schedule.race),
+    scheduleCircuit: fmkShortCircuitName(schedule.race.circuitKo),
     sessions: schedule.rows,
     sessionHighlightIndex: schedule.highlightIndex,
     liveBadge: 'RESULT',
@@ -1163,6 +1206,9 @@ FmkHomeWidgetPayload _buildDefaultPayload(DateTime now) {
     scheduleGpFlag: _flagForRace(schedule.race),
     scheduleGpName: schedule.race.nameKo,
     scheduleRaceId: schedule.race.id,
+    scheduleRound: schedule.race.round,
+    scheduleDateRange: fmkScheduleDateRange(schedule.race),
+    scheduleCircuit: fmkShortCircuitName(schedule.race.circuitKo),
     sessions: schedule.rows,
     sessionHighlightIndex: schedule.highlightIndex,
     liveBadge: '',
@@ -1174,6 +1220,36 @@ FmkHomeWidgetPayload _buildDefaultPayload(DateTime now) {
     topThreeTimes: const [],
     topThreeColors: const [],
   );
+}
+
+/// 주말 날짜 범위(KST): 첫 세션 시작일 – 마지막 세션 시작일.
+/// '12월 4일 – 6일', 달이 바뀌면 '11월 29일 – 12월 1일', 하루뿐이면 '12월 4일'.
+/// races.dart 의 startDate/endDate 대신 세션 시각을 쓰는 이유: 위젯의 세션
+/// 행(KST)과 같은 출처여야 날짜가 서로 어긋나지 않는다.
+@visibleForTesting
+String fmkScheduleDateRange(Race race) {
+  if (race.sessions.isEmpty) return '';
+  final first = _toKst(getSessionDate(race, race.sessions.first));
+  final last = _toKst(getSessionDate(race, race.sessions.last));
+  final start = '${first.month}월 ${first.day}일';
+  if (first.month == last.month && first.day == last.day) return start;
+  if (first.month == last.month) return '$start – ${last.day}일';
+  return '$start – ${last.month}월 ${last.day}일';
+}
+
+/// 위젯용 짧은 서킷 이름. lib/data 에 따로 짧은 표기가 없어 circuitKo 에서
+/// 뜻 없는 꼬리말만 떼어 낸다('야스 마리나 서킷' → '야스 마리나',
+/// '루사일 인터내셔널 서킷' → '루사일'). 꼬리말이 없는 이름('레드불 링',
+/// '헝가로링')은 그대로 — 길면 위젯이 말줄임한다.
+@visibleForTesting
+String fmkShortCircuitName(String circuitKo) {
+  var name = circuitKo.trim();
+  for (final suffix in const [' 서킷', ' 인터내셔널', ' 스트리트']) {
+    if (name.endsWith(suffix)) {
+      name = name.substring(0, name.length - suffix.length).trim();
+    }
+  }
+  return name;
 }
 
 int _androidColorInt(int argb) {

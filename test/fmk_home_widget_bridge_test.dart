@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmk_app/data/races.dart';
+import 'package:fmk_app/models/race.dart';
 import 'package:fmk_app/models/race_result.dart';
+import 'package:fmk_app/models/race_session.dart';
 import 'package:fmk_app/models/standing.dart';
 import 'package:fmk_app/services/fmk_home_widget_bridge.dart';
 import 'package:fmk_app/services/race_results_repository.dart';
@@ -79,6 +81,61 @@ void main() {
     expect(payload.sessions.first.time, matches(RegExp(r'^\d{2}:\d{2}$')));
     // 주말 시작 전에는 첫 세션이 '다음 세션' 하이라이트.
     expect(payload.sessionHighlightIndex, 1);
+  });
+
+  test('일정 위젯 리디자인 키: 라운드·날짜 범위·짧은 서킷 이름', () {
+    // 아부다비(12/4 – 6, 야스 마리나 서킷) 주말 직전.
+    final payload = buildFmkHomeWidgetPayload(
+      now: DateTime.parse('2026-12-02T12:00:00+09:00'),
+    );
+    final race = getRaceById('abu-dhabi-2026')!;
+
+    expect(payload.scheduleGpName, '아부다비 그랑프리');
+    expect(payload.scheduleRound, race.round);
+    expect(payload.scheduleDateRange, '12월 4일 – 6일');
+    expect(payload.scheduleCircuit, '야스 마리나');
+  });
+
+  test('일정 날짜 범위는 달이 바뀌면 두 달을 모두 적고 하루면 하루만 적는다', () {
+    Race raceWith(List<String> dates) => Race(
+      id: 'test',
+      round: 1,
+      nameKo: '테스트 그랑프리',
+      nameEn: 'Test Grand Prix',
+      countryKo: '테스트',
+      cityKo: '테스트',
+      circuitKo: '테스트 서킷',
+      startDate: '2026-11-29',
+      endDate: '2026-12-01',
+      hasSprint: false,
+      status: RaceStatus.scheduled,
+      sessions: [
+        for (final date in dates)
+          RaceSession(
+            id: 'fp1',
+            label: 'FP1',
+            fullLabel: '프리 프랙티스 1',
+            date: date,
+            time: '10:00',
+            fullDateTime: '',
+          ),
+      ],
+    );
+
+    expect(
+      fmkScheduleDateRange(raceWith(['11.29 일', '12.1 화'])),
+      '11월 29일 – 12월 1일',
+    );
+    expect(fmkScheduleDateRange(raceWith(['12.4 금'])), '12월 4일');
+    expect(fmkScheduleDateRange(raceWith([])), '');
+  });
+
+  test('짧은 서킷 이름은 뜻 없는 꼬리말만 뗀다', () {
+    expect(fmkShortCircuitName('야스 마리나 서킷'), '야스 마리나');
+    expect(fmkShortCircuitName('루사일 인터내셔널 서킷'), '루사일');
+    expect(fmkShortCircuitName('마리나 베이 스트리트 서킷'), '마리나 베이');
+    expect(fmkShortCircuitName('헝가로링'), '헝가로링');
+    expect(fmkShortCircuitName('서킷 오브 디 아메리카스'), '서킷 오브 디 아메리카스');
   });
 
   test('세션이 지나면 하이라이트가 다음 세션으로 넘어간다', () {
@@ -259,6 +316,7 @@ void main() {
 
     expect(rows.single.name, '메르세데스');
     expect(rows.single.shortName, 'MER'); // 2×2 위젯용 팀 약어
+    expect(rows.single.nameEn, 'Mercedes'); // 4×2 팀 순위 위젯용 영문 이름
     expect(rows.single.points, '333');
     expect(rows.single.changeLabel, '—');
   });
