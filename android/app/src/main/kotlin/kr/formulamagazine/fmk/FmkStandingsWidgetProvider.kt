@@ -317,8 +317,8 @@ open class FmkStandingsWidgetProvider : HomeWidgetProvider() {
     private const val TAG = "FmkStandingsWidget"
     private const val FMK_RED = -1095588 // 0xFFEF4444
 
-    /** 이 폭(dp) 미만이면 2셀로 보고 콤팩트 레이아웃을 쓴다. */
-    private const val COMPACT_MAX_WIDTH_DP = 180
+    /** 이 폭(dp) 미만이면 콤팩트. 근거는 FmkHomeWidgetProvider 의 같은 상수 주석. */
+    private const val COMPACT_MAX_WIDTH_DP = 250
 
     // 아래 치수는 widget_fmk_standings_content.xml 과 함께 바꿀 것.
     /** 폭을 못 읽었을 때 가정하는 시안 기준 폭(4×2 ≈ 336dp). */

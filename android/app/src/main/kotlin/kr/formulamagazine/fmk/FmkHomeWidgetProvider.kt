@@ -89,7 +89,7 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
     // 이 Context 로 통일해 런처 모드와 무관하게 일치시킨다(FmkWidgetTheme.kt).
     val renderContext = context.forFmkWidgetTheme(data)
 
-    // 2셀 폭(대략 <180dp)이면 콤팩트 레이아웃을 쓴다. 폭을 못 읽으면(0) 기본(풀)
+    // 2셀 폭(<250dp)이면 콤팩트 레이아웃을 쓴다. 폭을 못 읽으면(0) 기본(풀)
     // 레이아웃 — 잘못 커도 내용은 다 보이는 쪽이 안전하다.
     if (widthDp in 1 until COMPACT_MAX_WIDTH_DP) {
       try {
@@ -337,8 +337,12 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
   companion object {
     private const val TAG = "FmkHomeWidget"
 
-    /** 이 폭(dp) 미만이면 2셀로 보고 콤팩트 레이아웃을 쓴다(2셀 ≈ 110~150dp). */
-    private const val COMPACT_MAX_WIDTH_DP = 180
+    /**
+     * 이 폭(dp) 미만이면 2셀로 보고 콤팩트 레이아웃을 쓴다. 180 이었으나 One UI 는
+     * 2셀 폭을 201dp 로 알려 줘(S25 실측, 3셀 315dp·4셀 429dp) 콤팩트로 넘어가지
+     * 않고 4셀 레이아웃이 찌그러졌다(2026-12).
+     */
+    private const val COMPACT_MAX_WIDTH_DP = 250
 
     // 글자 크기 맞춤(fmkFitTextSp)에 쓰는 치수 — 레이아웃 XML 과 함께 바꿀 것.
     /** 폭을 못 읽었을 때 가정하는 시안 기준 폭(4×2 ≈ 336dp, 2×2 ≈ 160dp). */
