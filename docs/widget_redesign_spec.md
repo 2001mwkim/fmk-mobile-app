@@ -13,7 +13,7 @@ Android RemoteViews 레이아웃으로 옮기기 위한 치수·색·데이터 �
 - 색은 지금처럼 전부 `context.fmkColor(R.color.fmk_*)` 로 칠한다(투명 모드에서 한 단계씩 진해지는
   기존 규칙 유지). 시안의 white/text/dim/red 는 각각 `fmk_white/fmk_text/fmk_dim/fmk_red`.
 - 팀 컬러 세로 줄: 폭 4dp, 모서리 2dp, **위젯 안쪽 높이를 꽉 채운다**(패딩 안쪽 전체 높이).
-- 위젯 크기 기준: 4×2 ≈ 336×176dp, 2×2 ≈ 160×176dp. 2셀 폭 판정(<180dp → 콤팩트)은 그대로.
+- 위젯 크기 기준: 4×2 ≈ 336×176dp, 2×2 ≈ 160×176dp. 2셀 폭 판정은 <250dp → 콤팩트(One UI 는 2셀을 201dp 로 알려 줘 180 기준으론 전환되지 않았다 — 2026-12 실기기 확인).
 - 모든 TextView 는 `style="@style/FmkWidgetText"`, `includeFontPadding=false`, `maxLines=1`.
 - 기존 구조(본문 `*_content.xml` + 래퍼 `X.xml`·`X_shadow_dark.xml`, `fmkWidgetLayout` 표)를 유지한다.
   레이아웃 파일 이름과 루트 id 는 바꾸지 않는 편이 안전하다(Provider·테스트·미리보기가 참조).
