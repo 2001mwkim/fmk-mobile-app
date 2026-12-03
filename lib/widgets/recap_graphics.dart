@@ -31,6 +31,41 @@ Color recapBrightAccent(Color accent) {
   return hsl.lightness >= 0.5 ? accent : hsl.withLightness(0.55).toColor();
 }
 
+/// 장의 바탕색. 전부 검정이면 넘겨도 같은 화면처럼 보여서, 몇 장은 팀 컬러를
+/// 꽉 채우거나(solid) 밝은 종이색(light)으로 바꾼다.
+enum RecapTone { dark, solid, light }
+
+/// 밝은 장의 종이색과 그 위 글자색.
+const Color recapPaper = Color(0xFFF3EEE4);
+const Color recapPaperInk = Color(0xFF141414);
+
+/// 그 장의 글자색. dark → 흰색, light → 검정, solid → 팀 컬러 위에서 읽히는 쪽.
+Color recapInkFor(RecapTone tone, Color accent) => switch (tone) {
+  RecapTone.dark => AppColors.pureWhite,
+  RecapTone.light => recapPaperInk,
+  RecapTone.solid => recapOnAccent(accent),
+};
+
+/// 장의 글자색을 아래 위젯들에 내려 준다. 리캡 글자·도형은 `pureWhite` 를 직접
+/// 쓰지 말고 이 값을 읽을 것(밝은 장에서 안 보인다).
+class RecapInk extends InheritedWidget {
+  const RecapInk({super.key, required this.ink, required super.child});
+
+  final Color ink;
+
+  static Color of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RecapInk>()?.ink ??
+      AppColors.pureWhite;
+
+  @override
+  bool updateShouldNotify(RecapInk oldWidget) => oldWidget.ink != ink;
+}
+
+/// 리캡 전용 굵기. 앱의 "w700 을 넘기지 말 것" 규칙의 예외다(2026-12 결정) —
+/// 리캡은 공유되는 포스터라 큰 글자·숫자만 Pretendard ExtraBold/Black 을 쓴다.
+const FontWeight recapHeavy = FontWeight.w900;
+const FontWeight recapStrong = FontWeight.w800;
+
 enum RecapBackdropStyle { glow, stripes, checker, rings, night, grid }
 
 /// 장 배경. 검정 + 팀 컬러 빛은 공통이고, 그 위에 장마다 다른 도형을 얹는다.
@@ -40,10 +75,12 @@ class RecapBackdrop extends StatelessWidget {
     required this.accent,
     required this.style,
     this.variant = 0,
+    this.tone = RecapTone.dark,
   });
 
   final Color accent;
   final RecapBackdropStyle style;
+  final RecapTone tone;
 
   /// 장 번호. 빛이 번지는 모서리를 장마다 바꾼다.
   final int variant;
@@ -51,18 +88,19 @@ class RecapBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _BackdropPainter(accent, style, variant),
+      painter: _BackdropPainter(accent, style, variant, tone),
       child: const SizedBox.expand(),
     );
   }
 }
 
 class _BackdropPainter extends CustomPainter {
-  _BackdropPainter(this.accent, this.style, this.variant);
+  _BackdropPainter(this.accent, this.style, this.variant, this.tone);
 
   final Color accent;
   final RecapBackdropStyle style;
   final int variant;
+  final RecapTone tone;
 
   static const List<Alignment> _glow = [
     Alignment(-0.9, -1.0),
@@ -75,21 +113,60 @@ class _BackdropPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final night = style == RecapBackdropStyle.night;
-    canvas.drawRect(rect, Paint()..color = Colors.black);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: night ? const Alignment(0.6, -1.0) : _glow[variant % 4],
-          radius: 1.5,
-          colors: [
-            // 새벽 장은 팀 컬러 대신 밤하늘 남색으로 분위기를 바꾼다.
-            (night ? const Color(0xFF27306B) : accent).withValues(alpha: 0.6),
-            Colors.black,
-          ],
-        ).createShader(rect),
-    );
-    final white = AppColors.pureWhite;
+    final dark = tone == RecapTone.dark;
+    if (dark) {
+      canvas.drawRect(rect, Paint()..color = Colors.black);
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = RadialGradient(
+            center: night ? const Alignment(0.6, -1.0) : _glow[variant % 4],
+            radius: 1.5,
+            colors: [
+              // 새벽 장은 팀 컬러 대신 밤하늘 남색으로 분위기를 바꾼다.
+              (night ? const Color(0xFF27306B) : accent).withValues(alpha: 0.6),
+              Colors.black,
+            ],
+          ).createShader(rect),
+      );
+    } else if (tone == RecapTone.solid) {
+      canvas.drawRect(rect, Paint()..color = accent);
+      // 아래로 갈수록 살짝 어둡게 — 납작한 단색보다 깊이가 생긴다.
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0),
+              Colors.black.withValues(alpha: 0.28),
+            ],
+          ).createShader(rect),
+      );
+    } else {
+      canvas.drawRect(rect, Paint()..color = recapPaper);
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = RadialGradient(
+            center: _glow[variant % 4],
+            radius: 1.2,
+            colors: [
+              accent.withValues(alpha: 0.22),
+              accent.withValues(alpha: 0),
+            ],
+          ).createShader(rect),
+      );
+    }
+    // 도형 색: 검정 장은 흰색, 단색 장은 그 위 글자색, 밝은 장은 팀 컬러.
+    // 밝은 바탕에서는 같은 투명도가 덜 보여서 조금 더 진하게 칠한다.
+    final white = switch (tone) {
+      RecapTone.dark => AppColors.pureWhite,
+      RecapTone.solid => recapOnAccent(accent),
+      RecapTone.light => accent,
+    };
+    final boost = dark ? 1.0 : 1.7;
     switch (style) {
       case RecapBackdropStyle.glow:
         break;
@@ -99,9 +176,9 @@ class _BackdropPainter extends CustomPainter {
         canvas.translate(size.width, 0);
         canvas.rotate(-math.pi / 5);
         final bands = [
-          (0.0, 46.0, accent.withValues(alpha: 0.95)),
-          (56.0, 16.0, white.withValues(alpha: 0.85)),
-          (82.0, 8.0, accent.withValues(alpha: 0.6)),
+          (0.0, 46.0, (dark ? accent : white).withValues(alpha: dark ? 0.95 : 0.2)),
+          (56.0, 16.0, white.withValues(alpha: dark ? 0.85 : 0.3)),
+          (82.0, 8.0, (dark ? accent : white).withValues(alpha: dark ? 0.6 : 0.15)),
         ];
         for (final (offset, width, color) in bands) {
           canvas.drawRect(
@@ -123,7 +200,7 @@ class _BackdropPainter extends CustomPainter {
             canvas.drawRect(
               Rect.fromLTWH(-(col + 1) * cell + 40, -(row + 1) * cell - 60,
                   cell, cell),
-              Paint()..color = white.withValues(alpha: 0.16 * fade),
+              Paint()..color = white.withValues(alpha: 0.16 * fade * boost),
             );
           }
         }
@@ -137,7 +214,7 @@ class _BackdropPainter extends CustomPainter {
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = i.isEven ? 1 : 2
-              ..color = white.withValues(alpha: 0.09 - i * 0.008),
+              ..color = white.withValues(alpha: (0.09 - i * 0.008) * boost),
           );
         }
       case RecapBackdropStyle.night:
@@ -162,7 +239,7 @@ class _BackdropPainter extends CustomPainter {
         final paint = Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 3
-          ..color = white.withValues(alpha: 0.09);
+          ..color = white.withValues(alpha: 0.09 * boost);
         for (var i = 0; i < 9; i++) {
           final left = i.isEven;
           final x = size.width - (left ? 150.0 : 78.0);
@@ -181,7 +258,10 @@ class _BackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BackdropPainter old) =>
-      old.accent != accent || old.style != style || old.variant != variant;
+      old.accent != accent ||
+      old.style != style ||
+      old.variant != variant ||
+      old.tone != tone;
 }
 
 /// 기울어진 스티커 라벨. 장 머리말을 작은 회색 글씨 대신 색 면으로 만든다.
@@ -215,7 +295,7 @@ class RecapSticker extends StatelessWidget {
           style: TextStyle(
             color: recapOnAccent(color),
             fontSize: 13,
-            fontWeight: FontWeight.w700,
+            fontWeight: recapStrong,
             letterSpacing: 0.6,
             height: 1.2,
           ),
@@ -433,6 +513,71 @@ class RecapPolaroid extends StatelessWidget {
   }
 }
 
+/// 동그란 사진 스티커. 사진 한 장을 여러 장에서 다른 모습으로 다시 쓰려고
+/// 흑백으로 바꾼 뒤 팀 컬러를 입힌다(듀오톤) — [tint] 가 null 이면 흑백 그대로.
+class RecapPhotoSticker extends StatelessWidget {
+  const RecapPhotoSticker({
+    super.key,
+    required this.image,
+    required this.size,
+    this.tint,
+    this.angle = -0.06,
+  });
+
+  final LicensedImage image;
+  final double size;
+  final Color? tint;
+  final double angle;
+
+  // 흑백 + 밝기 올림(팀 컬러를 곱하면 어두워지므로 미리 띄운다).
+  static const ColorFilter _mono = ColorFilter.matrix(<double>[
+    0.30, 0.95, 0.10, 0, 30, //
+    0.30, 0.95, 0.10, 0, 30, //
+    0.30, 0.95, 0.10, 0, 30, //
+    0, 0, 0, 1, 0, //
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    Widget photo = ColorFiltered(
+      colorFilter: _mono,
+      child: Image.network(
+        image.imageUrl,
+        fit: BoxFit.cover,
+        alignment: licensedImageAlignment(image.objectPosition),
+        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF2C2C2E)),
+      ),
+    );
+    final tint = this.tint;
+    if (tint != null) {
+      photo = ColorFiltered(
+        colorFilter: ColorFilter.mode(tint, BlendMode.multiply),
+        child: photo,
+      );
+    }
+    return Transform.rotate(
+      angle: angle,
+      child: Container(
+        width: size,
+        height: size,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: RecapInk.of(context),
+          shape: BoxShape.circle,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x66000000),
+              blurRadius: 14,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: ClipOval(child: photo),
+      ),
+    );
+  }
+}
+
 class RecapStamp {
   const RecapStamp({
     required this.countryKo,
@@ -508,9 +653,10 @@ class _Stamp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = RecapInk.of(context);
     final ring = stamp.attended
         ? accent
-        : AppColors.pureWhite.withValues(alpha: stamp.watched ? 0.9 : 0.18);
+        : ink.withValues(alpha: stamp.watched ? 0.9 : 0.18);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -540,14 +686,14 @@ class _Stamp extends StatelessWidget {
                   top: -5,
                   child: Container(
                     padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: AppColors.pureWhite,
+                    decoration: BoxDecoration(
+                      color: ink,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.star_rounded,
                       size: 14,
-                      color: Colors.black,
+                      color: recapOnAccent(ink),
                     ),
                   ),
                 ),
@@ -564,7 +710,7 @@ class _Stamp extends StatelessWidget {
               stamp.label,
               maxLines: 1,
               style: TextStyle(
-                color: AppColors.pureWhite.withValues(
+                color: ink.withValues(
                   alpha: stamp.watched ? 0.85 : 0.35,
                 ),
                 fontSize: 10,
@@ -750,7 +896,7 @@ class RecapTiles extends StatelessWidget {
                 children: [
                   for (var c = 0; c < rows[r].length; c++) ...[
                     if (c > 0) SizedBox(width: gap),
-                    Expanded(child: _tile(rows[r][c])),
+                    Expanded(child: _tile(context, rows[r][c])),
                   ],
                 ],
               ),
@@ -760,16 +906,15 @@ class RecapTiles extends StatelessWidget {
     );
   }
 
-  Widget _tile(RecapTile tile) {
-    final foreground = tile.filled
-        ? recapOnAccent(accent)
-        : AppColors.pureWhite;
+  Widget _tile(BuildContext context, RecapTile tile) {
+    final ink = RecapInk.of(context);
+    final foreground = tile.filled ? recapOnAccent(accent) : ink;
     return Container(
       padding: EdgeInsets.fromLTRB(14, compact ? 10 : 14, 12, compact ? 10 : 14),
       decoration: BoxDecoration(
         color: tile.filled
             ? accent
-            : AppColors.pureWhite.withValues(alpha: 0.1),
+            : ink.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -809,8 +954,8 @@ class RecapTiles extends StatelessWidget {
               maxLines: 1,
               style: TextStyle(
                 color: foreground,
-                fontSize: compact ? 21 : 44,
-                fontWeight: FontWeight.w700,
+                fontSize: compact ? 22 : 44,
+                fontWeight: recapStrong,
                 height: 1.1,
                 letterSpacing: compact ? -0.2 : -1,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -974,7 +1119,7 @@ class RecapDuelBar extends StatelessWidget {
     const number = TextStyle(
       color: AppColors.pureWhite,
       fontSize: 48,
-      fontWeight: FontWeight.w700,
+      fontWeight: recapHeavy,
       height: 1.0,
       fontFeatures: [FontFeature.tabularFigures()],
     );
@@ -1043,11 +1188,15 @@ class RecapEmblem extends StatelessWidget {
     required this.icon,
     required this.color,
     this.size = 190,
+    this.iconColor,
   });
 
   final IconData icon;
   final Color color;
   final double size;
+
+  /// 기본은 배지 색 위에서 읽히는 흑/백. 단색 장의 흰 배지엔 팀 컬러를 준다.
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1057,7 +1206,11 @@ class RecapEmblem extends StatelessWidget {
       child: CustomPaint(
         painter: _EmblemPainter(color),
         child: Center(
-          child: Icon(icon, size: size * 0.4, color: recapOnAccent(color)),
+          child: Icon(
+            icon,
+            size: size * 0.4,
+            color: iconColor ?? recapOnAccent(color),
+          ),
         ),
       ),
     );
@@ -1115,15 +1268,17 @@ class RecapRoad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: _RoadPainter(color, from, to, progress),
+      painter: _RoadPainter(color, from, to, progress, RecapInk.of(context)),
       child: const SizedBox.expand(),
     );
   }
 }
 
 class _RoadPainter extends CustomPainter {
-  _RoadPainter(this.color, this.from, this.to, this.progress);
+  _RoadPainter(this.color, this.from, this.to, this.progress, this.ink);
 
+  /// 도로·핀 색(그 장의 글자색).
+  final Color ink;
   final Color color;
   final String from;
   final String to;
@@ -1145,14 +1300,14 @@ class _RoadPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 26
         ..strokeCap = StrokeCap.round
-        ..color = AppColors.pureWhite.withValues(alpha: 0.1),
+        ..color = ink.withValues(alpha: 0.1),
     );
     // 중앙선 점선.
     final metric = road.computeMetrics().first;
     final dash = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
-      ..color = AppColors.pureWhite.withValues(alpha: 0.5);
+      ..color = ink.withValues(alpha: 0.5);
     for (var d = 0.0; d < metric.length; d += 22) {
       canvas.drawPath(metric.extractPath(d, d + 11), dash);
     }
@@ -1167,7 +1322,7 @@ class _RoadPainter extends CustomPainter {
     );
     final head = metric.getTangentForOffset(metric.length * progress);
     if (head != null) {
-      canvas.drawCircle(head.position, 9, Paint()..color = AppColors.pureWhite);
+      canvas.drawCircle(head.position, 9, Paint()..color = ink);
       canvas.drawCircle(head.position, 5, Paint()..color = color);
     }
     _pin(canvas, start, from, above: true);
@@ -1178,8 +1333,8 @@ class _RoadPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: label,
-        style: const TextStyle(
-          color: Colors.black,
+        style: TextStyle(
+          color: recapOnAccent(ink),
           fontSize: 13,
           fontWeight: FontWeight.w700,
           // TextPainter 는 앱 테마 글꼴을 물려받지 않는다.
@@ -1195,14 +1350,14 @@ class _RoadPainter extends CustomPainter {
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(box, const Radius.circular(8)),
-      Paint()..color = AppColors.pureWhite,
+      Paint()..color = ink,
     );
     painter.paint(canvas, box.topLeft + const Offset(9, 5));
   }
 
   @override
   bool shouldRepaint(covariant _RoadPainter old) =>
-      old.progress != progress || old.color != color;
+      old.progress != progress || old.color != color || old.ink != ink;
 }
 
 /// 라운드별 누적 포인트 그래프. 왼쪽에서 오른쪽으로 그려진다.
@@ -1328,7 +1483,8 @@ class RecapBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = large ? 40.0 : 24.0;
+    final ink = RecapInk.of(context);
+    final icon = large ? 44.0 : 24.0;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -1340,7 +1496,7 @@ class RecapBrand extends StatelessWidget {
             borderRadius: BorderRadius.circular(icon * 0.24),
             // 아이콘 바탕이 검정이라 검정 장에서 경계가 사라진다.
             border: Border.all(
-              color: AppColors.pureWhite.withValues(alpha: 0.28),
+              color: ink.withValues(alpha: 0.28),
             ),
           ),
           child: Image.asset('assets/icon/app_icon.png', fit: BoxFit.cover),
@@ -1354,9 +1510,9 @@ class RecapBrand extends StatelessWidget {
               Text(
                 '비아 포뮬러',
                 style: TextStyle(
-                  color: AppColors.pureWhite,
-                  fontSize: large ? 21 : 15,
-                  fontWeight: FontWeight.w700,
+                  color: ink,
+                  fontSize: large ? 24 : 15,
+                  fontWeight: recapStrong,
                   height: 1.15,
                   letterSpacing: -0.2,
                 ),
@@ -1366,7 +1522,7 @@ class RecapBrand extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: AppColors.pureWhite.withValues(alpha: 0.6),
+                  color: ink.withValues(alpha: 0.6),
                   fontSize: large ? 12 : 10.5,
                   fontWeight: FontWeight.w600,
                   height: 1.25,

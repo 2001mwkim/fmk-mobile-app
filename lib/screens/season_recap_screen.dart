@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/circuit_info.dart';
@@ -73,7 +74,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
   static const Duration _storyDuration = Duration(seconds: 7);
 
   /// 마지막 장 아래 버튼들(공유 / 다시 고르기 · 모두 저장)이 차지하는 높이.
-  static const double _lastPageButtonsHeight = 118;
+  static const double _lastPageButtonsHeight = 112;
 
   late final AnimationController _progress;
   final GlobalKey _captureKey = GlobalKey();
@@ -84,6 +85,9 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
   List<DriverStanding> _drivers = const [];
   List<_Story> _stories = const [];
   int _index = 0;
+
+  /// 마지막 이동 방향 — 전환 애니메이션이 들어오는 쪽을 정한다.
+  bool _forward = true;
   bool _sharing = false;
 
   /// 이미지로 내보내는 중 — 등장 애니메이션 없이 최종 상태로 그린다.
@@ -215,7 +219,12 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
       if (!auto) Navigator.of(context).maybePop();
       return;
     }
-    setState(() => _index++);
+    // 자동 넘김에는 진동을 주지 않는다(가만히 보는데 폰이 떨리면 거슬린다).
+    if (!auto) unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _forward = true;
+      _index++;
+    });
     _restartProgress();
   }
 
@@ -224,7 +233,11 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
       _restartProgress();
       return;
     }
-    setState(() => _index--);
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _forward = false;
+      _index--;
+    });
     _restartProgress();
   }
 
@@ -392,13 +405,50 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
                 : 0,
             child: RepaintBoundary(
               key: _captureKey,
-              child: _StoryCanvas(
-                story: story,
-                variant: _index,
-                caption: _footerLabel(),
-                child: KeyedSubtree(
-                  key: ValueKey('$_index-$animate'),
-                  child: story.builder(context, animate),
+              child: ClipRect(
+                // 장이 옆에서 밀려 들어오고 이전 장은 살짝 밀리며 사라진다. 테스트·
+                // 이미지 내보내기 중에는 즉시 바꾼다(중간 프레임이 찍히면 안 된다).
+                child: AnimatedSwitcher(
+                  duration: animate
+                      ? const Duration(milliseconds: 420)
+                      : Duration.zero,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
+                  ),
+                  transitionBuilder: (child, animation) {
+                    final incoming = child.key == ValueKey<int>(_index);
+                    final direction = _forward ? 1.0 : -1.0;
+                    final slide = Tween<Offset>(
+                      begin: Offset(
+                        incoming ? direction : -direction * 0.25,
+                        0,
+                      ),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return SlideTransition(
+                      position: slide,
+                      child: incoming
+                          ? child
+                          : FadeTransition(opacity: animation, child: child),
+                    );
+                  },
+                  child: KeyedSubtree(
+                    key: ValueKey<int>(_index),
+                    child: _StoryCanvas(
+                      story: story,
+                      variant: _index,
+                      caption: _footerLabel(),
+                      animate: animate,
+                      compactTop: _capturing,
+                      child: KeyedSubtree(
+                        key: ValueKey('$_index-$animate'),
+                        child: story.builder(context, animate),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -469,6 +519,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
                   AnimatedBuilder(
                     animation: _progress,
                     builder: (_, _) => _ProgressBars(
+                      color: story.ink,
                       count: _stories.length,
                       index: _index,
                       value: widget.autoPlay ? _progress.value : 0,
@@ -481,19 +532,19 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
                         tooltip: '챙겨본 레이스 고치기',
                         onPressed: _sharing ? null : _editSetup,
                         icon: const Icon(Icons.tune_rounded, size: 21),
-                        color: AppColors.pureWhite,
+                        color: story.ink,
                       ),
                       IconButton(
                         tooltip: '이 장 공유',
                         onPressed: _sharing ? null : () => _share(),
                         icon: const Icon(Icons.ios_share_rounded, size: 21),
-                        color: AppColors.pureWhite,
+                        color: story.ink,
                       ),
                       IconButton(
                         tooltip: '닫기',
                         onPressed: () => Navigator.of(context).maybePop(),
                         icon: const Icon(Icons.close_rounded, size: 24),
-                        color: AppColors.pureWhite,
+                        color: story.ink,
                       ),
                     ],
                   ),
@@ -524,8 +575,8 @@ class _Story {
     required this.accent,
     required this.builder,
     this.backdrop = RecapBackdropStyle.glow,
+    this.tone = RecapTone.dark,
     this.photo,
-    this.photoFactor = 0.58,
     this.credits = const [],
     this.brandLarge = false,
   });
@@ -533,11 +584,13 @@ class _Story {
   final Color accent;
   final RecapBackdropStyle backdrop;
 
+  /// 바탕색(검정 / 팀 컬러 단색 / 밝은 종이색) — 넘길 때마다 화면이 달라지게.
+  final RecapTone tone;
+
+  Color get ink => recapInkFor(tone, accent);
+
   /// 장 위쪽에 깔리는 사진(위키미디어 공용, 라이선스 확인분).
   final LicensedImage? photo;
-
-  /// 사진이 차지하는 높이 비율.
-  final double photoFactor;
 
   /// 본문 안에 붙인 사진(폴라로이드)들 — 출처 줄에 함께 찍는다.
   final List<LicensedImage> credits;
@@ -635,6 +688,8 @@ List<_Story> _buildStories(
   final teamPhoto = team == null ? null : teamProfilesByKo[team.teamKo]?.image;
   final baseAccent = getTeamColor(driver?.teamKo ?? team?.teamKo ?? '');
   final baseBright = recapBrightAccent(baseAccent);
+  // 팀 컬러 단색 장 위의 글자·도형 색.
+  final baseOn = recapOnAccent(baseAccent);
 
   // ── 나의 시즌: 사용자가 직접 고른 관람 기록에서 나오는 장들 ──
   final personal = <_Story>[];
@@ -705,6 +760,8 @@ List<_Story> _buildStories(
       _Story(
         accent: baseAccent,
         backdrop: RecapBackdropStyle.checker,
+        // 여권 종이처럼 밝은 장 — 국기 색이 검정 바탕보다 훨씬 또렷하다.
+        tone: RecapTone.light,
         builder: (_, animate) => _Page(
           animate: animate,
           children: [
@@ -721,7 +778,7 @@ List<_Story> _buildStories(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: RecapStampGrid(
-                  accent: baseBright,
+                  accent: baseAccent,
                   stamps: [
                     for (final mark in marks)
                       RecapStamp(
@@ -808,10 +865,11 @@ List<_Story> _buildStories(
       _Story(
         accent: baseAccent,
         backdrop: RecapBackdropStyle.grid,
+        tone: RecapTone.solid,
         builder: (_, animate) => _Page(
           animate: animate,
           children: [
-            RecapSticker('함께 달린 거리', color: baseAccent),
+            RecapSticker('함께 달린 거리', color: baseOn),
             const SizedBox(height: 14),
             const _Lead('챙겨본 레이스의 주행 거리'),
             _CountUp(
@@ -828,7 +886,7 @@ List<_Story> _buildStories(
                   animate: animate,
                   ms: 2200,
                   builder: (t) => RecapRoad(
-                    color: baseBright,
+                    color: baseOn,
                     from: '서울',
                     to: '부산',
                     progress: t,
@@ -882,17 +940,19 @@ List<_Story> _buildStories(
       _Story(
         accent: baseAccent,
         backdrop: RecapBackdropStyle.rings,
+        tone: RecapTone.solid,
         builder: (_, animate) => _Page(
           animate: animate,
           children: [
-            RecapSticker('나의 관람 유형', color: baseAccent),
+            RecapSticker('나의 관람 유형', color: baseOn),
             Expanded(
               child: Center(
                 child: _Pop(
                   animate: animate,
                   child: RecapEmblem(
                     icon: _watchBadgeIcon(watch.badgeTitle),
-                    color: baseAccent,
+                    color: baseOn,
+                    iconColor: baseAccent,
                   ),
                 ),
               ),
@@ -942,11 +1002,21 @@ List<_Story> _buildStories(
       _Story(
         accent: accent,
         backdrop: RecapBackdropStyle.grid,
+        credits: [?driverPhoto],
         builder: (_, animate) => _Page(
           animate: animate,
           children: [
-            RecapSticker('챔피언십', color: accent),
-            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                RecapSticker('챔피언십', color: accent),
+                const Spacer(),
+                // 표지에 쓴 사진을 팀 컬러 스티커로 다시 쓴다.
+                if (driverPhoto != null)
+                  RecapPhotoSticker(image: driverPhoto, size: 104, tint: bright),
+              ],
+            ),
+            SizedBox(height: driverPhoto == null ? 14 : 0),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -1002,6 +1072,8 @@ List<_Story> _buildStories(
     stories.add(
       _Story(
         accent: accent,
+        tone: RecapTone.light,
+        backdrop: RecapBackdropStyle.stripes,
         builder: (_, animate) => _Page(
           animate: animate,
           children: [
@@ -1166,11 +1238,15 @@ List<_Story> _buildStories(
       );
     }
     final h2h = driver.headToHead;
+    final teammatePhoto = h2h == null
+        ? null
+        : driverProfilesByCode[driverCodeByNameKo[h2h.teammateKo]]?.image;
     if (h2h != null && h2h.raceWins + h2h.raceLosses > 0) {
       stories.add(
         _Story(
           accent: accent,
           backdrop: RecapBackdropStyle.grid,
+          credits: [?driverPhoto, ?teammatePhoto],
           builder: (_, animate) => _Page(
             animate: animate,
             children: [
@@ -1189,6 +1265,8 @@ List<_Story> _buildStories(
                         right: driverCodeByNameKo[h2h.teammateKo] ??
                             h2h.teammateKo,
                         color: bright,
+                        leftPhoto: driverPhoto,
+                        rightPhoto: teammatePhoto,
                       ),
                       const SizedBox(height: 26),
                       _Anim(
@@ -1227,6 +1305,7 @@ List<_Story> _buildStories(
       _Story(
         accent: accent,
         backdrop: RecapBackdropStyle.rings,
+        tone: RecapTone.light,
         builder: (_, animate) => _Page(
           animate: animate,
           children: [
@@ -1347,138 +1426,77 @@ List<_Story> _buildStories(
 
   if (driver == null) stories.addAll(personal);
 
-  // 마지막 장: 드라이버·팀·관람 기록을 한 장에 — 공유용.
+  // 마지막 장: 드라이버·팀·관람 기록을 한 장에 — 공유용 포스터.
+  // 음악 앱 리캡의 공유 카드처럼 "큰 사진 + 이름 + 큰 숫자 둘 + 짧은 목록"으로
+  // 줄였다. 작은 칸을 여럿 늘어놓으면 SNS 썸네일에서 아무것도 안 읽힌다.
   final summaryPhoto = driverPhoto ?? teamPhoto;
+  final hasWatch = watch != null && watch.racesWatched > 0;
   stories.add(
     _Story(
       accent: baseAccent,
-      photo: summaryPhoto,
-      photoFactor: 0.3,
+      credits: [?summaryPhoto],
       brandLarge: true,
-      builder: (_, animate) => _Page(
-        animate: animate,
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.bottomLeft,
-              child: _Fit(
-                alignment: Alignment.bottomLeft,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    RecapSticker('나의 $season 시즌$scope', color: baseAccent),
-                    const SizedBox(height: 12),
-                    // 이름만 있으면 "이 사람이 왜?" 가 된다 — 누구의 무엇인지 밝힌다.
-                    Text(
-                      driver != null ? 'MY DRIVER' : 'MY TEAM',
-                      style: TextStyle(
-                        color: baseBright,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    _Hero(driver?.driverKo ?? team!.teamKo, compact: true),
-                    _TeamLine(
-                      color: baseBright,
-                      text: [
-                        if (driver?.position != null)
-                          '챔피언십 ${driver!.position}위',
-                        if (driver != null) '${_points(driver.points)}점',
-                        if (team != null) 'MY TEAM ${team.teamKo}',
-                      ].join(' · '),
-                    ),
-                    const SizedBox(height: 12),
-                    RecapTiles(
-                      accent: baseAccent,
-                      compact: true,
-                      tiles: [
-                        if (watch != null && watch.racesWatched > 0) ...[
-                          RecapTile(
-                            label: '라이브로 챙겨본 시간',
-                            value: '${_thousands(watch.minutesFloor)}분+',
-                            icon: Icons.schedule_rounded,
-                            filled: true,
-                          ),
-                          RecapTile(
-                            label: '챙겨본 레이스',
-                            value: '${watch.racesWatched} / ${watch.racesTotal}',
-                            icon: Icons.sports_score_rounded,
-                          ),
-                          if (watch.dawnRaces > 0)
-                            RecapTile(
-                              label: '새벽을 지킨 레이스',
-                              value: '${watch.dawnRaces}번',
-                              icon: Icons.nightlight_round,
-                            ),
-                          if (watch.favoriteRaceKo != null)
-                            RecapTile(
-                              label: '올해의 레이스',
-                              value: _shortGp(watch.favoriteRaceKo!),
-                              icon: Icons.star_rounded,
-                            ),
-                          if (watch.attendedRaceNames.isNotEmpty)
-                            RecapTile(
-                              label: '직관',
-                              value: '${watch.attendedRaceNames.length}곳',
-                              icon: Icons.stadium_rounded,
-                            ),
-                          RecapTile(
-                            label: '관람 유형',
-                            value: watch.badgeTitle,
-                            icon: _watchBadgeIcon(watch.badgeTitle),
-                          ),
-                        ],
-                        if (driver != null) ...[
-                          RecapTile(
-                            label: '우승 · 포디움',
-                            value: '${driver.wins} · ${driver.podiums}',
-                            icon: Icons.emoji_events_rounded,
-                          ),
-                          RecapTile(
-                            label: '팬 유형',
-                            value: driver.archetype.title,
-                            icon: _archetypeIcon(driver.archetype.title),
-                          ),
-                        ],
-                        if (driver == null && team != null) ...[
-                          if (team.position != null)
-                            RecapTile(
-                              label: '컨스트럭터',
-                              value: '${team.position}위',
-                              icon: Icons.leaderboard_rounded,
-                            ),
-                          RecapTile(
-                            label: '우승 · 포디움',
-                            value: '${team.wins} · ${team.podiums}',
-                            icon: Icons.emoji_events_rounded,
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (watch != null && watch.racesWatched > 0) ...[
-                      const SizedBox(height: 12),
-                      // 챙겨본 그랑프리 국기 띠 — 여권 도장의 축소판.
-                      Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: [
-                          for (final mark in watch.marks)
-                            RecapFlag(
-                              countryKo: mark.countryKo,
-                              size: 15,
-                              dimmed: !mark.watched,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
+      builder: (_, animate) => _SummaryPoster(
+        sticker: '나의 $season 시즌$scope',
+        role: driver != null ? 'MY DRIVER' : 'MY TEAM',
+        name: driver?.driverKo ?? team!.teamKo,
+        line: [
+          if (driver?.position != null) '챔피언십 ${driver!.position}위',
+          if (driver != null) '${_points(driver.points)}점',
+          if (driver != null && team != null) 'MY TEAM ${team.teamKo}',
+          if (driver == null && team?.position != null)
+            '컨스트럭터 ${team!.position}위',
+          if (driver == null && team != null) '${_points(team.points)}점',
+        ].join(' · '),
+        mark: driver != null
+            ? (driverCodeByNameKo[driver.driverKo] ?? '')
+            : teamCode(team!.teamKo),
+        rank: driver?.position ?? team?.position,
+        accent: baseAccent,
+        bright: baseBright,
+        photo: summaryPhoto,
+        bigs: [
+          if (hasWatch) ...[
+            ('라이브로 챙겨본 시간', '${_thousands(watch.minutesFloor)}분+'),
+            ('챙겨본 레이스', '${watch.racesWatched} / ${watch.racesTotal}'),
+          ] else ...[
+            ('우승', '${driver?.wins ?? team!.wins}'),
+            ('포디움', '${driver?.podiums ?? team!.podiums}'),
+          ],
         ],
+        tiles: [
+          if (driver != null)
+            RecapTile(
+              label: '팬 유형',
+              value: driver.archetype.title,
+              icon: _archetypeIcon(driver.archetype.title),
+            ),
+          if (hasWatch)
+            RecapTile(
+              label: '관람 유형',
+              value: watch.badgeTitle,
+              icon: _watchBadgeIcon(watch.badgeTitle),
+            ),
+          if (hasWatch && watch.favoriteRaceKo != null)
+            RecapTile(
+              label: '올해의 레이스',
+              value: _shortGp(watch.favoriteRaceKo!),
+              icon: Icons.star_rounded,
+            ),
+          if (hasWatch)
+            RecapTile(
+              label: '우승 · 포디움',
+              value:
+                  '${driver?.wins ?? team!.wins} · ${driver?.podiums ?? team!.podiums}',
+              icon: Icons.emoji_events_rounded,
+            ),
+        ],
+        note: [
+          if (hasWatch && watch.dawnRaces > 0) '새벽을 지킨 레이스 ${watch.dawnRaces}번',
+          if (hasWatch && watch.attendedRaceNames.isNotEmpty)
+            '직관 ${watch.attendedRaceNames.length}곳',
+        ].join('  ·  '),
+        marks: hasWatch ? watch.marks : const [],
       ),
     ),
   );
@@ -1489,6 +1507,319 @@ List<_Story> _buildStories(
 // 그리기 부품
 // ─────────────────────────────────────────────────────────────────────────
 
+/// 마지막 요약 장 — SNS 에 올라갈 포스터.
+class _SummaryPoster extends StatelessWidget {
+  const _SummaryPoster({
+    required this.sticker,
+    required this.role,
+    required this.name,
+    required this.line,
+    required this.mark,
+    required this.accent,
+    required this.bright,
+    required this.bigs,
+    required this.tiles,
+    this.rank,
+    this.photo,
+    this.note = '',
+    this.marks = const [],
+  });
+
+  final String sticker;
+
+  /// "MY DRIVER" / "MY TEAM" — 이름만 있으면 누구의 무엇인지 알 수 없다.
+  final String role;
+  final String name;
+  final String line;
+
+  /// 사진이 없을 때 대신 크게 찍는 약어.
+  final String mark;
+  final int? rank;
+  final Color accent;
+  final Color bright;
+  final LicensedImage? photo;
+
+  /// 가장 크게 보여 줄 숫자 둘(왼쪽은 팀 컬러 칸, 오른쪽은 흰 칸).
+  final List<(String, String)> bigs;
+  final List<RecapTile> tiles;
+  final String note;
+  final List<RecapRaceMark> marks;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 사진을 뺀 나머지 높이를 어림해서, 남는 만큼을 사진에 준다(화면이 길수록·
+        // 내보낼 때일수록 사진이 커진다).
+        final rows = (tiles.length / 2).ceil();
+        final fixed =
+            10 + 96 + rows * 66.0 + (note.isEmpty ? 0 : 30) +
+            (marks.isEmpty ? 0 : 34);
+        final photoHeight = (constraints.maxHeight - fixed).clamp(150.0, 520.0);
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            width: constraints.maxWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(height: photoHeight, child: _card()),
+                const SizedBox(height: 10),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < bigs.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(child: _big(bigs[i], filled: i == 0)),
+                      ],
+                    ],
+                  ),
+                ),
+                if (tiles.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  RecapTiles(accent: accent, compact: true, tiles: tiles),
+                ],
+                if (note.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      note,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.pureWhite.withValues(alpha: 0.85),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                if (marks.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    // 챙겨본 그랑프리 국기 띠 — 여권 도장의 축소판.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final mark in marks)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 1.5,
+                              ),
+                              child: RecapFlag(
+                                countryKo: mark.countryKo,
+                                size: 16,
+                                dimmed: !mark.watched,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _card() {
+    final photo = this.photo;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (photo != null)
+            Image.network(
+              photo.imageUrl,
+              fit: BoxFit.cover,
+              alignment: licensedImageAlignment(photo.objectPosition),
+              errorBuilder: (_, _, _) => ColoredBox(color: accent),
+            )
+          else
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [accent, Color.lerp(accent, Colors.black, 0.6)!],
+                ),
+              ),
+              child: Align(
+                alignment: const Alignment(0.8, -0.5),
+                child: Text(
+                  mark,
+                  style: TextStyle(
+                    color: recapOnAccent(accent).withValues(alpha: 0.22),
+                    fontSize: 120,
+                    fontWeight: recapHeavy,
+                    letterSpacing: -4,
+                    height: 1.0,
+                  ),
+                ),
+              ),
+            ),
+          // 이름이 사진 위에서도 읽히게 아래쪽을 어둡게 덮는다.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x00000000), Color(0x22000000), Color(0xE6000000)],
+                stops: [0, 0.45, 1],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 12,
+            top: 14,
+            child: RecapSticker(sticker, color: accent),
+          ),
+          if (rank != null)
+            Positioned(
+              right: 12,
+              top: 10,
+              child: Transform.rotate(
+                angle: 0.07,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.pureWhite,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'P$rank',
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 30,
+                      fontWeight: recapHeavy,
+                      height: 1.1,
+                      letterSpacing: -1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 14,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 팀 컬러 글씨는 같은 색 차 사진 위에서 묻힌다 — 흰 딱지에 검정 글씨로.
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.pureWhite,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    role,
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 11.5,
+                      fontWeight: recapStrong,
+                      letterSpacing: 1.2,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: AppColors.pureWhite,
+                      fontSize: 46,
+                      fontWeight: recapHeavy,
+                      height: 1.12,
+                      letterSpacing: -1,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  line,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.pureWhite.withValues(alpha: 0.9),
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _big((String, String) item, {required bool filled}) {
+    final (label, value) = item;
+    final background = filled ? accent : AppColors.pureWhite;
+    final foreground = filled ? recapOnAccent(accent) : Colors.black;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: foreground.withValues(alpha: 0.75),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 40,
+                fontWeight: recapHeavy,
+                height: 1.1,
+                letterSpacing: -1.2,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 한 장의 틀: 배경 도형 + (선택) 위쪽 사진 + 본문 + 사진 출처 + 앱 서명.
 /// 밝은 팀 컬러(하스 등)에서도 흰 글자가 읽히도록 색을 면 전체에 깔지 않는다.
 class _StoryCanvas extends StatelessWidget {
@@ -1497,9 +1828,18 @@ class _StoryCanvas extends StatelessWidget {
     required this.caption,
     required this.child,
     this.variant = 0,
+    this.animate = false,
+    this.compactTop = false,
   });
 
   final _Story story;
+
+  /// 이미지로 내보낼 때: 위쪽 진행 막대·버튼 자리를 비워 둘 필요가 없다(그대로
+  /// 두면 공유 이미지 위에 빈 띠가 생긴다).
+  final bool compactTop;
+
+  /// true 면 사진이 천천히 다가온다(켄 번스).
+  final bool animate;
 
   /// 앱 서명 아래 한 줄("2026 시즌 리캡 · 22라운드까지").
   final String caption;
@@ -1510,19 +1850,24 @@ class _StoryCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     final photo = story.photo;
     final credits = story.allPhotos.toList();
-    return Stack(
+    final ink = story.ink;
+    return RecapInk(
+      ink: ink,
+      child: Stack(
       fit: StackFit.expand,
       children: [
         RecapBackdrop(
           accent: story.accent,
           style: story.backdrop,
           variant: variant,
+          tone: story.tone,
         ),
         if (photo != null)
           Align(
             alignment: Alignment.topCenter,
             child: FractionallySizedBox(
-              heightFactor: story.photoFactor,
+              // 사진이 화면 위쪽 절반 남짓을 차지한다.
+              heightFactor: 0.58,
               widthFactor: 1,
               child: ShaderMask(
                 // 아래로 갈수록 검정에 녹아들게 해서 글자가 사진 위에 얹히지 않게 한다.
@@ -1533,18 +1878,21 @@ class _StoryCanvas extends StatelessWidget {
                   stops: [0, 0.5, 1],
                 ).createShader(rect),
                 blendMode: BlendMode.dstIn,
-                child: Image.network(
-                  photo.imageUrl,
-                  fit: BoxFit.cover,
-                  alignment: licensedImageAlignment(photo.objectPosition),
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                child: _KenBurns(
+                  animate: animate,
+                  child: Image.network(
+                    photo.imageUrl,
+                    fit: BoxFit.cover,
+                    alignment: licensedImageAlignment(photo.objectPosition),
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
           ),
         SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 92, 24, 16),
+            padding: EdgeInsets.fromLTRB(24, compactTop ? 22 : 92, 24, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1560,7 +1908,7 @@ class _StoryCanvas extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: AppColors.pureWhite.withValues(alpha: 0.45),
+                        color: ink.withValues(alpha: 0.5),
                         fontSize: 9.5,
                         fontWeight: FontWeight.w500,
                         height: 1.3,
@@ -1575,6 +1923,30 @@ class _StoryCanvas extends StatelessWidget {
           ),
         ),
       ],
+      ),
+    );
+  }
+}
+
+/// 사진이 7초 동안 아주 천천히 커진다 — 멈춰 있는 사진에 숨을 불어넣는다.
+class _KenBurns extends StatelessWidget {
+  const _KenBurns({required this.animate, required this.child});
+
+  final bool animate;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!animate) return child;
+    return ClipRect(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1.0, end: 1.09),
+        duration: const Duration(seconds: 7),
+        curve: Curves.easeOut,
+        builder: (_, scale, child) =>
+            Transform.scale(scale: scale, child: child),
+        child: child,
+      ),
     );
   }
 }
@@ -1584,8 +1956,11 @@ class _ProgressBars extends StatelessWidget {
     required this.count,
     required this.index,
     required this.value,
+    this.color = AppColors.pureWhite,
   });
 
+  /// 그 장의 글자색(밝은 장에서는 검정).
+  final Color color;
   final int count;
   final int index;
   final double value;
@@ -1603,8 +1978,8 @@ class _ProgressBars extends StatelessWidget {
                 child: LinearProgressIndicator(
                   minHeight: 3,
                   value: i < index ? 1 : (i == index ? value : 0),
-                  color: AppColors.pureWhite,
-                  backgroundColor: AppColors.pureWhite.withValues(alpha: 0.25),
+                  color: color,
+                  backgroundColor: color.withValues(alpha: 0.25),
                 ),
               ),
             ),
@@ -1744,7 +2119,7 @@ class _Lead extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          color: AppColors.pureWhite.withValues(alpha: 0.85),
+          color: RecapInk.of(context).withValues(alpha: 0.85),
           fontSize: 18,
           fontWeight: FontWeight.w600,
           height: 1.35,
@@ -1755,10 +2130,9 @@ class _Lead extends StatelessWidget {
 }
 
 class _Hero extends StatelessWidget {
-  const _Hero(this.text, {this.compact = false});
+  const _Hero(this.text);
 
   final String text;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1773,9 +2147,9 @@ class _Hero extends StatelessWidget {
           text,
           maxLines: 1,
           style: TextStyle(
-            color: AppColors.pureWhite,
-            fontSize: compact ? 38 : 54,
-            fontWeight: FontWeight.w700,
+            color: RecapInk.of(context),
+            fontSize: 54,
+            fontWeight: recapHeavy,
             height: 1.15,
             letterSpacing: -0.8,
           ),
@@ -1797,7 +2171,7 @@ class _Sub extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          color: AppColors.pureWhite.withValues(alpha: 0.78),
+          color: RecapInk.of(context).withValues(alpha: 0.78),
           fontSize: 15.5,
           fontWeight: FontWeight.w500,
           height: 1.45,
@@ -1824,13 +2198,13 @@ class _Outline extends StatelessWidget {
         maxLines: 1,
         style: TextStyle(
           fontSize: size,
-          fontWeight: FontWeight.w700,
+          fontWeight: recapHeavy,
           height: 1.0,
           letterSpacing: -3,
           foreground: Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2
-            ..color = AppColors.pureWhite.withValues(alpha: 0.9),
+            ..color = RecapInk.of(context).withValues(alpha: 0.9),
         ),
       ),
     );
@@ -1863,7 +2237,7 @@ class _TeamLine extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: AppColors.pureWhite.withValues(alpha: 0.85),
+              color: RecapInk.of(context).withValues(alpha: 0.85),
               fontSize: 15.5,
               fontWeight: FontWeight.w600,
             ),
@@ -2028,7 +2402,7 @@ class _RaceTitle extends StatelessWidget {
                 style: const TextStyle(
                   color: AppColors.pureWhite,
                   fontSize: 34,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: recapStrong,
                   height: 1.15,
                   letterSpacing: -0.5,
                 ),
@@ -2130,57 +2504,85 @@ class _DuelNames extends StatelessWidget {
     required this.left,
     required this.right,
     required this.color,
+    this.leftPhoto,
+    this.rightPhoto,
   });
 
   final String left;
   final String right;
   final Color color;
+  final LicensedImage? leftPhoto;
+  final LicensedImage? rightPhoto;
 
   @override
   Widget build(BuildContext context) {
     TextStyle style(Color c) => TextStyle(
       color: c,
       fontSize: 60,
-      fontWeight: FontWeight.w700,
+      fontWeight: recapHeavy,
       height: 1.0,
       letterSpacing: -2,
     );
-    return Row(
+    final hasPhotos = leftPhoto != null || rightPhoto != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(left, style: style(color)),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.pureWhite,
-              borderRadius: BorderRadius.circular(6),
+        if (hasPhotos)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // 내 드라이버는 팀 컬러, 상대는 흑백 — 누가 주인공인지 색으로 가른다.
+                if (leftPhoto != null)
+                  RecapPhotoSticker(image: leftPhoto!, size: 124, tint: color)
+                else
+                  const SizedBox(width: 124),
+                if (rightPhoto != null)
+                  RecapPhotoSticker(image: rightPhoto!, size: 104, angle: 0.06)
+                else
+                  const SizedBox(width: 104),
+              ],
             ),
-            child: const Text(
-              'VS',
-              style: TextStyle(
-                color: Colors.black,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(left, style: style(color)),
               ),
             ),
-          ),
-        ),
-        Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
-            child: Text(
-              right,
-              style: style(AppColors.pureWhite.withValues(alpha: 0.45)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.pureWhite,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'VS',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: 13,
+                    fontWeight: recapStrong,
+                  ),
+                ),
+              ),
             ),
-          ),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  right,
+                  style: style(AppColors.pureWhite.withValues(alpha: 0.45)),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -2258,9 +2660,9 @@ class _CountUp extends StatelessWidget {
         ),
         maxLines: 1,
         style: TextStyle(
-          color: AppColors.pureWhite,
+          color: RecapInk.of(context),
           fontSize: size,
-          fontWeight: FontWeight.w700,
+          fontWeight: recapHeavy,
           height: 1.05,
           letterSpacing: -2,
           fontFeatures: const [FontFeature.tabularFigures()],
