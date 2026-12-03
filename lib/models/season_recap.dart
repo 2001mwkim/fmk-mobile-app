@@ -382,7 +382,7 @@ RecapHeadToHead _headToHead(
   );
 }
 
-/// 팬 유형. 위에서부터 처음 맞는 규칙을 쓴다 — 눈에 띄는 성과가 먼저다.
+/// 팬 유형(18종). 위에서부터 처음 맞는 규칙을 쓴다 — 눈에 띄는 성과가 먼저다.
 DriverRecap _withArchetype(DriverRecap r, List<RecapRaceLine> lines) {
   var gainedTotal = 0;
   var gainedCount = 0;
@@ -396,31 +396,88 @@ DriverRecap _withArchetype(DriverRecap r, List<RecapRaceLine> lines) {
   final averageGain = gainedCount == 0 ? 0.0 : gainedTotal / gainedCount;
   final pointsRate = r.races == 0 ? 0.0 : r.pointsFinishes / r.races;
 
+  // 시즌 전반·후반 포인트(뒤로 갈수록 강해졌는지, 초반이 좋았는지).
+  final rounds = r.cumulativePoints.length;
+  final half = rounds ~/ 2;
+  final num firstHalf = half == 0 ? 0 : r.cumulativePoints[half - 1];
+  final num secondHalf = rounds == 0
+      ? 0
+      : r.cumulativePoints.last - firstHalf;
+  final fourths = lines.where((l) => l.classified && l.finish == 4).length;
+  final h2h = r.headToHead;
+  final duels = h2h == null ? 0 : h2h.raceWins + h2h.raceLosses;
+  final duelRate = duels == 0 ? 0.5 : h2h!.raceWins / duels;
+  final comeback = r.bestComeback;
+
+  // 위에서부터 처음 맞는 규칙을 쓴다. 드문 일·눈에 띄는 성과가 먼저, 평범한 설명이
+  // 나중이다(2026-12 에 8종 → 18종으로 늘렸다 — 드라이버 22명이 서너 유형에 몰리면
+  // 공유했을 때 다 같은 카드가 된다).
   final RecapArchetype archetype;
   if (r.position == 1) {
     archetype = const RecapArchetype(
       title: '챔피언의 팬',
       description: '시즌 내내 믿은 보람이 있었어요. 올해의 주인공을 응원했네요.',
     );
+  } else if (r.position == 2) {
+    archetype = const RecapArchetype(
+      title: '끝까지 계산기를 든 팬',
+      description: '챔피언십 2위. 마지막까지 포인트 차이를 세어 본 시즌이에요.',
+    );
   } else if (r.wins >= 3) {
     archetype = RecapArchetype(
       title: '승리를 아는 팬',
       description: '올해만 ${r.wins}번 우승했어요. 일요일이 즐거운 시즌이었어요.',
+    );
+  } else if (r.wins >= 1) {
+    archetype = RecapArchetype(
+      title: '그날을 기억하는 팬',
+      description: r.wins == 1 && r.bestFinish != null
+          ? '올해 단 한 번의 우승, ${r.bestFinish!.nameKo}. 그날의 체커기를 잊지 못할 거예요.'
+          : '올해 ${r.wins}번 정상에 섰어요. 그 순간들을 함께했네요.',
     );
   } else if (r.poles >= 3) {
     archetype = RecapArchetype(
       title: '토요일의 팬',
       description: '폴 포지션 ${r.poles}번. 한 바퀴의 속도만큼은 누구에게도 밀리지 않았어요.',
     );
-  } else if (averageGain >= 1.5 && gainedCount >= 5) {
-    archetype = const RecapArchetype(
-      title: '역전극 애호가',
-      description: '일요일마다 순위를 끌어올렸어요. 스타트 신호가 꺼지면 더 재미있어지는 드라이버예요.',
+  // 8계단 기준이면 뒤쪽 그리드 드라이버 대부분이 걸린다(2026 실데이터 22명 중 9명)
+  // — 12계단으로 올려 정말 드문 레이스만 남긴다.
+  } else if (comeback != null && comeback.gained! >= 12) {
+    archetype = RecapArchetype(
+      title: '대역전의 목격자',
+      description:
+          '${comeback.nameKo}에서 ${comeback.gained}계단을 끌어올렸어요. 그 레이스를 본 사람이에요.',
     );
   } else if (r.podiums >= 4) {
     archetype = RecapArchetype(
       title: '샴페인 단골',
       description: '포디움에 ${r.podiums}번 올랐어요. 시상식을 자주 지켜본 시즌이에요.',
+    );
+  } else if (duels >= 8 && duelRate >= 0.7) {
+    archetype = RecapArchetype(
+      title: '에이스의 팬',
+      description:
+          '팀메이트를 ${h2h!.raceWins}대 ${h2h.raceLosses}로 앞섰어요. 팀의 기둥을 응원했네요.',
+    );
+  } else if (averageGain >= 1.5 && gainedCount >= 5) {
+    archetype = const RecapArchetype(
+      title: '역전극 애호가',
+      description: '일요일마다 순위를 끌어올렸어요. 스타트 신호가 꺼지면 더 재미있어지는 드라이버예요.',
+    );
+  } else if (rounds >= 8 && secondHalf >= 20 && secondHalf >= firstHalf * 1.8) {
+    archetype = const RecapArchetype(
+      title: '후반전의 팬',
+      description: '시즌 후반에 포인트를 몰아 땄어요. 뒤로 갈수록 강해진 드라이버예요.',
+    );
+  } else if (rounds >= 8 && firstHalf >= 20 && firstHalf >= secondHalf * 1.8) {
+    archetype = const RecapArchetype(
+      title: '봄을 기억하는 팬',
+      description: '시즌 초반이 눈부셨어요. 그때의 기세를 아직 기억하고 있죠.',
+    );
+  } else if (fourths >= 3) {
+    archetype = RecapArchetype(
+      title: '한 끗 차이 수집가',
+      description: '4위만 $fourths번. 포디움 바로 아래에서 여러 번 아쉬움을 삼켰어요.',
     );
   } else if (pointsRate >= 0.65) {
     archetype = const RecapArchetype(
@@ -431,6 +488,26 @@ DriverRecap _withArchetype(DriverRecap r, List<RecapRaceLine> lines) {
     archetype = RecapArchetype(
       title: '의리의 팬',
       description: '리타이어만 ${r.retirements}번. 쉽지 않은 시즌에도 끝까지 곁을 지켰어요.',
+    );
+  } else if (r.races >= 10 && r.retirements == 0) {
+    archetype = RecapArchetype(
+      title: '완주를 믿는 팬',
+      description: '${r.races}경기 동안 한 번도 리타이어하지 않았어요. 체커기까지는 꼭 데려다주는 드라이버예요.',
+    );
+  } else if (r.points == 0) {
+    archetype = const RecapArchetype(
+      title: '첫 포인트를 기다리는 팬',
+      description: '아직 포인트는 없지만, 그 첫 점을 누구보다 먼저 축하할 사람이에요.',
+    );
+  } else if (r.pointsFinishes >= 3 && r.points <= r.pointsFinishes * 4) {
+    archetype = RecapArchetype(
+      title: '한 점의 소중함을 아는 팬',
+      description: '포인트 피니시 ${r.pointsFinishes}번. 9위와 10위의 값어치를 아는 팬이에요.',
+    );
+  } else if (duels >= 8 && duelRate <= 0.3) {
+    archetype = const RecapArchetype(
+      title: '언더독의 편',
+      description: '팀메이트에게 밀린 시즌이었지만 응원은 멈추지 않았어요.',
     );
   } else {
     archetype = const RecapArchetype(
@@ -716,21 +793,47 @@ WatchRecap buildWatchRecap({
   }
 
   final ratio = all.isEmpty ? 0.0 : watched.length / all.length;
+  final attended = [
+    for (final race in all)
+      if (selection.attendedRaceIds.contains(race.id)) race.nameKo,
+  ];
+  final everything = watched.isNotEmpty && watched.length == all.length;
+  // 관람 유형(11종). 직관이 맨 앞이다 — 현장에 다녀온 건 가장 자랑할 만한 일이라
+  // 다른 어떤 기록보다 먼저 유형에 드러나게 한다(2026-12).
   final String badgeTitle;
   final String badgeDescription;
-  if (watched.isNotEmpty && watched.length == all.length) {
+  if (attended.length >= 3) {
+    badgeTitle = '서킷 순례자';
+    badgeDescription = '올해만 ${attended.length}곳의 서킷을 직접 찾았어요. 화면 밖의 F1 을 아는 사람이에요.';
+  } else if (attended.isNotEmpty) {
+    badgeTitle = '현장의 증인';
+    badgeDescription =
+        '${attended.map((n) => n.replaceAll('그랑프리', '').trim()).join(', ')}에서 직접 봤어요. 그 소리는 가 본 사람만 알죠.';
+  } else if (everything && selection.includePractice) {
+    badgeTitle = '금요일부터 체커기까지';
+    badgeDescription = '연습 주행부터 레이스까지 ${all.length}번의 주말을 통째로 챙겼어요.';
+  } else if (everything) {
     badgeTitle = '전 경기 완주';
     badgeDescription = '올해 열린 ${all.length}개 레이스를 하나도 빠짐없이 챙겨봤어요.';
   } else if (dawn >= 6) {
     badgeTitle = '새벽반 반장';
     badgeDescription = '새벽 레이스만 $dawn번. 잠보다 레이스를 고른 시즌이에요.';
+  } else if (selection.includePractice && ratio >= 0.5) {
+    badgeTitle = '금요일의 팬';
+    badgeDescription = '연습 주행까지 챙겨봤어요. 주말이 금요일에 시작하는 사람이에요.';
   } else if (ratio >= 0.75) {
     badgeTitle = '시즌 개근상';
     badgeDescription =
         '${all.length}개 중 ${watched.length}개 레이스를 지켜봤어요. 거의 빠지지 않았네요.';
+  } else if (selection.includeQualifying && ratio >= 0.4) {
+    badgeTitle = '토요일도 출근';
+    badgeDescription = '퀄리파잉까지 놓치지 않았어요. 그리드가 어떻게 정해졌는지 아는 팬이에요.';
   } else if (ratio >= 0.4) {
     badgeTitle = '주말의 관람객';
     badgeDescription = '시간이 될 때마다 레이스를 챙겼어요. ${watched.length}번의 일요일을 함께했어요.';
+  } else if (dawn >= 2 && dawn * 2 >= watched.length) {
+    badgeTitle = '올빼미 관람객';
+    badgeDescription = '챙겨본 레이스의 절반이 새벽이었어요. 밤에 더 깨어 있는 팬이에요.';
   } else {
     badgeTitle = '결정적 순간 수집가';
     badgeDescription = '놓칠 수 없는 레이스만 골라 봤어요. 양보다 밀도예요.';
@@ -762,9 +865,6 @@ WatchRecap buildWatchRecap({
           startTime: _raceStartTime(race),
         ),
     ],
-    attendedRaceNames: [
-      for (final race in all)
-        if (selection.attendedRaceIds.contains(race.id)) race.nameKo,
-    ],
+    attendedRaceNames: attended,
   );
 }

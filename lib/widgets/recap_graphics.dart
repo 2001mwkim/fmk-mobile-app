@@ -578,6 +578,178 @@ class RecapPhotoSticker extends StatelessWidget {
   }
 }
 
+/// 직관 티켓. 현장에 다녀온 그랑프리마다 한 장 — 종이 티켓처럼 양옆이 파이고
+/// 오른쪽에 절취선이 있다.
+class RecapTicket extends StatelessWidget {
+  const RecapTicket({
+    super.key,
+    required this.countryKo,
+    required this.title,
+    required this.subtitle,
+    required this.date,
+    required this.stub,
+    required this.accent,
+    this.angle = 0,
+  });
+
+  final String countryKo;
+  final String title;
+  final String subtitle;
+  final String date;
+
+  /// 오른쪽 조각에 크게 찍는 글자(라운드 "R3").
+  final String stub;
+  final Color accent;
+  final double angle;
+
+  static const double _stubWidth = 84;
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.rotate(
+      angle: angle,
+      child: ClipPath(
+        clipper: const _TicketClipper(_stubWidth),
+        child: Container(
+          height: 112,
+          color: recapPaper,
+          child: Row(
+            children: [
+              Container(width: 8, color: accent),
+              const SizedBox(width: 12),
+              RecapFlag(countryKo: countryKo, size: 46),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: recapPaperInk,
+                          fontSize: 21,
+                          fontWeight: recapHeavy,
+                          height: 1.15,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: recapPaperInk.withValues(alpha: 0.7),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      date,
+                      style: const TextStyle(
+                        color: recapPaperInk,
+                        fontSize: 12.5,
+                        fontWeight: recapStrong,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // 절취선.
+              CustomPaint(
+                size: const Size(1, double.infinity),
+                painter: _DashPainter(recapPaperInk.withValues(alpha: 0.35)),
+              ),
+              SizedBox(
+                width: _stubWidth,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '직관',
+                      style: TextStyle(
+                        color: recapPaperInk.withValues(alpha: 0.7),
+                        fontSize: 11.5,
+                        fontWeight: recapStrong,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    Text(
+                      stub,
+                      style: const TextStyle(
+                        color: recapPaperInk,
+                        fontSize: 28,
+                        fontWeight: recapHeavy,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Icon(Icons.verified_rounded, size: 18, color: accent),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TicketClipper extends CustomClipper<Path> {
+  const _TicketClipper(this.stubWidth);
+
+  final double stubWidth;
+
+  @override
+  Path getClip(Size size) {
+    const radius = 14.0;
+    const notch = 9.0;
+    final x = size.width - stubWidth;
+    final body = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          const Radius.circular(radius),
+        ),
+      );
+    // 절취선 위아래의 반원 홈.
+    final holes = Path()
+      ..addOval(Rect.fromCircle(center: Offset(x, 0), radius: notch))
+      ..addOval(Rect.fromCircle(center: Offset(x, size.height), radius: notch));
+    return Path.combine(PathOperation.difference, body, holes);
+  }
+
+  @override
+  bool shouldReclip(covariant _TicketClipper old) => old.stubWidth != stubWidth;
+}
+
+class _DashPainter extends CustomPainter {
+  _DashPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    for (var y = 14.0; y < size.height - 12; y += 9) {
+      canvas.drawLine(Offset(0, y), Offset(0, y + 4.5), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashPainter old) => old.color != color;
+}
+
 class RecapStamp {
   const RecapStamp({
     required this.countryKo,

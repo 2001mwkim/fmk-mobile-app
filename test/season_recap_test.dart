@@ -403,6 +403,42 @@ void main() {
       );
       expect(recap.badgeTitle, '전 경기 완주');
     });
+
+    test('attending in person takes over the badge', () {
+      final results = _season();
+      final ids = completedRaces(results).map((r) => r.id).toList();
+      final one = buildWatchRecap(
+        results: results,
+        selection: WatchSelection(
+          watchedRaceIds: ids.toSet(),
+          attendedRaceIds: {ids.first},
+        ),
+      );
+      expect(one.badgeTitle, '현장의 증인');
+      expect(one.attendedRaceNames, hasLength(1));
+
+      final all = buildWatchRecap(
+        results: results,
+        selection: WatchSelection(
+          watchedRaceIds: ids.toSet(),
+          attendedRaceIds: ids.toSet(),
+        ),
+      );
+      // 테스트 시즌은 3경기 — 3곳 이상이면 순례자.
+      expect(all.badgeTitle, ids.length >= 3 ? '서킷 순례자' : '현장의 증인');
+    });
+
+    test('practice sessions on top of every race earn their own badge', () {
+      final results = _season();
+      final recap = buildWatchRecap(
+        results: results,
+        selection: WatchSelection(
+          watchedRaceIds: completedRaces(results).map((r) => r.id).toSet(),
+          includePractice: true,
+        ),
+      );
+      expect(recap.badgeTitle, '금요일부터 체커기까지');
+    });
   });
 
   group('recap setup', () {

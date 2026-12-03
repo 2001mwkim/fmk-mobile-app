@@ -16,6 +16,7 @@ import '../data/standing_profiles.dart';
 import '../data/team_colors.dart';
 import '../data/teams.dart';
 import '../models/licensed_image.dart';
+import '../models/race.dart';
 import '../models/season_recap.dart';
 import '../models/standing.dart';
 import '../services/error_reporting.dart';
@@ -206,6 +207,9 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     await precacheRecapCircuits([
       ?recap.driver?.bestFinish?.raceId,
       ?watch?.favoriteRaceId,
+      if (watch != null)
+        for (final mark in watch.marks)
+          if (mark.attended) mark.raceId,
     ]);
     if (!mounted) return;
     // 앱 서명 아이콘 — 기다리지는 않는다(첫 장이 뜨는 사이에 풀린다).
@@ -744,23 +748,47 @@ String _shortGp(String nameKo) => nameKo.replaceAll('그랑프리', '').trim();
 const double _seoulBusanRoundTripKm = 800;
 
 IconData _watchBadgeIcon(String title) => switch (title) {
+  '서킷 순례자' => Icons.flight_takeoff_rounded,
+  '현장의 증인' => Icons.stadium_rounded,
+  '금요일부터 체커기까지' => Icons.all_inclusive_rounded,
   '전 경기 완주' => Icons.sports_score_rounded,
   '새벽반 반장' => Icons.nightlight_round,
+  '금요일의 팬' => Icons.event_available_rounded,
   '시즌 개근상' => Icons.workspace_premium_rounded,
+  '토요일도 출근' => Icons.timer_rounded,
   '주말의 관람객' => Icons.weekend_rounded,
+  '올빼미 관람객' => Icons.dark_mode_rounded,
   _ => Icons.bolt_rounded,
 };
 
 IconData _archetypeIcon(String title) => switch (title) {
   '챔피언의 팬' => Icons.emoji_events_rounded,
+  '끝까지 계산기를 든 팬' => Icons.calculate_rounded,
   '승리를 아는 팬' => Icons.military_tech_rounded,
+  '그날을 기억하는 팬' => Icons.sports_score_rounded,
   '토요일의 팬' => Icons.timer_rounded,
-  '역전극 애호가' => Icons.trending_up_rounded,
+  '대역전의 목격자' => Icons.rocket_launch_rounded,
   '샴페인 단골' => Icons.celebration_rounded,
+  '에이스의 팬' => Icons.star_rounded,
+  '역전극 애호가' => Icons.trending_up_rounded,
+  '후반전의 팬' => Icons.show_chart_rounded,
+  '봄을 기억하는 팬' => Icons.local_florist_rounded,
+  '한 끗 차이 수집가' => Icons.looks_4_rounded,
   '꾸준함을 믿는 팬' => Icons.verified_rounded,
   '의리의 팬' => Icons.favorite_rounded,
+  '완주를 믿는 팬' => Icons.flag_rounded,
+  '첫 포인트를 기다리는 팬' => Icons.hourglass_top_rounded,
+  '한 점의 소중함을 아는 팬' => Icons.exposure_plus_1_rounded,
+  '언더독의 편' => Icons.shield_rounded,
   _ => Icons.campaign_rounded,
 };
+
+String _dateRange(Race race) {
+  // "2026-03-27" ~ "2026-03-29" → "2026.03.27 – 29"
+  final start = race.startDate.replaceAll('-', '.');
+  final end = race.endDate.split('-').last;
+  return '$start – $end';
+}
 
 /// 순위 막대에 올릴 줄: 상위 4명 + 내 드라이버(이미 안에 있으면 상위 5명).
 List<RecapBoardRow> _boardRows(List<DriverStanding> standings, String driverKo) {
@@ -915,6 +943,80 @@ List<_Story> _buildStories(
         ),
       ),
     );
+    // 직관 인증: 현장에 다녀온 그랑프리마다 티켓 한 장.
+    final attendedMarks = [
+      for (final mark in marks)
+        if (mark.attended) mark,
+    ];
+    if (attendedMarks.isNotEmpty) {
+      final single = attendedMarks.length == 1 ? attendedMarks.first : null;
+      final singlePhoto = single == null
+          ? null
+          : racePhotoByRaceId[single.raceId];
+      Widget ticket(RecapRaceMark mark, int i) {
+        final race = getRaceById(mark.raceId);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: RecapTicket(
+            countryKo: mark.countryKo,
+            title: mark.nameKo,
+            subtitle: race == null
+                ? ''
+                : '${race.circuitKo} · ${race.cityKo}',
+            date: race == null ? '' : _dateRange(race),
+            stub: race?.roundLabel ?? '',
+            accent: baseAccent,
+            // 여러 장이면 번갈아 기울여 겹쳐 놓은 티켓 더미처럼.
+            angle: single != null ? -0.03 : (i.isEven ? -0.025 : 0.02),
+          ),
+        );
+      }
+
+      personal.add(
+        _Story(
+          accent: baseAccent,
+          backdrop: RecapBackdropStyle.stripes,
+          credits: [?singlePhoto],
+          builder: (_, animate) => _Page(
+            animate: animate,
+            children: [
+              RecapSticker('직관 인증', color: baseAccent),
+              const SizedBox(height: 14),
+              const _Lead('올해 서킷에서 직접 본 그랑프리'),
+              _CountUp(
+                value: attendedMarks.length,
+                suffix: '곳',
+                animate: animate,
+                size: 72,
+              ),
+              if (single != null) ...[
+                Expanded(
+                  child: _RaceVisual(
+                    raceId: single.raceId,
+                    photo: singlePhoto,
+                    caption: getRaceById(single.raceId)?.circuitKo ??
+                        single.nameKo,
+                  ),
+                ),
+                ticket(single, 0),
+              ] else
+                Expanded(
+                  child: _Fit(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < attendedMarks.length; i++)
+                          ticket(attendedMarks[i], i),
+                      ],
+                    ),
+                  ),
+                ),
+              const _Sub('화면이 아니라 현장에서. 그 소리는 가 본 사람만 알아요.'),
+            ],
+          ),
+        ),
+      );
+    }
     if (watch.dawnRaces > 0) {
       final dawn = [
         for (final mark in marks)
@@ -1569,6 +1671,7 @@ List<_Story> _buildStories(
         bright: baseBright,
         photo: summaryPhoto,
         customPhoto: customPhoto,
+        attended: hasWatch ? watch.attendedRaceNames.length : 0,
         bigs: [
           if (hasWatch) ...[
             ('라이브로 챙겨본 시간', '${_thousands(watch.minutesFloor)}분+'),
@@ -1607,8 +1710,10 @@ List<_Story> _buildStories(
         ],
         note: [
           if (hasWatch && watch.dawnRaces > 0) '새벽을 지킨 레이스 ${watch.dawnRaces}번',
+          // 직관은 사진 위 도장으로 따로 찍는다 — 여기선 어디였는지를 적는다.
           if (hasWatch && watch.attendedRaceNames.isNotEmpty)
-            '직관 ${watch.attendedRaceNames.length}곳',
+            '직관 ${watch.attendedRaceNames.map(_shortGp).take(3).join(', ')}'
+                '${watch.attendedRaceNames.length > 3 ? ' 외 ${watch.attendedRaceNames.length - 3}곳' : ''}',
         ].join('  ·  '),
         marks: hasWatch ? watch.marks : const [],
       ),
@@ -1636,9 +1741,13 @@ class _SummaryPoster extends StatelessWidget {
     this.rank,
     this.photo,
     this.customPhoto,
+    this.attended = 0,
     this.note = '',
     this.marks = const [],
   });
+
+  /// 직관한 그랑프리 수. 1 이상이면 사진 위에 "직관 인증" 도장을 찍는다.
+  final int attended;
 
   /// 사용자가 직접 넣은 사진 — 있으면 [photo] 대신 쓴다.
   final File? customPhoto;
@@ -1831,6 +1940,50 @@ class _SummaryPoster extends StatelessWidget {
                       height: 1.1,
                       letterSpacing: -1,
                     ),
+                  ),
+                ),
+              ),
+            ),
+          if (attended > 0)
+            Positioned(
+              right: 14,
+              top: 62,
+              child: Transform.rotate(
+                angle: -0.16,
+                child: Container(
+                  width: 84,
+                  height: 84,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent,
+                    border: Border.all(color: AppColors.pureWhite, width: 3),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x66000000), blurRadius: 10),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '직관 인증',
+                        style: TextStyle(
+                          color: recapOnAccent(accent),
+                          fontSize: 11.5,
+                          fontWeight: recapStrong,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                      Text(
+                        '$attended곳',
+                        style: TextStyle(
+                          color: recapOnAccent(accent),
+                          fontSize: 26,
+                          fontWeight: recapHeavy,
+                          height: 1.05,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
