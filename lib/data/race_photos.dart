@@ -1,6 +1,6 @@
 import '../models/licensed_image.dart';
 
-/// 그랑프리별 현장 사진(위키미디어 공용) — 시즌 리캡의 "최고의 순간"·"올해의 레이스"
+/// 그랑프리별 현장 사진(위키미디어 공용, 일부는 플리커 CC) — 시즌 리캡의 "최고의 순간"·"올해의 레이스"
 /// 장에 폴라로이드로 붙인다.
 ///
 /// 2026-12 에 파일 페이지의 라이선스(CC BY / BY-SA / CC0 / 퍼블릭 도메인)를 API 로
@@ -137,6 +137,24 @@ const Map<String, LicensedImage> racePhotoByRaceId = {
     author: 'Cesar I. Martins',
     license: 'CC BY 2.0',
     licenseUrl: 'https://creativecommons.org/licenses/by/2.0',
+    modified: false,
+  ),
+  // 아래 둘은 위키미디어에 마땅한 사진이 없어 플리커의 CC 사진을 쓴다(Openverse 로
+  // 라이선스 확인). 출처 줄은 sourceUrl 을 보고 "Flickr"로 찍힌다.
+  'china-2026': LicensedImage(
+    imageUrl: 'https://live.staticflickr.com/1264/776757659_ba974de789_b.jpg',
+    sourceUrl: 'https://www.flickr.com/photos/62799548@N00/776757659',
+    author: 'jiazi',
+    license: 'CC BY-SA 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/2.0/',
+    modified: false,
+  ),
+  'singapore-2026': LicensedImage(
+    imageUrl: 'https://live.staticflickr.com/3501/3896307993_91b646e750_b.jpg',
+    sourceUrl: 'https://www.flickr.com/photos/37325040@N07/3896307993',
+    author: 'Kojach',
+    license: 'CC BY 2.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/2.0/',
     modified: false,
   ),
 };

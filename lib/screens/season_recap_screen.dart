@@ -72,7 +72,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     with SingleTickerProviderStateMixin {
   static const Duration _storyDuration = Duration(seconds: 7);
 
-  /// 마지막 장 아래 버튼 두 개(공유 + 모두 내보내기)가 차지하는 높이.
+  /// 마지막 장 아래 버튼들(공유 / 다시 고르기 · 모두 저장)이 차지하는 높이.
   static const double _lastPageButtonsHeight = 118;
 
   late final AnimationController _progress;
@@ -425,17 +425,38 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
                           icon: const Icon(Icons.ios_share_rounded, size: 18),
                           label: const Text('나의 리캡 공유하기'),
                         ),
-                        TextButton(
-                          onPressed: _sharing ? null : () => _share(all: true),
-                          child: Text(
-                            '모든 장 한 번에 내보내기 (${_stories.length}장)',
-                            style: TextStyle(
-                              color: AppColors.pureWhite.withValues(
-                                alpha: 0.85,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            // 잘못 고른 사람이 위쪽 작은 아이콘을 못 찾을 수 있어서
+                            // 끝에서 한 번 더 길을 열어 둔다.
+                            TextButton.icon(
+                              onPressed: _sharing ? null : _editSetup,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('다시 고르기'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.pureWhite.withValues(
+                                  alpha: 0.85,
+                                ),
                               ),
-                              fontWeight: FontWeight.w600,
                             ),
-                          ),
+                            const SizedBox(width: 4),
+                            TextButton.icon(
+                              onPressed: _sharing
+                                  ? null
+                                  : () => _share(all: true),
+                              icon: const Icon(
+                                Icons.collections_rounded,
+                                size: 18,
+                              ),
+                              label: Text('모두 저장 (${_stories.length}장)'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.pureWhite.withValues(
+                                  alpha: 0.85,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -542,6 +563,14 @@ String _thousands(num value) {
     out.write(digits[i]);
   }
   return out.toString();
+}
+
+/// 사진 출처 한 줄: 작가 · 라이선스 · 받아온 곳.
+String _credit(LicensedImage photo) {
+  final from = photo.sourceUrl.contains('flickr.com')
+      ? 'Flickr'
+      : 'Wikimedia Commons';
+  return '${photo.author} · ${photo.license} · $from';
 }
 
 /// "모나코 그랑프리" → "모나코". 도장·칩처럼 좁은 자리에 쓴다.
@@ -1339,7 +1368,17 @@ List<_Story> _buildStories(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     RecapSticker('나의 $season 시즌$scope', color: baseAccent),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+                    // 이름만 있으면 "이 사람이 왜?" 가 된다 — 누구의 무엇인지 밝힌다.
+                    Text(
+                      driver != null ? 'MY DRIVER' : 'MY TEAM',
+                      style: TextStyle(
+                        color: baseBright,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
                     _Hero(driver?.driverKo ?? team!.teamKo, compact: true),
                     _TeamLine(
                       color: baseBright,
@@ -1516,8 +1555,7 @@ class _StoryCanvas extends StatelessWidget {
                     // CC BY / BY-SA 사진은 작가와 라이선스를 함께 밝혀야 한다. 공유
                     // 이미지에도 남도록 버튼이 아니라 글자로 찍는다.
                     child: Text(
-                      '사진 ${credits.map((p) => '${p.author} · ${p.license}').join(' / ')}'
-                      ' · Wikimedia Commons',
+                      '사진 ${credits.map(_credit).join(' / ')}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
