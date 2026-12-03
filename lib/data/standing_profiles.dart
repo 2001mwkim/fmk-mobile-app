@@ -39,6 +39,27 @@ LicensedImage _chineseGpPhoto(
   objectPosition: objectPosition,
 );
 
+/// 그 밖의 2026 시즌 사진(파일 페이지에서 작가·라이선스를 하나씩 확인, 2026-12).
+/// 인물 사진을 찾지 못한 드라이버는 그 드라이버가 모는 차의 주행 사진을 쓴다 —
+/// 캡션에 드라이버 이름이 명시된 파일만 골랐다.
+LicensedImage _commonsPhoto(
+  String fileName, {
+  required String author,
+  String license = 'CC BY-SA 4.0',
+  String licenseUrl = _ccBySa40,
+  String? objectPosition,
+}) => LicensedImage(
+  imageUrl: _commonsImageUrl(fileName),
+  sourceUrl: _commonsFileUrl(fileName),
+  author: author,
+  license: license,
+  licenseUrl: licenseUrl,
+  modified: false,
+  objectPosition: objectPosition,
+);
+
+const _dutchGp = 'Motorsport, Formel 1, Großer Preis der Niederlande 2026';
+
 /// 2026 portraits verified against their individual Wikimedia Commons pages.
 /// Missing photos intentionally stay null until a suitable licensed portrait is
 /// reviewed; official F1/CDN imagery must never be used as a fallback.
@@ -51,7 +72,14 @@ final Map<String, DriverProfile> driverProfilesByCode = {
       objectPosition: '52% 22%',
     ),
   ),
-  'HAM': const DriverProfile(code: 'HAM', nationalityKo: '영국'),
+  'HAM': DriverProfile(
+    code: 'HAM',
+    nationalityKo: '영국',
+    image: _commonsPhoto(
+      '2026-08-23 $_dutchGp STP 2935.jpg',
+      author: 'Steffen Prößdorf',
+    ),
+  ),
   'RUS': DriverProfile(
     code: 'RUS',
     nationalityKo: '영국',
@@ -92,7 +120,14 @@ final Map<String, DriverProfile> driverProfilesByCode = {
       objectPosition: '50% 18%',
     ),
   ),
-  'GAS': const DriverProfile(code: 'GAS', nationalityKo: '프랑스'),
+  'GAS': DriverProfile(
+    code: 'GAS',
+    nationalityKo: '프랑스',
+    image: _commonsPhoto(
+      '2026-08-23 $_dutchGp STP 2938.jpg',
+      author: 'Steffen Prößdorf',
+    ),
+  ),
   'HAD': DriverProfile(
     code: 'HAD',
     nationalityKo: '프랑스',
@@ -149,7 +184,14 @@ final Map<String, DriverProfile> driverProfilesByCode = {
       objectPosition: '50% 18%',
     ),
   ),
-  'OCO': const DriverProfile(code: 'OCO', nationalityKo: '프랑스'),
+  'OCO': DriverProfile(
+    code: 'OCO',
+    nationalityKo: '프랑스',
+    image: _commonsPhoto(
+      '2026-08-21 $_dutchGp STP 2270.jpg',
+      author: 'Steffen Prößdorf',
+    ),
+  ),
   'BOR': DriverProfile(
     code: 'BOR',
     nationalityKo: '브라질',
@@ -158,7 +200,15 @@ final Map<String, DriverProfile> driverProfilesByCode = {
       objectPosition: '50% 20%',
     ),
   ),
-  'ALO': const DriverProfile(code: 'ALO', nationalityKo: '스페인'),
+  'ALO': DriverProfile(
+    code: 'ALO',
+    nationalityKo: '스페인',
+    image: _commonsPhoto(
+      '2026 Chinese GP - Fernando Alonso.jpg',
+      author: 'Liauzh',
+      objectPosition: '50% 20%',
+    ),
+  ),
   'HUL': DriverProfile(
     code: 'HUL',
     nationalityKo: '독일',
@@ -176,8 +226,33 @@ final Map<String, DriverProfile> driverProfilesByCode = {
       objectPosition: '50% 20%',
     ),
   ),
-  'PER': const DriverProfile(code: 'PER', nationalityKo: '멕시코'),
-  'STR': const DriverProfile(code: 'STR', nationalityKo: '캐나다'),
+  'PER': DriverProfile(
+    code: 'PER',
+    nationalityKo: '멕시코',
+    image: _commonsPhoto(
+      'Sergio Perez 2026 Italian Grand Prix qualifying.jpg',
+      author: 'Eustace Bagge',
+      license: 'CC BY 4.0',
+      licenseUrl: _ccBy40,
+    ),
+  ),
+  'STR': DriverProfile(
+    code: 'STR',
+    nationalityKo: '캐나다',
+    image: _commonsPhoto(
+      '2026-08-23 $_dutchGp STP 2946.jpg',
+      author: 'Steffen Prößdorf',
+    ),
+  ),
+  'TSU': DriverProfile(
+    code: 'TSU',
+    nationalityKo: '일본',
+    image: _commonsPhoto(
+      'Yuki Tsunoda at the Melbourne Walk during the 2026 Australian Grand Prix (028A8679).jpg',
+      author: 'Yu Chu Chin',
+      objectPosition: '50% 18%',
+    ),
+  ),
 };
 
 /// 2026 car photos. Every entry below was checked on its individual Commons

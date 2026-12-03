@@ -1,4 +1,5 @@
 import '../data/races.dart';
+import '../models/race.dart';
 import '../models/race_result.dart';
 import '../models/standing.dart';
 import '../services/race_results_repository.dart';
@@ -269,7 +270,8 @@ DriverRecap? _buildDriverRecap(
     if (race.points > 0) pointsFinishes++;
     for (final other in raceRows!) {
       if (other.teamKo == race.teamKo && other.driverKo != driverKo) {
-        teammateRaces[other.driverKo] = (teammateRaces[other.driverKo] ?? 0) + 1;
+        teammateRaces[other.driverKo] =
+            (teammateRaces[other.driverKo] ?? 0) + 1;
       }
     }
   }
@@ -284,7 +286,9 @@ DriverRecap? _buildDriverRecap(
   RecapRaceLine? bestComeback;
   for (final line in lines) {
     if (!line.classified) continue;
-    if (bestFinish == null || line.finish < bestFinish.finish) bestFinish = line;
+    if (bestFinish == null || line.finish < bestFinish.finish) {
+      bestFinish = line;
+    }
     final gained = line.gained;
     if (gained != null &&
         gained >= 2 &&
@@ -351,7 +355,10 @@ RecapHeadToHead _headToHead(
       }
     }
     final mineQ = _find(results.qualifyingResultsByRaceId[raceId], driverKo);
-    final theirsQ = _find(results.qualifyingResultsByRaceId[raceId], teammateKo);
+    final theirsQ = _find(
+      results.qualifyingResultsByRaceId[raceId],
+      teammateKo,
+    );
     if (mineQ != null && theirsQ != null) {
       mineQ.position < theirsQ.position ? qualiWins++ : qualiLosses++;
     }
@@ -465,7 +472,8 @@ TeamRecap? _buildTeamRecap(
             .where((row) => row.teamKo == teamKo);
     num weekend = 0;
     for (final row in scoredRows) {
-      driverPoints[row.driverKo] = (driverPoints[row.driverKo] ?? 0) + row.points;
+      driverPoints[row.driverKo] =
+          (driverPoints[row.driverKo] ?? 0) + row.points;
       weekend += row.points;
     }
     total += weekend;
@@ -504,5 +512,194 @@ TeamRecap? _buildTeamRecap(
     drivers: drivers,
     bestWeekend: bestWeekend,
     bestWeekendPoints: bestWeekendPoints,
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// 나의 관람 기록 — 사용자가 직접 체크한 "챙겨본 레이스"에서 뽑는 이야기
+// ─────────────────────────────────────────────────────────────────────────
+
+/// 리캡 시작 전에 사용자가 고르는 것. 앱은 실제 시청 여부를 알 수 없어서
+/// 스스로 체크하게 한다(기본은 전부 선택, 안 본 경기만 해제).
+class WatchSelection {
+  const WatchSelection({
+    required this.watchedRaceIds,
+    this.includeQualifying = false,
+    this.includePractice = false,
+    this.favoriteRaceId,
+    this.attendedRaceIds = const {},
+  });
+
+  final Set<String> watchedRaceIds;
+
+  /// 퀄리파잉·스프린트(스프린트 퀄리파잉 포함)까지 챙겨봤는지.
+  final bool includeQualifying;
+  final bool includePractice;
+
+  /// 가장 좋았던 레이스(선택).
+  final String? favoriteRaceId;
+
+  /// 현장에서 직접 본 그랑프리(선택).
+  final Set<String> attendedRaceIds;
+}
+
+class WatchRecap {
+  const WatchRecap({
+    required this.racesWatched,
+    required this.racesTotal,
+    required this.minutes,
+    required this.dawnRaces,
+    required this.distanceKm,
+    required this.badgeTitle,
+    required this.badgeDescription,
+    this.favoriteRaceKo,
+    this.attendedRaceNames = const [],
+  });
+
+  final int racesWatched;
+  final int racesTotal;
+
+  /// 챙겨본 세션의 실제 진행 시간 합(분).
+  final int minutes;
+
+  /// 한국 시간 자정~새벽 6시에 시작한 레이스 중 챙겨본 횟수.
+  final int dawnRaces;
+
+  /// 챙겨본 레이스의 주행 거리 합.
+  final double distanceKm;
+  final String badgeTitle;
+  final String badgeDescription;
+  final String? favoriteRaceKo;
+  final List<String> attendedRaceNames;
+
+  /// 화면에 '○○분+'로 쓰는 값 — 10분 단위로 내림한다(실제보다 부풀리지 않는다).
+  int get minutesFloor => minutes - minutes % 10;
+  int get hours => minutes ~/ 60;
+}
+
+/// 세션 길이 가정(분). 레이스만 실제 기록을 쓰고 나머지는 편성 시간이다.
+const int _qualifyingMinutes = 60;
+const int _sprintQualifyingMinutes = 45;
+const int _sprintMinutes = 30;
+const int _practiceMinutes = 60;
+const int _fallbackRaceMinutes = 95;
+const double _fallbackRaceDistanceKm = 305;
+
+/// 우승자 기록("1:27:39.624")에서 레이스 진행 시간을 분으로 읽는다.
+int? parseRaceMinutes(String? time) {
+  if (time == null) return null;
+  final match = RegExp(r'^(\d+):(\d{2}):(\d{2})').firstMatch(time.trim());
+  if (match == null) return null;
+  final hours = int.parse(match.group(1)!);
+  final minutes = int.parse(match.group(2)!);
+  final seconds = int.parse(match.group(3)!);
+  return hours * 60 + minutes + (seconds >= 30 ? 1 : 0);
+}
+
+/// 결과가 있는(=이미 치른) 그랑프리를 시즌 순서대로. 관람 체크 목록의 원본.
+List<Race> completedRaces(SeasonRaceResults results) => [
+  for (final id in _completedRaceIds(results)) ?getRaceById(id),
+];
+
+/// 레이스가 한국 시간 새벽(자정~06시)에 시작했는지.
+bool isDawnRace(Race race) {
+  for (final session in race.sessions) {
+    if (session.id != 'race') continue;
+    final hour = int.tryParse(session.time.split(':').first);
+    return hour != null && hour < 6;
+  }
+  return false;
+}
+
+/// 한 그랑프리를 챙겨봤을 때 더해지는 시간(분).
+int watchMinutesFor(
+  Race race,
+  SeasonRaceResults results, {
+  required bool includeQualifying,
+  required bool includePractice,
+}) {
+  final rows = results.raceResultsByRaceId[race.id];
+  var minutes =
+      parseRaceMinutes(rows == null || rows.isEmpty ? null : rows.first.time) ??
+      _fallbackRaceMinutes;
+  for (final session in race.sessions) {
+    final id = session.id.toLowerCase();
+    if (id == 'race') continue;
+    if (id.startsWith('fp')) {
+      if (includePractice) minutes += _practiceMinutes;
+    } else if (includeQualifying) {
+      if (id == 'qualifying') {
+        minutes += _qualifyingMinutes;
+      } else if (id == 'sprint') {
+        minutes += _sprintMinutes;
+      } else if (id.contains('sprint')) {
+        minutes += _sprintQualifyingMinutes;
+      }
+    }
+  }
+  return minutes;
+}
+
+WatchRecap buildWatchRecap({
+  required SeasonRaceResults results,
+  required WatchSelection selection,
+  double Function(String raceId)? distanceKmOf,
+}) {
+  final all = completedRaces(results);
+  final watched = [
+    for (final race in all)
+      if (selection.watchedRaceIds.contains(race.id)) race,
+  ];
+  var minutes = 0;
+  var dawn = 0;
+  var distance = 0.0;
+  for (final race in watched) {
+    minutes += watchMinutesFor(
+      race,
+      results,
+      includeQualifying: selection.includeQualifying,
+      includePractice: selection.includePractice,
+    );
+    if (isDawnRace(race)) dawn++;
+    distance += distanceKmOf?.call(race.id) ?? _fallbackRaceDistanceKm;
+  }
+
+  final ratio = all.isEmpty ? 0.0 : watched.length / all.length;
+  final String badgeTitle;
+  final String badgeDescription;
+  if (watched.isNotEmpty && watched.length == all.length) {
+    badgeTitle = '전 경기 완주';
+    badgeDescription = '올해 열린 ${all.length}개 레이스를 하나도 빠짐없이 챙겨봤어요.';
+  } else if (dawn >= 6) {
+    badgeTitle = '새벽반 반장';
+    badgeDescription = '새벽 레이스만 $dawn번. 잠보다 레이스를 고른 시즌이에요.';
+  } else if (ratio >= 0.75) {
+    badgeTitle = '시즌 개근상';
+    badgeDescription =
+        '${all.length}개 중 ${watched.length}개 레이스를 지켜봤어요. 거의 빠지지 않았네요.';
+  } else if (ratio >= 0.4) {
+    badgeTitle = '주말의 관람객';
+    badgeDescription = '시간이 될 때마다 레이스를 챙겼어요. ${watched.length}번의 일요일을 함께했어요.';
+  } else {
+    badgeTitle = '결정적 순간 수집가';
+    badgeDescription = '놓칠 수 없는 레이스만 골라 봤어요. 양보다 밀도예요.';
+  }
+
+  final favorite = selection.favoriteRaceId == null
+      ? null
+      : getRaceById(selection.favoriteRaceId);
+  return WatchRecap(
+    racesWatched: watched.length,
+    racesTotal: all.length,
+    minutes: minutes,
+    dawnRaces: dawn,
+    distanceKm: distance,
+    badgeTitle: badgeTitle,
+    badgeDescription: badgeDescription,
+    favoriteRaceKo: favorite?.nameKo,
+    attendedRaceNames: [
+      for (final race in all)
+        if (selection.attendedRaceIds.contains(race.id)) race.nameKo,
+    ],
   );
 }

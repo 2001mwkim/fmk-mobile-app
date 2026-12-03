@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmk_app/data/races.dart';
 import 'package:fmk_app/models/race_result.dart';
 import 'package:fmk_app/models/season_recap.dart';
 import 'package:fmk_app/models/standing.dart';
@@ -227,7 +228,12 @@ void main() {
     testWidgets('walks through the stories by tapping and ends on the summary', (
       tester,
     ) async {
-      final controller = await picks({'my_driver_code': 'HAM', 'my_team_ko': '페라리'});
+      // 관람 설문은 건너뛴 상태 — 드라이버·팀 장만 나온다.
+      final controller = await picks({
+        'my_driver_code': 'HAM',
+        'my_team_ko': '페라리',
+        'recap_2026_setup_done': true,
+      });
       await tester.pumpWidget(
         MaterialApp(
           home: SeasonRecapScreen(
@@ -311,6 +317,163 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('리캡을 불러오지 못했어요'), findsOneWidget);
+    });
+  });
+
+  group('watch recap', () {
+    test('reads the race length from the winner time', () {
+      expect(parseRaceMinutes('1:27:39.624'), 88);
+      expect(parseRaceMinutes('2:01:10.000'), 121);
+      expect(parseRaceMinutes(null), isNull);
+      expect(parseRaceMinutes('+5.118'), isNull);
+    });
+
+    test('adds up only the races the user kept selected', () {
+      final results = _season();
+      final all = completedRaces(results);
+      expect(all.map((r) => r.id), ['australia-2026', 'china-2026', 'japan-2026']);
+
+      final two = buildWatchRecap(
+        results: results,
+        selection: const WatchSelection(
+          watchedRaceIds: {'australia-2026', 'japan-2026'},
+          favoriteRaceId: 'japan-2026',
+          attendedRaceIds: {'japan-2026'},
+        ),
+        distanceKmOf: (_) => 300,
+      );
+      // 우승자 기록이 없는 표라 레이스당 95분으로 본다.
+      expect(two.racesWatched, 2);
+      expect(two.racesTotal, 3);
+      expect(two.minutes, 190);
+      expect(two.minutesFloor, 190);
+      expect(two.distanceKm, 600);
+      expect(two.favoriteRaceKo, getRaceById('japan-2026')!.nameKo);
+      expect(two.attendedRaceNames, [getRaceById('japan-2026')!.nameKo]);
+      expect(
+        two.dawnRaces,
+        [
+          'australia-2026',
+          'japan-2026',
+        ].where((id) => isDawnRace(getRaceById(id)!)).length,
+      );
+    });
+
+    test('qualifying and practice toggles add their sessions', () {
+      final results = _season();
+      final race = getRaceById('australia-2026')!;
+      final base = watchMinutesFor(
+        race,
+        results,
+        includeQualifying: false,
+        includePractice: false,
+      );
+      final withQuali = watchMinutesFor(
+        race,
+        results,
+        includeQualifying: true,
+        includePractice: false,
+      );
+      final everything = watchMinutesFor(
+        race,
+        results,
+        includeQualifying: true,
+        includePractice: true,
+      );
+      expect(base, 95);
+      expect(withQuali, greaterThanOrEqualTo(base + 60));
+      final practices = race.sessions.where((s) => s.id.startsWith('fp')).length;
+      expect(everything, withQuali + practices * 60);
+    });
+
+    test('watching every race earns the full-season badge', () {
+      final results = _season();
+      final recap = buildWatchRecap(
+        results: results,
+        selection: WatchSelection(
+          watchedRaceIds: completedRaces(results).map((r) => r.id).toSet(),
+        ),
+      );
+      expect(recap.badgeTitle, '전 경기 완주');
+    });
+  });
+
+  group('recap setup', () {
+    testWidgets('asks which races were watched, then shows the personal pages', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({'my_driver_code': 'HAM'});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SeasonRecapScreen(
+            resultsRepository: _FakeResults(_season()),
+            standingsRepository: _FakeStandings(),
+            picksController: MyPicksController(),
+            autoPlay: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('어떤 레이스를'), findsOneWidget);
+      // 기본은 전부 선택: 3개 × 95분 = 4시간 45분.
+      expect(find.text('레이스 3개 · 약 4시간 45분'), findsOneWidget);
+
+      // 한 경기를 빼면 합계가 바로 줄어든다.
+      await tester.tap(find.text(getRaceById('china-2026')!.nameKo));
+      await tester.pump();
+      expect(find.text('레이스 2개 · 약 3시간 10분'), findsOneWidget);
+
+      await tester.tap(find.text('다음'));
+      await tester.pump();
+      expect(find.textContaining('가장 좋았던 레이스'), findsOneWidget);
+      // 안 본 레이스는 후보에 없다.
+      expect(find.text(getRaceById('china-2026')!.nameKo), findsNothing);
+      await tester.tap(find.text(getRaceById('japan-2026')!.nameKo));
+      await tester.pump();
+      await tester.tap(find.text('다음'));
+      await tester.pump();
+      expect(find.textContaining('직접 본'), findsOneWidget);
+      await tester.tap(find.text('완료하고 리캡 보기'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('올해 당신의 드라이버는'), findsOneWidget);
+      final size = tester.getSize(find.byType(Scaffold));
+      await tester.tapAt(Offset(size.width * 0.8, size.height * 0.6));
+      await tester.pump();
+      expect(find.text('올해 라이브로 챙겨본 시간'), findsOneWidget);
+      expect(find.textContaining('190'), findsWidgets);
+
+      // 선택은 저장돼서 다시 열면 설문 없이 바로 리캡이 나온다.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('recap_2026_setup_done'), isTrue);
+      expect(prefs.getStringList('recap_2026_watched')!.toSet(), {
+        'australia-2026',
+        'japan-2026',
+      });
+      expect(prefs.getString('recap_2026_favorite'), 'japan-2026');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('skipping keeps the recap without personal pages', (tester) async {
+      SharedPreferences.setMockInitialValues({'my_driver_code': 'HAM'});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SeasonRecapScreen(
+            resultsRepository: _FakeResults(_season()),
+            standingsRepository: _FakeStandings(),
+            picksController: MyPicksController(),
+            autoPlay: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('건너뛰기'));
+      await tester.pumpAndSettle();
+      expect(find.text('올해 당신의 드라이버는'), findsOneWidget);
+      final size = tester.getSize(find.byType(Scaffold));
+      await tester.tapAt(Offset(size.width * 0.8, size.height * 0.6));
+      await tester.pump();
+      expect(find.text('드라이버 순위'), findsOneWidget);
     });
   });
 

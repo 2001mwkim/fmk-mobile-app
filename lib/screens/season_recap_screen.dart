@@ -5,17 +5,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../data/circuit_info.dart';
 import '../data/drivers.dart';
+import '../data/standing_profiles.dart';
 import '../data/team_colors.dart';
 import '../data/teams.dart';
+import '../models/licensed_image.dart';
 import '../models/season_recap.dart';
 import '../models/standing.dart';
 import '../services/error_reporting.dart';
 import '../services/my_picks_controller.dart';
 import '../services/race_results_repository.dart';
+import '../services/recap_watch_store.dart';
 import '../services/standings_repository.dart';
 import '../theme/app_colors.dart';
+import '../widgets/licensed_image_view.dart';
 import '../widgets/my_picks_card.dart';
+import '../widgets/recap_setup_view.dart';
 
 /// 나의 시즌 리캡(2026-12) — 전체 화면 스토리.
 ///
@@ -33,6 +39,7 @@ class SeasonRecapScreen extends StatefulWidget {
     this.resultsRepository = const HttpRaceResultsRepository(),
     this.standingsRepository = const HttpStandingsRepository(),
     this.picksController,
+    this.watchStore = const RecapWatchStore(),
     this.autoPlay = true,
   });
 
@@ -42,6 +49,9 @@ class SeasonRecapScreen extends StatefulWidget {
   /// 테스트 주입용. 기본은 전역 [myPicksController].
   final MyPicksController? picksController;
 
+  /// "챙겨본 레이스" 선택 저장소.
+  final RecapWatchStore watchStore;
+
   /// false 면 자동 넘김과 등장 애니메이션 타이머를 돌리지 않는다(테스트용).
   final bool autoPlay;
 
@@ -49,20 +59,28 @@ class SeasonRecapScreen extends StatefulWidget {
   State<SeasonRecapScreen> createState() => _SeasonRecapScreenState();
 }
 
-enum _LoadState { loading, ready, needsPick, unavailable }
+enum _LoadState { loading, setup, ready, needsPick, unavailable }
 
 class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     with SingleTickerProviderStateMixin {
   static const Duration _storyDuration = Duration(seconds: 7);
 
+  /// 마지막 장 아래 버튼 두 개(공유 + 모두 내보내기)가 차지하는 높이.
+  static const double _lastPageButtonsHeight = 118;
+
   late final AnimationController _progress;
   final GlobalKey _captureKey = GlobalKey();
   _LoadState _state = _LoadState.loading;
   SeasonRecap? _recap;
+  SeasonRaceResults? _results;
+  WatchSelection? _selection;
   List<DriverStanding> _drivers = const [];
   List<_Story> _stories = const [];
   int _index = 0;
   bool _sharing = false;
+
+  /// 이미지로 내보내는 중 — 등장 애니메이션 없이 최종 상태로 그린다.
+  bool _capturing = false;
 
   MyPicksController get _picks => widget.picksController ?? myPicksController;
 
@@ -107,13 +125,63 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
       setState(() => _state = _LoadState.needsPick);
       return;
     }
+    _recap = recap;
+    _results = results;
+    // 처음 열 때만 "어떤 레이스를 챙겨봤나요?"를 묻는다(건너뛰어도 기록된다).
+    if (!await widget.watchStore.isSetupDone()) {
+      if (mounted) setState(() => _state = _LoadState.setup);
+      return;
+    }
+    _selection = await widget.watchStore.load();
+    if (!mounted) return;
+    await _showStories();
+  }
+
+  Future<void> _showStories() async {
+    final recap = _recap!;
+    final selection = _selection;
+    final watch = selection == null
+        ? null
+        : buildWatchRecap(
+            results: _results!,
+            selection: selection,
+            distanceKmOf: (id) => getCircuitInfo(id)?.distanceKm ?? 305,
+          );
+    final stories = _buildStories(recap, watch);
+    // 사진을 미리 받아 둔다 — 첫 장이 빈 배경으로 떴다가 바뀌거나, 공유 이미지에
+    // 사진이 빠지는 일을 줄인다. 실패해도 리캡은 사진 없이 그대로 나온다.
+    final photos = {
+      for (final story in stories)
+        if (story.photo != null) story.photo!.imageUrl,
+    };
+    await Future.wait([
+      for (final url in photos)
+        precacheImage(
+          NetworkImage(url),
+          context,
+          onError: (_, _) {},
+        ).timeout(const Duration(seconds: 6), onTimeout: () {}),
+    ]);
+    if (!mounted) return;
     setState(() {
-      _recap = recap;
-      _stories = _buildStories(recap);
+      _stories = stories;
       _index = 0;
       _state = _LoadState.ready;
     });
     _restartProgress();
+  }
+
+  Future<void> _finishSetup(WatchSelection? selection) async {
+    await widget.watchStore.save(selection);
+    _selection = selection;
+    if (!mounted) return;
+    setState(() => _state = _LoadState.loading);
+    await _showStories();
+  }
+
+  void _editSetup() {
+    _progress.stop();
+    setState(() => _state = _LoadState.setup);
   }
 
   void _restartProgress() {
@@ -158,31 +226,57 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     if (mounted) await _load();
   }
 
-  Future<void> _share() async {
+  /// 지금 보이는 장을 PNG 로 찍는다.
+  Future<XFile> _captureCurrent(String name) async {
+    final boundary =
+        _captureKey.currentContext!.findRenderObject()!
+            as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 3);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (bytes == null) throw StateError('png encode failed');
+    return XFile.fromData(
+      bytes.buffer.asUint8List(),
+      mimeType: 'image/png',
+      name: name,
+    );
+  }
+
+  /// [all] 이면 모든 장을 차례로 그려서 한 번에 내보낸다(공유 시트에서 저장 가능).
+  Future<void> _share({bool all = false}) async {
     if (_sharing) return;
     _progress.stop();
-    setState(() => _sharing = true);
+    final restore = _index;
+    setState(() {
+      _sharing = true;
+      _capturing = true;
+    });
     try {
-      final boundary =
-          _captureKey.currentContext!.findRenderObject()!
-              as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 3);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
-      if (bytes == null) throw StateError('png encode failed');
+      final files = <XFile>[];
+      final names = <String>[];
+      if (all) {
+        for (var i = 0; i < _stories.length; i++) {
+          setState(() => _index = i);
+          // 새 장이 실제로 그려진 뒤에 찍는다.
+          await WidgetsBinding.instance.endOfFrame;
+          final name =
+              'via-formula-recap-2026-${(i + 1).toString().padLeft(2, '0')}.png';
+          files.add(await _captureCurrent(name));
+          names.add(name);
+        }
+        if (mounted) setState(() => _index = restore);
+      } else {
+        await WidgetsBinding.instance.endOfFrame;
+        const name = 'via-formula-recap-2026.png';
+        files.add(await _captureCurrent(name));
+        names.add(name);
+      }
       if (!mounted) return;
       final box = context.findRenderObject() as RenderBox?;
-      const name = 'via-formula-recap-2026.png';
       await SharePlus.instance.share(
         ShareParams(
-          files: [
-            XFile.fromData(
-              bytes.buffer.asUint8List(),
-              mimeType: 'image/png',
-              name: name,
-            ),
-          ],
-          fileNameOverrides: const [name],
+          files: files,
+          fileNameOverrides: names,
           text: '나의 2026 시즌 리캡 · 비아 포뮬러',
           // iPad 는 공유 팝오버 기준 위치가 없으면 예외를 던진다.
           sharePositionOrigin: box == null
@@ -202,7 +296,11 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
       }
     } finally {
       if (mounted) {
-        setState(() => _sharing = false);
+        setState(() {
+          _sharing = false;
+          _capturing = false;
+          _index = restore;
+        });
         if (widget.autoPlay && _index < _stories.length - 1) {
           _progress.forward();
         }
@@ -230,13 +328,25 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
           action: '드라이버 고르기',
           onAction: _pickDriver,
         ),
+        _LoadState.setup => RecapSetupView(
+          results: _results!,
+          accent: _setupAccent(),
+          initial: _selection,
+          onDone: _finishSetup,
+        ),
         _LoadState.ready => _buildStory(context),
       },
     );
   }
 
+  Color _setupAccent() {
+    final recap = _recap!;
+    return getTeamColor(recap.driver?.teamKo ?? recap.team?.teamKo ?? '');
+  }
+
   Widget _buildStory(BuildContext context) {
     final story = _stories[_index];
+    final animate = widget.autoPlay && !_capturing;
     final width = MediaQuery.sizeOf(context).width;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -251,17 +361,28 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // 공유 이미지는 이 경계 안쪽(배경 + 본문 + 서명)만 찍는다.
-          RepaintBoundary(
-            key: _captureKey,
-            child: _StoryCanvas(
-              accent: story.accent,
-              watermark: story.watermark,
-              variant: _index,
-              footer: _footerLabel(),
-              child: KeyedSubtree(
-                key: ValueKey(_index),
-                child: story.builder(context, widget.autoPlay),
+          // 공유 이미지는 이 경계 안쪽(배경 + 본문 + 서명)만 찍는다. 마지막 장은
+          // 아래 버튼 자리만큼 줄여서, 요약 표가 버튼 뒤에 가려지지 않게 한다.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: _index == _stories.length - 1 && !_capturing
+                ? _lastPageButtonsHeight + MediaQuery.paddingOf(context).bottom
+                : 0,
+            child: RepaintBoundary(
+              key: _captureKey,
+              child: _StoryCanvas(
+                accent: story.accent,
+                watermark: story.watermark,
+                photo: story.photo,
+                dense: story.dense,
+                variant: _index,
+                footer: _footerLabel(),
+                child: KeyedSubtree(
+                  key: ValueKey('$_index-$animate'),
+                  child: story.builder(context, animate),
+                ),
               ),
             ),
           ),
@@ -270,17 +391,37 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
             Positioned(
               left: 28,
               right: 28,
-              bottom: 64 + MediaQuery.paddingOf(context).bottom,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.pureWhite,
-                  foregroundColor: Colors.black,
-                  minimumSize: const Size.fromHeight(50),
-                ),
-                onPressed: _sharing ? null : _share,
-                icon: const Icon(Icons.ios_share_rounded, size: 18),
-                label: const Text('나의 리캡 공유하기'),
-              ),
+              bottom: 10 + MediaQuery.paddingOf(context).bottom,
+              // 내보내는 동안엔 버튼을 치운다(찍히지는 않지만 화면이 장마다 바뀐다).
+              child: _capturing
+                  ? const SizedBox.shrink()
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.pureWhite,
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size.fromHeight(50),
+                          ),
+                          onPressed: _sharing ? null : () => _share(),
+                          icon: const Icon(Icons.ios_share_rounded, size: 18),
+                          label: const Text('나의 리캡 공유하기'),
+                        ),
+                        TextButton(
+                          onPressed: _sharing ? null : () => _share(all: true),
+                          child: Text(
+                            '모든 장 한 번에 내보내기 (${_stories.length}장)',
+                            style: TextStyle(
+                              color: AppColors.pureWhite.withValues(
+                                alpha: 0.85,
+                              ),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           SafeArea(
             child: Padding(
@@ -299,8 +440,14 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       IconButton(
+                        tooltip: '챙겨본 레이스 고치기',
+                        onPressed: _sharing ? null : _editSetup,
+                        icon: const Icon(Icons.tune_rounded, size: 21),
+                        color: AppColors.pureWhite,
+                      ),
+                      IconButton(
                         tooltip: '이 장 공유',
-                        onPressed: _sharing ? null : _share,
+                        onPressed: _sharing ? null : () => _share(),
                         icon: const Icon(Icons.ios_share_rounded, size: 21),
                         color: AppColors.pureWhite,
                       ),
@@ -338,9 +485,18 @@ class _Story {
     required this.accent,
     required this.builder,
     this.watermark = '',
+    this.photo,
+    this.dense = false,
   });
 
   final Color accent;
+
+  /// 장 위쪽에 깔리는 사진(위키미디어 공용, 라이선스 확인분). 출처는 장 아래에
+  /// 글자로 찍혀서 공유 이미지에도 남는다.
+  final LicensedImage? photo;
+
+  /// 요약 장처럼 글이 많은 장: 사진을 위쪽 띠로만 쓰고 글을 아래에 채운다.
+  final bool dense;
 
   /// 배경에 아주 옅게 깔리는 큰 글자(드라이버 TLA·팀 약어). 장마다 같은 틀이
   /// 반복돼 보이지 않게 하는 장식이라 정보는 담지 않는다.
@@ -350,15 +506,146 @@ class _Story {
   final Widget Function(BuildContext context, bool animate) builder;
 }
 
-String _points(num value) =>
-    value == value.roundToDouble() ? '${value.round()}' : value.toStringAsFixed(1);
+String _points(num value) => value == value.roundToDouble()
+    ? '${value.round()}'
+    : value.toStringAsFixed(1);
 
-List<_Story> _buildStories(SeasonRecap recap) {
+String _thousands(num value) {
+  final digits = value.round().toString();
+  final out = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  return out.toString();
+}
+
+/// 서울–부산 왕복 약 800km.
+const double _seoulBusanRoundTripKm = 800;
+
+List<_Story> _buildStories(SeasonRecap recap, WatchRecap? watch) {
   final stories = <_Story>[];
   final driver = recap.driver;
   final team = recap.team;
   final season = recap.season;
   final scope = recap.isFinal ? '' : ' · ${recap.completedRounds}라운드까지';
+  final driverPhoto = driver == null
+      ? null
+      : driverProfilesByCode[driverCodeByNameKo[driver.driverKo]]?.image;
+  final teamPhoto = team == null ? null : teamProfilesByKo[team.teamKo]?.image;
+  final baseAccent = getTeamColor(driver?.teamKo ?? team?.teamKo ?? '');
+  final baseMark = driver != null
+      ? (driverCodeByNameKo[driver.driverKo] ?? '')
+      : teamCode(team!.teamKo);
+
+  // ── 나의 시즌: 사용자가 직접 고른 관람 기록에서 나오는 장들 ──
+  final personal = <_Story>[];
+  if (watch != null && watch.racesWatched > 0) {
+    personal.add(
+      _Story(
+        accent: baseAccent,
+        watermark: baseMark,
+        builder: (_, animate) => _Lines(
+          animate: animate,
+          children: [
+            const _Eyebrow('나의 시즌'),
+            const _Lead('올해 라이브로 챙겨본 시간'),
+            _CountUp(
+              value: watch.minutesFloor,
+              suffix: '분+',
+              animate: animate,
+              grouped: true,
+            ),
+            _Sub(
+              '약 ${watch.hours}시간이에요. '
+              '${watch.racesTotal}개 중 ${watch.racesWatched}개 레이스를 함께했어요.',
+            ),
+          ],
+        ),
+      ),
+    );
+    if (watch.dawnRaces > 0) {
+      personal.add(
+        _Story(
+          accent: baseAccent,
+          watermark: baseMark,
+          builder: (_, animate) => _Lines(
+            animate: animate,
+            children: [
+              const _Eyebrow('새벽을 지킨 횟수'),
+              const _Lead('모두가 잠든 시간에 깨어 있던 레이스'),
+              _CountUp(value: watch.dawnRaces, suffix: '번', animate: animate),
+              const _Sub('한국 시간 자정부터 새벽 6시 사이에 시작한 레이스예요. 다음 날 아침은 무사했나요?'),
+            ],
+          ),
+        ),
+      );
+    }
+    final trips = watch.distanceKm / _seoulBusanRoundTripKm;
+    personal.add(
+      _Story(
+        accent: baseAccent,
+        watermark: baseMark,
+        builder: (_, animate) => _Lines(
+          animate: animate,
+          children: [
+            const _Eyebrow('함께 달린 거리'),
+            const _Lead('챙겨본 레이스의 주행 거리'),
+            _CountUp(
+              value: watch.distanceKm.round(),
+              suffix: 'km',
+              animate: animate,
+              grouped: true,
+              small: true,
+            ),
+            _Sub(
+              trips >= 1
+                  ? '서울에서 부산까지 ${trips.round()}번 왕복한 거리예요.'
+                  : '레이스 한 번이 서울에서 부산까지 가는 거리쯤 돼요.',
+            ),
+          ],
+        ),
+      ),
+    );
+    if (watch.favoriteRaceKo != null || watch.attendedRaceNames.isNotEmpty) {
+      personal.add(
+        _Story(
+          accent: baseAccent,
+          watermark: baseMark,
+          builder: (_, animate) => _Lines(
+            animate: animate,
+            children: [
+              const _Eyebrow('내가 고른 순간'),
+              if (watch.favoriteRaceKo != null) ...[
+                const _Lead('나의 올해의 레이스'),
+                _Hero(watch.favoriteRaceKo!, compact: true),
+              ],
+              if (watch.attendedRaceNames.isNotEmpty) ...[
+                const SizedBox(height: 22),
+                _Lead('현장에서 본 그랑프리 ${watch.attendedRaceNames.length}곳'),
+                _Sub(watch.attendedRaceNames.join(' · ')),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+    personal.add(
+      _Story(
+        accent: baseAccent,
+        watermark: baseMark,
+        builder: (_, animate) => _Lines(
+          animate: animate,
+          children: [
+            const _Eyebrow('나의 관람 유형'),
+            const _Lead('올 시즌 당신은'),
+            _Hero(watch.badgeTitle),
+            _Sub(watch.badgeDescription),
+          ],
+        ),
+      ),
+    );
+  }
 
   if (driver != null) {
     final accent = getTeamColor(driver.teamKo);
@@ -366,7 +653,8 @@ List<_Story> _buildStories(SeasonRecap recap) {
     stories.add(
       _Story(
         accent: accent,
-        watermark: mark,
+        watermark: driverPhoto == null ? mark : '',
+        photo: driverPhoto,
         builder: (_, animate) => _Lines(
           animate: animate,
           children: [
@@ -378,6 +666,7 @@ List<_Story> _buildStories(SeasonRecap recap) {
         ),
       ),
     );
+    stories.addAll(personal);
     stories.add(
       _Story(
         accent: accent,
@@ -534,7 +823,8 @@ List<_Story> _buildStories(SeasonRecap recap) {
     stories.add(
       _Story(
         accent: accent,
-        watermark: mark,
+        watermark: teamPhoto == null ? mark : '',
+        photo: teamPhoto,
         builder: (_, animate) => _Lines(
           animate: animate,
           children: [
@@ -579,40 +869,48 @@ List<_Story> _buildStories(SeasonRecap recap) {
     );
   }
 
-  // 마지막 장: 한 장에 다 담은 요약 — 공유용.
-  final accent = getTeamColor(driver?.teamKo ?? team!.teamKo);
+  if (driver == null) stories.addAll(personal);
+
+  // 마지막 장: 드라이버·팀·관람 기록을 한 장에 — 공유용.
   stories.add(
     _Story(
-      accent: accent,
+      accent: baseAccent,
+      photo: driverPhoto ?? teamPhoto,
+      dense: true,
       builder: (_, animate) => _Lines(
         animate: animate,
         children: [
           _Eyebrow('나의 $season 시즌$scope'),
-          _Hero(driver?.driverKo ?? team!.teamKo),
-          if (driver != null) ...[
-            _Sub(
-              [
-                if (driver.position != null) '챔피언십 ${driver.position}위',
-                '${_points(driver.points)}점',
-              ].join(' · '),
-            ),
-            _StatGrid(
-              dense: true,
-              stats: [
-                ('우승', driver.wins),
-                ('포디움', driver.podiums),
-                ('폴', driver.poles),
+          _Hero(driver?.driverKo ?? team!.teamKo, compact: true),
+          _Sub(
+            [
+              if (driver?.position != null) '챔피언십 ${driver!.position}위',
+              if (driver != null) '${_points(driver.points)}점',
+              if (team != null) 'MY TEAM ${team.teamKo}',
+            ].join(' · '),
+          ),
+          _SummaryRows(
+            rows: [
+              if (watch != null && watch.racesWatched > 0) ...[
+                ('라이브로 챙겨본 시간', '${_thousands(watch.minutesFloor)}분+'),
+                ('챙겨본 레이스', '${watch.racesWatched} / ${watch.racesTotal}'),
+                if (watch.dawnRaces > 0) ('새벽을 지킨 레이스', '${watch.dawnRaces}번'),
+                if (watch.favoriteRaceKo != null)
+                  ('올해의 레이스', watch.favoriteRaceKo!),
+                if (watch.attendedRaceNames.isNotEmpty)
+                  ('직관', '${watch.attendedRaceNames.length}곳'),
+                ('관람 유형', watch.badgeTitle),
               ],
-            ),
-            _Sub('팬 유형 · ${driver.archetype.title}'),
-          ],
-          if (team != null)
-            _Sub(
-              [
-                'MY TEAM ${team.teamKo}',
-                if (team.position != null) '${team.position}위',
-              ].join(' · '),
-            ),
+              if (driver != null) ...[
+                ('우승 · 포디움', '${driver.wins} · ${driver.podiums}'),
+                ('팬 유형', driver.archetype.title),
+              ],
+              if (driver == null && team != null) ...[
+                if (team.position != null) ('컨스트럭터', '${team.position}위'),
+                ('우승 · 포디움', '${team.wins} · ${team.podiums}'),
+              ],
+            ],
+          ),
         ],
       ),
     ),
@@ -632,6 +930,8 @@ class _StoryCanvas extends StatelessWidget {
     required this.footer,
     required this.child,
     this.watermark = '',
+    this.photo,
+    this.dense = false,
     this.variant = 0,
   });
 
@@ -639,6 +939,8 @@ class _StoryCanvas extends StatelessWidget {
   final String footer;
   final Widget child;
   final String watermark;
+  final LicensedImage? photo;
+  final bool dense;
 
   /// 장 번호. 빛이 번지는 모서리를 장마다 바꿔 넘길 때 화면이 달라 보이게 한다.
   final int variant;
@@ -664,6 +966,30 @@ class _StoryCanvas extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          if (photo != null)
+            Align(
+              alignment: Alignment.topCenter,
+              child: FractionallySizedBox(
+                heightFactor: dense ? 0.3 : 0.5,
+                widthFactor: 1,
+                child: ShaderMask(
+                  // 아래로 갈수록 검정에 녹아들게 해서 글자가 사진 위에 얹히지 않게 한다.
+                  shaderCallback: (rect) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.white, Colors.white, Colors.transparent],
+                    stops: [0, 0.45, 1],
+                  ).createShader(rect),
+                  blendMode: BlendMode.dstIn,
+                  child: Image.network(
+                    photo!.imageUrl,
+                    fit: BoxFit.cover,
+                    alignment: licensedImageAlignment(photo!.objectPosition),
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
           if (watermark.isNotEmpty)
             Positioned(
               right: -18,
@@ -689,36 +1015,60 @@ class _StoryCanvas extends StatelessWidget {
 
   Widget _content() {
     return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 96, 28, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: child),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 96, 28, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Align(
+                // 사진이 있으면 글을 아래쪽으로 내려 사진과 겹치지 않게 한다.
+                alignment: dense
+                    ? Alignment.bottomLeft
+                    : photo == null
+                    ? Alignment.centerLeft
+                    : const Alignment(-1, 0.72),
+                child: child,
               ),
-              Row(
-                children: [
-                  Container(width: 18, height: 3, color: accent),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      footer,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.pureWhite.withValues(alpha: 0.6),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.2,
-                      ),
+            ),
+            if (photo != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                // CC BY / BY-SA 사진은 작가와 라이선스를 함께 밝혀야 한다. 공유
+                // 이미지에도 남도록 버튼이 아니라 글자로 찍는다.
+                child: Text(
+                  '사진 ${photo!.author} · ${photo!.license} · Wikimedia Commons',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.pureWhite.withValues(alpha: 0.45),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            Row(
+              children: [
+                Container(width: 18, height: 3, color: accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    footer,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.pureWhite.withValues(alpha: 0.6),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.2,
                     ),
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
+      ),
     );
   }
 }
@@ -904,6 +1254,7 @@ class _CountUp extends StatelessWidget {
     required this.animate,
     this.fromHigh = false,
     this.small = false,
+    this.grouped = false,
   });
 
   final int value;
@@ -912,6 +1263,9 @@ class _CountUp extends StatelessWidget {
   final bool fromHigh;
   final bool small;
 
+  /// 천 단위 쉼표(2,340분).
+  final bool grouped;
+
   @override
   Widget build(BuildContext context) {
     Widget text(int shown) => Padding(
@@ -919,7 +1273,7 @@ class _CountUp extends StatelessWidget {
       child: Text.rich(
         TextSpan(
           children: [
-            TextSpan(text: '$shown'),
+            TextSpan(text: grouped ? _thousands(shown) : '$shown'),
             TextSpan(
               text: suffix,
               style: TextStyle(fontSize: small ? 24 : 34),
@@ -928,7 +1282,7 @@ class _CountUp extends StatelessWidget {
         ),
         style: TextStyle(
           color: AppColors.pureWhite,
-          fontSize: small ? 64 : 104,
+          fontSize: small || (grouped && value >= 1000) ? 68 : 104,
           fontWeight: FontWeight.w700,
           height: 1.0,
           letterSpacing: -2,
@@ -948,10 +1302,9 @@ class _CountUp extends StatelessWidget {
 }
 
 class _StatGrid extends StatelessWidget {
-  const _StatGrid({required this.stats, this.dense = false});
+  const _StatGrid({required this.stats});
 
   final List<(String, int)> stats;
-  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -959,11 +1312,11 @@ class _StatGrid extends StatelessWidget {
       padding: const EdgeInsets.only(top: 14, bottom: 12),
       child: Wrap(
         spacing: 28,
-        runSpacing: dense ? 10 : 22,
+        runSpacing: 22,
         children: [
           for (final (label, value) in stats)
             SizedBox(
-              width: dense ? 78 : 128,
+              width: 128,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -971,7 +1324,7 @@ class _StatGrid extends StatelessWidget {
                     '$value',
                     style: TextStyle(
                       color: AppColors.pureWhite,
-                      fontSize: dense ? 34 : 54,
+                      fontSize: 54,
                       fontWeight: FontWeight.w700,
                       height: 1.0,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -984,6 +1337,64 @@ class _StatGrid extends StatelessWidget {
                       color: AppColors.pureWhite.withValues(alpha: 0.7),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 요약 장의 '항목 — 값' 표.
+class _SummaryRows extends StatelessWidget {
+  const _SummaryRows({required this.rows});
+
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        children: [
+          for (final (label, value) in rows)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: AppColors.pureWhite.withValues(alpha: 0.14),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: AppColors.pureWhite.withValues(alpha: 0.65),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: AppColors.pureWhite,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ],
