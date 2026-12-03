@@ -54,7 +54,12 @@ class SeasonRecapScreen extends StatefulWidget {
     this.watchStore = const RecapWatchStore(),
     this.photoStore = const RecapPhotoStore(),
     this.autoPlay = true,
+    this.previewShareLayout = false,
   });
+
+  /// 공유 이미지가 어떻게 찍히는지 화면에 그대로 그린다(테스트·디자인 확인용).
+  @visibleForTesting
+  final bool previewShareLayout;
 
   /// 마지막 장에 넣은 내 사진 저장소.
   final RecapPhotoStore photoStore;
@@ -103,6 +108,9 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
 
   /// 이미지로 내보내는 중 — 등장 애니메이션 없이 최종 상태로 그린다.
   bool _capturing = false;
+
+  /// 공유 이미지용 9:16 판으로 그릴지.
+  bool get _shareLayout => _capturing || widget.previewShareLayout;
 
   MyPicksController get _picks => widget.picksController ?? myPicksController;
 
@@ -165,7 +173,10 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     } else if (selection != null && done.difference(known).isNotEmpty) {
       // 설문 기본값과 같게 새 레이스는 체크해 둔다 — 안 봤으면 빼면 된다.
       _selection = WatchSelection(
-        watchedRaceIds: {...selection.watchedRaceIds, ...done.difference(known)},
+        watchedRaceIds: {
+          ...selection.watchedRaceIds,
+          ...done.difference(known),
+        },
         includeQualifying: selection.includeQualifying,
         includePractice: selection.includePractice,
         favoriteRaceId: selection.favoriteRaceId,
@@ -422,7 +433,10 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     final boundary =
         _captureKey.currentContext!.findRenderObject()!
             as RenderRepaintBoundary;
-    final image = await boundary.toImage(pixelRatio: 3);
+    // 가로 1080px 로 맞춘다(9:16 판이면 1080×1920).
+    final image = await boundary.toImage(
+      pixelRatio: 1080 / boundary.size.width,
+    );
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     if (bytes == null) throw StateError('png encode failed');
@@ -554,6 +568,34 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     return getTeamColor(recap.driver?.teamKo ?? recap.team?.teamKo ?? '');
   }
 
+  /// 공유 이미지의 논리 크기 — 9:16(인스타그램 스토리 1080×1920 의 절반).
+  ///
+  /// 예전엔 폰 화면 그대로(대개 9:19.5~9:21) 찍어서 스토리에 올리면 위아래가
+  /// 잘렸다(2026-12 제보). 내보낼 때만 이 고정 판에 다시 그려서 찍는다 — 폰 크기와
+  /// 무관하게 같은 이미지가 나오고, 작은 폰에서 빽빽하던 문제도 같이 사라진다.
+  static const Size _shareCanvas = Size(540, 960);
+
+  /// 내보내는 동안에는 [page] 를 9:16 판에 그리고 화면엔 줄여서 보여 준다.
+  Widget _shareFrame(BuildContext context, Widget page) {
+    if (!_shareLayout) return page;
+    return Center(
+      child: FittedBox(
+        child: SizedBox.fromSize(
+          size: _shareCanvas,
+          child: MediaQuery(
+            // 노치·제스처 바 여백은 이미지에 필요 없다.
+            data: MediaQuery.of(context).copyWith(
+              size: _shareCanvas,
+              padding: EdgeInsets.zero,
+              viewPadding: EdgeInsets.zero,
+            ),
+            child: page,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildStory(BuildContext context) {
     final story = _stories[_index];
     final animate = widget.autoPlay && !_capturing;
@@ -577,52 +619,55 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
             left: 0,
             right: 0,
             top: 0,
-            bottom: _index == _stories.length - 1 && !_capturing
+            bottom: _index == _stories.length - 1 && !_shareLayout
                 ? _lastPageButtonsHeight + MediaQuery.paddingOf(context).bottom
                 : 0,
-            child: RepaintBoundary(
-              key: _captureKey,
-              child: ClipRect(
-                // 장이 옆에서 밀려 들어오고 이전 장은 살짝 밀리며 사라진다. 테스트·
-                // 이미지 내보내기 중에는 즉시 바꾼다(중간 프레임이 찍히면 안 된다).
-                child: AnimatedSwitcher(
-                  duration: animate
-                      ? const Duration(milliseconds: 420)
-                      : Duration.zero,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
-                  ),
-                  transitionBuilder: (child, animation) {
-                    final incoming = child.key == ValueKey<int>(_index);
-                    final direction = _forward ? 1.0 : -1.0;
-                    final slide = Tween<Offset>(
-                      begin: Offset(
-                        incoming ? direction : -direction * 0.25,
-                        0,
-                      ),
-                      end: Offset.zero,
-                    ).animate(animation);
-                    return SlideTransition(
-                      position: slide,
-                      child: incoming
-                          ? child
-                          : FadeTransition(opacity: animation, child: child),
-                    );
-                  },
-                  child: KeyedSubtree(
-                    key: ValueKey<int>(_index),
-                    child: _StoryCanvas(
-                      story: story,
-                      variant: _index,
-                      caption: _footerLabel(),
-                      animate: animate,
-                      compactTop: _capturing,
-                      child: KeyedSubtree(
-                        key: ValueKey('$_index-$animate'),
-                        child: story.builder(context, animate),
+            child: _shareFrame(
+              context,
+              RepaintBoundary(
+                key: _captureKey,
+                child: ClipRect(
+                  // 장이 옆에서 밀려 들어오고 이전 장은 살짝 밀리며 사라진다. 테스트·
+                  // 이미지 내보내기 중에는 즉시 바꾼다(중간 프레임이 찍히면 안 된다).
+                  child: AnimatedSwitcher(
+                    duration: animate
+                        ? const Duration(milliseconds: 420)
+                        : Duration.zero,
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    transitionBuilder: (child, animation) {
+                      final incoming = child.key == ValueKey<int>(_index);
+                      final direction = _forward ? 1.0 : -1.0;
+                      final slide = Tween<Offset>(
+                        begin: Offset(
+                          incoming ? direction : -direction * 0.25,
+                          0,
+                        ),
+                        end: Offset.zero,
+                      ).animate(animation);
+                      return SlideTransition(
+                        position: slide,
+                        child: incoming
+                            ? child
+                            : FadeTransition(opacity: animation, child: child),
+                      );
+                    },
+                    child: KeyedSubtree(
+                      key: ValueKey<int>(_index),
+                      child: _StoryCanvas(
+                        story: story,
+                        variant: _index,
+                        caption: _footerLabel(),
+                        animate: animate,
+                        compactTop: _shareLayout,
+                        child: KeyedSubtree(
+                          key: ValueKey('$_index-$animate'),
+                          child: story.builder(context, animate),
+                        ),
                       ),
                     ),
                   ),
@@ -637,7 +682,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
               right: 28,
               bottom: 10 + MediaQuery.paddingOf(context).bottom,
               // 내보내는 동안엔 버튼을 치운다(찍히지는 않지만 화면이 장마다 바뀐다).
-              child: _capturing
+              child: _shareLayout
                   ? const SizedBox.shrink()
                   : Column(
                       mainAxisSize: MainAxisSize.min,
@@ -858,8 +903,12 @@ String _dateRange(Race race) {
 }
 
 /// 순위 막대에 올릴 줄: 상위 4명 + 내 드라이버(이미 안에 있으면 상위 5명).
-List<RecapBoardRow> _boardRows(List<DriverStanding> standings, String driverKo) {
-  final sorted = [...standings]..sort((a, b) => a.position.compareTo(b.position));
+List<RecapBoardRow> _boardRows(
+  List<DriverStanding> standings,
+  String driverKo,
+) {
+  final sorted = [...standings]
+    ..sort((a, b) => a.position.compareTo(b.position));
   final mine = sorted.indexWhere((row) => row.driverKo == driverKo);
   if (mine < 0 || sorted.length < 3) return const [];
   final picked = <DriverStanding>[
@@ -1028,9 +1077,7 @@ List<_Story> _buildStories(
           child: RecapTicket(
             countryKo: mark.countryKo,
             title: mark.nameKo,
-            subtitle: race == null
-                ? ''
-                : '${race.circuitKo} · ${race.cityKo}',
+            subtitle: race == null ? '' : '${race.circuitKo} · ${race.cityKo}',
             date: race == null ? '' : _dateRange(race),
             stub: race?.roundLabel ?? '',
             accent: baseAccent,
@@ -1062,8 +1109,8 @@ List<_Story> _buildStories(
                   child: _RaceVisual(
                     raceId: single.raceId,
                     photo: singlePhoto,
-                    caption: getRaceById(single.raceId)?.circuitKo ??
-                        single.nameKo,
+                    caption:
+                        getRaceById(single.raceId)?.circuitKo ?? single.nameKo,
                   ),
                 ),
                 ticket(single, 0),
@@ -1305,7 +1352,11 @@ List<_Story> _buildStories(
                 const Spacer(),
                 // 표지에 쓴 사진을 팀 컬러 스티커로 다시 쓴다.
                 if (driverPhoto != null)
-                  RecapPhotoSticker(image: driverPhoto, size: 104, tint: bright),
+                  RecapPhotoSticker(
+                    image: driverPhoto,
+                    size: 104,
+                    tint: bright,
+                  ),
               ],
             ),
             SizedBox(height: driverPhoto == null ? 14 : 0),
@@ -1476,7 +1527,10 @@ List<_Story> _buildStories(
                   badgeColor: accent,
                 ),
               ),
-              _RaceTitle(countryKo: bestRace?.countryKo ?? '', name: best.nameKo),
+              _RaceTitle(
+                countryKo: bestRace?.countryKo ?? '',
+                name: best.nameKo,
+              ),
               _Sub('${best.finish}위로 체커기를 받았어요'),
               if (comeback != null) ...[
                 const SizedBox(height: 10),
@@ -1552,9 +1606,11 @@ List<_Story> _buildStories(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _DuelNames(
-                        left: driverCodeByNameKo[driver.driverKo] ??
+                        left:
+                            driverCodeByNameKo[driver.driverKo] ??
                             driver.driverKo,
-                        right: driverCodeByNameKo[h2h.teammateKo] ??
+                        right:
+                            driverCodeByNameKo[h2h.teammateKo] ??
                             h2h.teammateKo,
                         color: bright,
                         leftPhoto: driverPhoto,
@@ -1858,7 +1914,10 @@ class _SummaryPoster extends StatelessWidget {
         // 내보낼 때일수록 사진이 커진다).
         final rows = (tiles.length / 2).ceil();
         final fixed =
-            10 + 96 + rows * 66.0 + (note.isEmpty ? 0 : 30) +
+            10 +
+            96 +
+            rows * 66.0 +
+            (note.isEmpty ? 0 : 30) +
             (marks.isEmpty ? 0 : 34);
         final photoHeight = (constraints.maxHeight - fixed).clamp(150.0, 520.0);
         return FittedBox(
@@ -1984,7 +2043,11 @@ class _SummaryPoster extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x00000000), Color(0x22000000), Color(0xE6000000)],
+                colors: [
+                  Color(0x00000000),
+                  Color(0x22000000),
+                  Color(0xE6000000),
+                ],
                 stops: [0, 0.45, 1],
               ),
             ),
@@ -2210,75 +2273,79 @@ class _StoryCanvas extends StatelessWidget {
     return RecapInk(
       ink: ink,
       child: Stack(
-      fit: StackFit.expand,
-      children: [
-        RecapBackdrop(
-          accent: story.accent,
-          style: story.backdrop,
-          variant: variant,
-          tone: story.tone,
-        ),
-        if (photo != null)
-          Align(
-            alignment: Alignment.topCenter,
-            child: FractionallySizedBox(
-              // 사진이 화면 위쪽 절반 남짓을 차지한다.
-              heightFactor: 0.58,
-              widthFactor: 1,
-              child: ShaderMask(
-                // 아래로 갈수록 검정에 녹아들게 해서 글자가 사진 위에 얹히지 않게 한다.
-                shaderCallback: (rect) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.white, Colors.white, Colors.transparent],
-                  stops: [0, 0.5, 1],
-                ).createShader(rect),
-                blendMode: BlendMode.dstIn,
-                child: _KenBurns(
-                  animate: animate,
-                  child: Image.network(
-                    photo.imageUrl,
-                    fit: BoxFit.cover,
-                    alignment: licensedImageAlignment(photo.objectPosition),
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        fit: StackFit.expand,
+        children: [
+          RecapBackdrop(
+            accent: story.accent,
+            style: story.backdrop,
+            variant: variant,
+            tone: story.tone,
+          ),
+          if (photo != null)
+            Align(
+              alignment: Alignment.topCenter,
+              child: FractionallySizedBox(
+                // 사진이 화면 위쪽 절반 남짓을 차지한다.
+                heightFactor: 0.58,
+                widthFactor: 1,
+                child: ShaderMask(
+                  // 아래로 갈수록 검정에 녹아들게 해서 글자가 사진 위에 얹히지 않게 한다.
+                  shaderCallback: (rect) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.white, Colors.white, Colors.transparent],
+                    stops: [0, 0.5, 1],
+                  ).createShader(rect),
+                  blendMode: BlendMode.dstIn,
+                  child: _KenBurns(
+                    animate: animate,
+                    child: Image.network(
+                      photo.imageUrl,
+                      fit: BoxFit.cover,
+                      alignment: licensedImageAlignment(photo.objectPosition),
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(24, compactTop ? 22 : 92, 24, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: child),
-                if (credits.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    // CC BY / BY-SA 사진은 작가와 라이선스를 함께 밝혀야 한다. 공유
-                    // 이미지에도 남도록 버튼이 아니라 글자로 찍는다.
-                    child: Text(
-                      '사진 ${credits.map(_credit).join(' / ')}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: ink.withValues(alpha: 0.5),
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w500,
-                        height: 1.3,
+          SafeArea(
+            child: Padding(
+              // 내보낼 때는 인스타그램 스토리의 위 프로필 줄·아래 답장 칸에 글자가
+              // 가리지 않도록 위아래를 넉넉히 비운다(배경은 끝까지 채운다).
+              padding: compactTop
+                  ? const EdgeInsets.fromLTRB(28, 96, 28, 76)
+                  : const EdgeInsets.fromLTRB(24, 92, 24, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: child),
+                  if (credits.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      // CC BY / BY-SA 사진은 작가와 라이선스를 함께 밝혀야 한다. 공유
+                      // 이미지에도 남도록 버튼이 아니라 글자로 찍는다.
+                      child: Text(
+                        '사진 ${credits.map(_credit).join(' / ')}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: ink.withValues(alpha: 0.5),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
                       ),
                     ),
-                  ),
-                SizedBox(height: story.brandLarge ? 14 : 12),
-                // 공유된 이미지가 어느 앱에서 나왔는지 — 아이콘과 이름을 가운데에.
-                RecapBrand(caption: caption, large: story.brandLarge),
-              ],
+                  SizedBox(height: story.brandLarge ? 14 : 12),
+                  // 공유된 이미지가 어느 앱에서 나왔는지 — 아이콘과 이름을 가운데에.
+                  RecapBrand(caption: caption, large: story.brandLarge),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }
