@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/circuit_info.dart';
@@ -19,6 +21,7 @@ import '../models/standing.dart';
 import '../services/error_reporting.dart';
 import '../services/my_picks_controller.dart';
 import '../services/race_results_repository.dart';
+import '../services/recap_photo_store.dart';
 import '../services/recap_watch_store.dart';
 import '../services/standings_repository.dart';
 import '../theme/app_colors.dart';
@@ -48,8 +51,12 @@ class SeasonRecapScreen extends StatefulWidget {
     this.standingsRepository = const HttpStandingsRepository(),
     this.picksController,
     this.watchStore = const RecapWatchStore(),
+    this.photoStore = const RecapPhotoStore(),
     this.autoPlay = true,
   });
+
+  /// 마지막 장에 넣은 내 사진 저장소.
+  final RecapPhotoStore photoStore;
 
   final RaceResultsRepository resultsRepository;
   final StandingsRepository standingsRepository;
@@ -82,6 +89,9 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
   SeasonRecap? _recap;
   SeasonRaceResults? _results;
   WatchSelection? _selection;
+
+  /// 마지막 장에 사용자가 직접 넣은 사진. null 이면 기본(드라이버·팀) 사진.
+  File? _customPhoto;
   List<DriverStanding> _drivers = const [];
   List<_Story> _stories = const [];
   int _index = 0;
@@ -148,17 +158,36 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     await _showStories();
   }
 
-  Future<void> _showStories() async {
-    final recap = _recap!;
+  WatchRecap? _watchRecap() {
     final selection = _selection;
-    final watch = selection == null
+    return selection == null
         ? null
         : buildWatchRecap(
             results: _results!,
             selection: selection,
             distanceKmOf: (id) => getCircuitInfo(id)?.distanceKm ?? 305,
           );
-    final stories = _buildStories(recap, watch, _drivers);
+  }
+
+  Future<void> _showStories() async {
+    final recap = _recap!;
+    final watch = _watchRecap();
+    try {
+      _customPhoto = await widget.photoStore.load();
+    } catch (error, stackTrace) {
+      reportSilentFailure('season_recap_photo_load', error, stackTrace);
+    }
+    if (!mounted) return;
+    final custom = _customPhoto;
+    if (custom != null) {
+      await precacheImage(
+        FileImage(custom),
+        context,
+        onError: (_, _) {},
+      ).timeout(const Duration(seconds: 4), onTimeout: () {});
+      if (!mounted) return;
+    }
+    final stories = _buildStories(recap, watch, _drivers, _customPhoto);
     // 사진을 미리 받아 둔다 — 첫 장이 빈 배경으로 떴다가 바뀌거나, 공유 이미지에
     // 사진이 빠지는 일을 줄인다. 실패해도 리캡은 사진 없이 그대로 나온다.
     final photos = {
@@ -257,6 +286,84 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     if (result == null || result.clear || !mounted) return;
     await _picks.saveDriver(result.value);
     if (mounted) await _load();
+  }
+
+  /// 마지막 장 사진을 내 사진으로 바꾸거나 기본으로 되돌린다.
+  Future<void> _changePhoto() async {
+    _progress.stop();
+    var pick = true;
+    if (_customPhoto != null) {
+      final choice = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: const Color(0xFF1C1C1E),
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(
+                  Icons.photo_library_rounded,
+                  color: AppColors.pureWhite,
+                ),
+                title: const Text(
+                  '다른 사진 고르기',
+                  style: TextStyle(color: AppColors.pureWhite),
+                ),
+                onTap: () => Navigator.of(sheetContext).pop('pick'),
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.restore_rounded,
+                  color: AppColors.pureWhite,
+                ),
+                title: const Text(
+                  '기본 사진으로 되돌리기',
+                  style: TextStyle(color: AppColors.pureWhite),
+                ),
+                onTap: () => Navigator.of(sheetContext).pop('reset'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (choice == null || !mounted) return;
+      pick = choice == 'pick';
+    }
+    try {
+      if (pick) {
+        // 시스템 사진 선택기를 쓴다 — 고른 사진 한 장만 넘어와서 사진첩 권한이 필요 없다.
+        final picked = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 2400,
+          imageQuality: 92,
+        );
+        if (picked == null || !mounted) return;
+        _customPhoto = await widget.photoStore.save(picked.path);
+      } else {
+        await widget.photoStore.clear();
+        _customPhoto = null;
+      }
+      if (!mounted) return;
+      final custom = _customPhoto;
+      if (custom != null) {
+        await precacheImage(FileImage(custom), context, onError: (_, _) {});
+      }
+      if (!mounted) return;
+      setState(() {
+        _stories = _buildStories(_recap!, _watchRecap(), _drivers, custom);
+        _index = _stories.length - 1;
+      });
+    } catch (error, stackTrace) {
+      reportSilentFailure('season_recap_photo', error, stackTrace);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text('사진을 불러오지 못했어요.'),
+          ),
+        );
+      }
+    }
   }
 
   /// 지금 보이는 장을 PNG 로 찍는다.
@@ -475,38 +582,30 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
                           icon: const Icon(Icons.ios_share_rounded, size: 18),
                           label: const Text('나의 리캡 공유하기'),
                         ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            // 잘못 고른 사람이 위쪽 작은 아이콘을 못 찾을 수 있어서
-                            // 끝에서 한 번 더 길을 열어 둔다.
-                            TextButton.icon(
-                              onPressed: _sharing ? null : _editSetup,
-                              icon: const Icon(Icons.refresh_rounded, size: 18),
-                              label: const Text('다시 고르기'),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.pureWhite.withValues(
-                                  alpha: 0.85,
-                                ),
+                        // 잘못 고른 사람이 위쪽 작은 아이콘을 못 찾을 수 있어서 끝에서
+                        // 한 번 더 길을 열어 둔다. 좁은 화면에서는 통째로 줄인다.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _lastAction(
+                                Icons.refresh_rounded,
+                                '다시 고르기',
+                                _editSetup,
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            TextButton.icon(
-                              onPressed: _sharing
-                                  ? null
-                                  : () => _share(all: true),
-                              icon: const Icon(
+                              _lastAction(
+                                Icons.add_photo_alternate_rounded,
+                                '사진 바꾸기',
+                                _changePhoto,
+                              ),
+                              _lastAction(
                                 Icons.collections_rounded,
-                                size: 18,
+                                '모두 저장',
+                                () => _share(all: true),
                               ),
-                              label: Text('모두 저장 (${_stories.length}장)'),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.pureWhite.withValues(
-                                  alpha: 0.85,
-                                ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -553,6 +652,18 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _lastAction(IconData icon, String label, VoidCallback onPressed) {
+    return TextButton.icon(
+      onPressed: _sharing ? null : onPressed,
+      icon: Icon(icon, size: 18),
+      label: Text(label),
+      style: TextButton.styleFrom(
+        foregroundColor: AppColors.pureWhite.withValues(alpha: 0.88),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
       ),
     );
   }
@@ -675,8 +786,9 @@ List<RecapBoardRow> _boardRows(List<DriverStanding> standings, String driverKo) 
 List<_Story> _buildStories(
   SeasonRecap recap,
   WatchRecap? watch,
-  List<DriverStanding> standings,
-) {
+  List<DriverStanding> standings, [
+  File? customPhoto,
+]) {
   final stories = <_Story>[];
   final driver = recap.driver;
   final team = recap.team;
@@ -1434,7 +1546,8 @@ List<_Story> _buildStories(
   stories.add(
     _Story(
       accent: baseAccent,
-      credits: [?summaryPhoto],
+      // 내 사진을 넣었으면 출처 줄을 찍지 않는다(위키미디어 사진이 아니다).
+      credits: [if (customPhoto == null) ?summaryPhoto],
       brandLarge: true,
       builder: (_, animate) => _SummaryPoster(
         sticker: '나의 $season 시즌$scope',
@@ -1455,6 +1568,7 @@ List<_Story> _buildStories(
         accent: baseAccent,
         bright: baseBright,
         photo: summaryPhoto,
+        customPhoto: customPhoto,
         bigs: [
           if (hasWatch) ...[
             ('라이브로 챙겨본 시간', '${_thousands(watch.minutesFloor)}분+'),
@@ -1521,9 +1635,13 @@ class _SummaryPoster extends StatelessWidget {
     required this.tiles,
     this.rank,
     this.photo,
+    this.customPhoto,
     this.note = '',
     this.marks = const [],
   });
+
+  /// 사용자가 직접 넣은 사진 — 있으면 [photo] 대신 쓴다.
+  final File? customPhoto;
 
   final String sticker;
 
@@ -1631,12 +1749,19 @@ class _SummaryPoster extends StatelessWidget {
 
   Widget _card() {
     final photo = this.photo;
+    final custom = customPhoto;
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (photo != null)
+          if (custom != null)
+            Image.file(
+              custom,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => ColoredBox(color: accent),
+            )
+          else if (photo != null)
             Image.network(
               photo.imageUrl,
               fit: BoxFit.cover,
