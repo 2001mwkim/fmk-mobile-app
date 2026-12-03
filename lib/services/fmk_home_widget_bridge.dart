@@ -383,7 +383,13 @@ class FmkHomeWidgetBridge {
   /// 필요한 것들을 앱(Dart)이 단일 출처로 내려보낸다:
   /// 드라이버 한글 이름/팀 액센트(drivers.dart), fetch URL(dart-define 반영).
   static Future<void> _saveIOSExtras() async {
-    final names = <String, String>{...driverNameKoByCode};
+    // 리저브(FP1 대체 출전)도 함께 보낸다 — 워치 라이브 화면이 이 맵으로만
+    // 한글 이름을 찾아서, 빠지면 FP1 에서 이름 앞 3글자로 나온다. 정규 라인업이
+    // 우선(같은 코드가 겹치면 덮어씀). 액센트는 팀이 정해지지 않아 넣지 않는다.
+    final names = <String, String>{
+      ...reserveDriverNameKoByCode,
+      ...driverNameKoByCode,
+    };
     final accents = <String, int>{
       for (final code in driverNameKoByCode.keys)
         code: liveDriverAccent(code).toARGB32(),
