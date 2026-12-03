@@ -9,6 +9,7 @@ import 'package:fmk_app/services/my_picks_controller.dart';
 import 'package:fmk_app/services/race_results_repository.dart';
 import 'package:fmk_app/services/standings_repository.dart';
 import 'package:fmk_app/widgets/home_season_recap_card.dart';
+import 'package:fmk_app/widgets/season_recap_intro_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 RaceResultEntry _row(
@@ -482,5 +483,123 @@ void main() {
     expect(isSeasonRecapVisible(DateTime(2026, 12, 3)), isTrue);
     expect(isSeasonRecapVisible(DateTime(2027, 2, 28)), isTrue);
     expect(isSeasonRecapVisible(DateTime(2027, 3, 1)), isFalse);
+  });
+
+  group('recap intro sheet', () {
+    Future<bool?> show(WidgetTester tester, DateTime now) async {
+      bool? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await maybeShowSeasonRecapIntro(
+                  context,
+                  now: now,
+                  controller: MyPicksController(),
+                );
+              },
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      if (find.text('나중에').evaluate().isNotEmpty) {
+        await tester.tap(find.text('나중에'));
+        await tester.pumpAndSettle();
+      }
+      return result;
+    }
+
+    testWidgets('shows once during the recap window', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => maybeShowSeasonRecapIntro(
+                context,
+                now: DateTime(2026, 12, 3),
+                controller: MyPicksController(),
+              ),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.text('2026 시즌 리캡이\n도착했어요'), findsOneWidget);
+      await tester.tap(find.text('나중에'));
+      await tester.pumpAndSettle();
+
+      // 두 번째부터는 묻지 않는다 — 홈 카드가 남아 있다.
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.text('지금 보기'), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(kSeasonRecapIntroShownKey), isTrue);
+    });
+
+    testWidgets('choosing 지금 보기 reports true', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      bool? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await maybeShowSeasonRecapIntro(
+                  context,
+                  now: DateTime(2026, 12, 3),
+                  controller: MyPicksController(),
+                );
+              },
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('지금 보기'));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+    });
+
+    testWidgets('stays quiet outside the window', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      expect(await show(tester, DateTime(2026, 11, 20)), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      // 기간 밖에서는 기록도 남기지 않는다 — 12월에 떠야 한다.
+      expect(prefs.getBool(kSeasonRecapIntroShownKey), isNull);
+    });
+
+    testWidgets('skips people who already opened the recap', (tester) async {
+      SharedPreferences.setMockInitialValues({'recap_2026_setup_done': true});
+      expect(await show(tester, DateTime(2026, 12, 3)), isFalse);
+      expect(find.text('지금 보기'), findsNothing);
+    });
+  });
+
+  testWidgets('home recap card is a hero with a call to action', (tester) async {
+    SharedPreferences.setMockInitialValues({'my_driver_code': 'HAM'});
+    final picks = MyPicksController();
+    await picks.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeSeasonRecapCard(
+            now: DateTime(2026, 12, 3),
+            controller: picks,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('리캡 보기'), findsOneWidget);
+    expect(find.textContaining('함께한 2026 시즌'), findsOneWidget);
   });
 }

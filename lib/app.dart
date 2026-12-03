@@ -9,6 +9,8 @@ import 'screens/calendar_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/live_center_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'widgets/home_season_recap_card.dart';
+import 'widgets/season_recap_intro_sheet.dart';
 import 'screens/settings_screen.dart';
 import 'screens/standings_screen.dart';
 import 'services/app_theme_controller.dart';
@@ -113,36 +115,57 @@ class _MainShellState extends State<MainShell> {
     }
     if (widget.runStartupPrompts) {
       WidgetsBinding.instance.addPostFrameCallback(
-        // 겹치지 않게 순차: 첫 실행 온보딩 → 업데이트 권장.
-        (_) => _maybeRunOnboarding().then(
-          (_) => _maybePromptAppUpdate(),
-        ),
+        // 겹치지 않게 순차: 첫 실행 온보딩 → 업데이트 권장 → 시즌 리캡 안내.
+        (_) => _runStartupPrompts(),
       );
+    }
+  }
+
+  Future<void> _runStartupPrompts() async {
+    final onboarded = await _maybeRunOnboarding();
+    final updatePrompted = await _maybePromptAppUpdate();
+    // 한 번 실행에 안내는 하나만 — 방금 온보딩이나 업데이트 팝업을 봤다면 리캡
+    // 안내는 다음 실행으로 미룬다(기록을 남기지 않으므로 그때 뜬다).
+    if (onboarded || updatePrompted) return;
+    await _maybePromptSeasonRecap();
+  }
+
+  /// 리캡 기간(12월~이듬해 2월)에 "리캡이 도착했어요"를 한 번만 알린다.
+  /// 규칙은 [maybeShowSeasonRecapIntro].
+  Future<void> _maybePromptSeasonRecap() async {
+    try {
+      if (!mounted) return;
+      final open = await maybeShowSeasonRecapIntro(context);
+      if (!open || !mounted) return;
+      await openSeasonRecap(context);
+    } catch (error, stackTrace) {
+      reportSilentFailure('season_recap_intro', error, stackTrace);
     }
   }
 
   /// 새 버전이 스토어에 올라오면 하루 1회 업데이트를 권한다. 버전 정보는
   /// collector 의 app-version.json(사람이 심사 통과 후 올림) — 자세한 규칙은
   /// [AppUpdateService]/[AppUpdateGate]. minSupported 미만이면 닫을 수 없다.
-  Future<void> _maybePromptAppUpdate() async {
+  /// 팝업을 실제로 띄웠으면 true.
+  Future<bool> _maybePromptAppUpdate() async {
     try {
-      if (!mounted) return;
+      if (!mounted) return false;
       final prefs = await SharedPreferences.getInstance();
       final gate = AppUpdateGate(prefs);
       final now = DateTime.now();
-      if (!gate.shouldCheck(now)) return;
+      if (!gate.shouldCheck(now)) return false;
 
       const service = AppUpdateService();
       final info = await service.fetch();
       await gate.markChecked(now);
-      if (info == null || !mounted) return;
+      if (info == null || !mounted) return false;
 
       final verdict = decideAppUpdate(
         current: service.currentVersion,
         info: info,
       );
-      if (verdict == AppUpdateVerdict.none) return;
-      if (gate.isSkipped(info, verdict)) return;
+      if (verdict == AppUpdateVerdict.none) return false;
+      if (gate.isSkipped(info, verdict)) return false;
 
       final mandatory = verdict == AppUpdateVerdict.mandatory;
       final open = await showDialog<bool>(
@@ -160,15 +183,17 @@ class _MainShellState extends State<MainShell> {
       );
       if (open != true) {
         if (!mandatory) await gate.skip(info);
-        return;
+        return true;
       }
       await launchUrl(
         Uri.parse(info.storeUrl),
         mode: LaunchMode.externalApplication,
       );
+      return true;
     } catch (error, stackTrace) {
       // 네트워크/prefs/url_launcher 실패는 사용자에겐 조용히 넘긴다 — 팝업은 부가 기능.
       reportSilentFailure('app_update_prompt', error, stackTrace);
+      return false;
     }
   }
 
@@ -177,15 +202,15 @@ class _MainShellState extends State<MainShell> {
   /// 종전의 알림 권유 팝업(`_notifPromptKey`)을 대체한다. 그 팝업을 이미 본
   /// 기존 사용자에겐 온보딩을 보여주지 않는다 — 업데이트 직후 갑자기 소개
   /// 화면이 뜨면 새 앱을 깐 것처럼 어색하다.
-  Future<void> _maybeRunOnboarding() async {
+  Future<bool> _maybeRunOnboarding() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_onboardingKey) ?? false) return;
+      if (prefs.getBool(_onboardingKey) ?? false) return false;
       if (prefs.getBool(_notifPromptKey) ?? false) {
         await prefs.setBool(_onboardingKey, true);
-        return;
+        return false;
       }
-      if (!mounted) return;
+      if (!mounted) return false;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           fullscreenDialog: true,
@@ -195,9 +220,11 @@ class _MainShellState extends State<MainShell> {
       // 중간에 앱이 종료되면 다음 실행에 다시 보여주도록 끝난 뒤에 기록한다.
       await prefs.setBool(_onboardingKey, true);
       await prefs.setBool(_notifPromptKey, true);
+      return true;
     } catch (error, stackTrace) {
       // shared_preferences 미가용(테스트 등) — 사용자에겐 조용히 넘긴다.
       reportSilentFailure('onboarding', error, stackTrace);
+      return false;
     }
   }
 

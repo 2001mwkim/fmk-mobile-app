@@ -39,59 +39,97 @@ class HomeSeasonRecapCard extends StatelessWidget {
             borderRadius: AppRadius.cardBorder,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => Navigator.of(context, rootNavigator: true).push(
-                MaterialPageRoute<void>(
-                  fullscreenDialog: true,
-                  builder: (_) => SeasonRecapScreen(picksController: controller),
-                ),
-              ),
+              onTap: () => openSeasonRecap(context, controller: controller),
               child: Ink(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
                     center: const Alignment(-1, -1.2),
-                    radius: 2.2,
-                    colors: [accent.withValues(alpha: 0.6), Colors.black],
+                    radius: 1.8,
+                    colors: [accent.withValues(alpha: 0.7), Colors.black],
                   ),
                 ),
-                padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
-                child: Row(
+                child: Stack(
                   children: [
-                    Expanded(
+                    // 리캡 화면과 같은 큰 TLA 워터마크 — 사진 없이도 "내 것"으로 보이게.
+                    // (홈에 사진을 쓰면 출처 표기 줄이 카드마다 붙어야 해서 뺐다.)
+                    if (code != null)
+                      Positioned(
+                        right: -8,
+                        bottom: -26,
+                        child: IgnorePointer(
+                          child: Text(
+                            code,
+                            style: TextStyle(
+                              color: AppColors.pureWhite.withValues(alpha: 0.09),
+                              fontSize: 112,
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                              letterSpacing: -4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '2026 시즌 리캡',
+                            '2026 SEASON RECAP',
                             style: AppType.caption.copyWith(
-                              color: AppColors.pureWhite.withValues(alpha: 0.75),
+                              color: AppColors.pureWhite.withValues(alpha: 0.7),
                               fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 10),
                           Text(
                             name == null
-                                ? '나의 시즌을 돌아보세요'
-                                : '$name${_withParticle(name)} 함께한 시즌',
-                            style: AppType.title.copyWith(
+                                ? '나의 2026 시즌을\n돌아보세요'
+                                : '$name${_withParticle(name)}\n함께한 2026 시즌',
+                            style: AppType.largeTitle.copyWith(
                               color: AppColors.pureWhite,
+                              height: 1.2,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 6),
                           Text(
                             name == null
                                 ? '드라이버를 고르면 바로 볼 수 있어요'
-                                : '우승, 최고의 순간, 팬 유형까지',
+                                : '우승, 최고의 순간, 챙겨본 시간까지',
                             style: AppType.subhead.copyWith(
                               color: AppColors.pureWhite.withValues(alpha: 0.75),
                             ),
                           ),
+                          const SizedBox(height: 16),
+                          // 카드 전체가 눌리지만, 누를 수 있다는 걸 알리는 표시가 필요하다.
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+                            decoration: BoxDecoration(
+                              color: AppColors.pureWhite,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '리캡 보기',
+                                  style: AppType.subhead.copyWith(
+                                    color: Colors.black,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: Colors.black,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                    const Icon(
-                      Icons.play_circle_fill_rounded,
-                      color: AppColors.pureWhite,
-                      size: 34,
                     ),
                   ],
                 ),
@@ -102,6 +140,19 @@ class HomeSeasonRecapCard extends StatelessWidget {
       },
     );
   }
+}
+
+/// 리캡 화면을 전체 화면으로 연다(홈 카드와 '도착했어요' 안내가 함께 쓴다).
+Future<void> openSeasonRecap(
+  BuildContext context, {
+  MyPicksController? controller,
+}) {
+  return Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => SeasonRecapScreen(picksController: controller),
+    ),
+  );
 }
 
 /// 이름 뒤 조사 '과/와' — 마지막 글자에 받침이 있으면 '과'(해밀턴과, 르클레르와).
