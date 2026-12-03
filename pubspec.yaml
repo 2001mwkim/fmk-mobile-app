@@ -89,6 +89,8 @@ flutter:
   assets:
     - assets/circuits/
     - assets/flags/
+    # 시즌 리캡 서명(공유 이미지에 찍는 앱 아이콘)
+    - assets/icon/app_icon.png
     # 라이브 트랙맵 외곽선(F1 좌표계). 생성: fmk-f1-calendar `npm run track-outlines`
     - assets/track_outlines.json
 

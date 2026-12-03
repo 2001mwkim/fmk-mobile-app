@@ -262,13 +262,19 @@ void main() {
       await next();
       expect(find.text('폴 포지션'), findsOneWidget);
       await next();
+      // 레이스별 성적표(한 칸이 그랑프리 하나).
+      expect(find.text('레이스마다 받아 든 성적'), findsOneWidget);
+      await next();
       expect(find.text('가장 높이 올라간 레이스'), findsOneWidget);
-      expect(find.textContaining('퀄리파잉 6위 → 레이스 2위'), findsOneWidget);
+      // 퀄리파잉 6위 → 레이스 2위 를 화살표 양쪽 칸으로 보여 준다.
+      expect(find.text('P6'), findsOneWidget);
+      expect(find.text('P2'), findsWidgets);
       await next();
       expect(find.text('시즌 흐름'), findsOneWidget);
       await next();
       expect(find.text('$_ham vs $_lec'), findsOneWidget);
-      expect(find.text('1 : 2'), findsNWidgets(2));
+      expect(find.text('레이스'), findsOneWidget);
+      expect(find.text('퀄리파잉'), findsOneWidget);
       await next();
       expect(find.text('당신의 팬 유형'), findsOneWidget);
       await next();

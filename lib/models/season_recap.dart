@@ -20,6 +20,7 @@ class RecapRaceLine {
     required this.finish,
     required this.classified,
     this.qualifying,
+    this.points = 0,
   });
 
   final String raceId;
@@ -33,6 +34,9 @@ class RecapRaceLine {
 
   /// 퀄리파잉 순위. 퀄리 데이터가 없으면 null.
   final int? qualifying;
+
+  /// 그 주말에 번 포인트(스프린트 포함).
+  final num points;
 
   /// 퀄리파잉 대비 올라간 자리 수(완주한 경우만). 내려갔으면 음수.
   int? get gained =>
@@ -84,7 +88,11 @@ class DriverRecap {
     required this.cumulativePoints,
     required this.headToHead,
     required this.archetype,
+    this.lines = const [],
   });
+
+  /// 출전한 레이스별 성적(시즌 순서) — "시즌 한눈에" 성적표의 원본.
+  final List<RecapRaceLine> lines;
 
   final String driverKo;
   final String driverEn;
@@ -259,6 +267,7 @@ DriverRecap? _buildDriverRecap(
         finish: race.position,
         classified: classified,
         qualifying: quali?.position,
+        points: scored?.points ?? 0,
       ),
     );
     if (classified) {
@@ -329,6 +338,7 @@ DriverRecap? _buildDriverRecap(
         ? null
         : _headToHead(results, raceIds, driverKo, teammate!),
     archetype: const RecapArchetype(title: '', description: ''),
+    lines: lines,
   );
   return _withArchetype(recap, lines);
 }
@@ -445,6 +455,7 @@ DriverRecap _withArchetype(DriverRecap r, List<RecapRaceLine> lines) {
     cumulativePoints: r.cumulativePoints,
     headToHead: r.headToHead,
     archetype: archetype,
+    lines: r.lines,
   );
 }
 
@@ -543,6 +554,33 @@ class WatchSelection {
   final Set<String> attendedRaceIds;
 }
 
+/// 치른 그랑프리 하나에 대한 내 기록(도장판·고리 그림의 한 칸).
+class RecapRaceMark {
+  const RecapRaceMark({
+    required this.raceId,
+    required this.nameKo,
+    required this.countryKo,
+    required this.watched,
+    required this.dawn,
+    required this.attended,
+    required this.favorite,
+    this.startTime,
+  });
+
+  final String raceId;
+  final String nameKo;
+  final String countryKo;
+  final bool watched;
+
+  /// 레이스 시작 시각(한국 시간 "04:00"). 일정에 없으면 null.
+  final String? startTime;
+
+  /// 한국 시간 새벽에 시작한 레이스인지.
+  final bool dawn;
+  final bool attended;
+  final bool favorite;
+}
+
 class WatchRecap {
   const WatchRecap({
     required this.racesWatched,
@@ -553,8 +591,14 @@ class WatchRecap {
     required this.badgeTitle,
     required this.badgeDescription,
     this.favoriteRaceKo,
+    this.favoriteRaceId,
     this.attendedRaceNames = const [],
+    this.marks = const [],
   });
+
+  /// 치른 그랑프리 전부(시즌 순서)와 각각의 관람 여부.
+  final List<RecapRaceMark> marks;
+  final String? favoriteRaceId;
 
   final int racesWatched;
   final int racesTotal;
@@ -600,6 +644,13 @@ int? parseRaceMinutes(String? time) {
 List<Race> completedRaces(SeasonRaceResults results) => [
   for (final id in _completedRaceIds(results)) ?getRaceById(id),
 ];
+
+String? _raceStartTime(Race race) {
+  for (final session in race.sessions) {
+    if (session.id == 'race') return session.time;
+  }
+  return null;
+}
 
 /// 레이스가 한국 시간 새벽(자정~06시)에 시작했는지.
 bool isDawnRace(Race race) {
@@ -697,6 +748,20 @@ WatchRecap buildWatchRecap({
     badgeTitle: badgeTitle,
     badgeDescription: badgeDescription,
     favoriteRaceKo: favorite?.nameKo,
+    favoriteRaceId: favorite?.id,
+    marks: [
+      for (final race in all)
+        RecapRaceMark(
+          raceId: race.id,
+          nameKo: race.nameKo,
+          countryKo: race.countryKo,
+          watched: selection.watchedRaceIds.contains(race.id),
+          dawn: isDawnRace(race),
+          attended: selection.attendedRaceIds.contains(race.id),
+          favorite: favorite?.id == race.id,
+          startTime: _raceStartTime(race),
+        ),
+    ],
     attendedRaceNames: [
       for (final race in all)
         if (selection.attendedRaceIds.contains(race.id)) race.nameKo,

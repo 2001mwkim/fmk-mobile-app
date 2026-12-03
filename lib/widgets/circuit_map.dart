@@ -10,12 +10,35 @@ import '../theme/app_colors.dart';
 /// F1DB 서킷 SVG 를 외부 패키지 없이 직접 파싱해 CustomPaint 로 렌더링한다.
 /// 에셋이 없거나 로드 전이면 대각선 밴드 placeholder 를 보여준다.
 class SvgCircuitMap extends StatelessWidget {
-  const SvgCircuitMap({super.key, required this.assetPath});
+  const SvgCircuitMap({
+    super.key,
+    required this.assetPath,
+    this.showPlaceholder = true,
+    this.source,
+  });
+
+  /// 미리 읽어 둔 SVG 본문. 있으면 에셋을 기다리지 않고 첫 프레임에 바로 그린다
+  /// (리캡은 장을 그리자마자 이미지로 찍기 때문에 한 프레임도 비면 안 된다).
+  final String? source;
 
   final String assetPath;
 
+  /// false 면 로드 전·에셋 없음일 때 아무것도 그리지 않는다(리캡처럼 색을 덧씌워
+  /// 쓰는 곳에서는 대각선 밴드 placeholder 가 색 덩어리로 번쩍인다).
+  final bool showPlaceholder;
+
   @override
   Widget build(BuildContext context) {
+    final source = this.source;
+    if (source != null) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: CustomPaint(
+          painter: _SvgPathPainter(_parseSvg(source)),
+          child: const SizedBox.expand(),
+        ),
+      );
+    }
     return FutureBuilder<String>(
       future: rootBundle.loadString(assetPath),
       builder: (context, snapshot) {
@@ -29,6 +52,7 @@ class SvgCircuitMap extends StatelessWidget {
           );
         }
 
+        if (!showPlaceholder) return const SizedBox.expand();
         return const _TrackMapPlaceholder();
       },
     );
