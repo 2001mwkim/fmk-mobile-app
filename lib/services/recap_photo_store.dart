@@ -19,10 +19,17 @@ class RecapPhotoStore {
   /// 저장해 둔 사진. 없거나 파일이 사라졌으면 null.
   Future<File?> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final path = prefs.getString(_key);
-    if (path == null || path.isEmpty) return null;
-    final file = File(path);
-    return file.existsSync() ? file : null;
+    final file = await _resolve(prefs.getString(_key));
+    return file != null && file.existsSync() ? file : null;
+  }
+
+  /// 저장값은 파일 이름뿐이다 — iOS 는 앱을 업데이트하면 문서 폴더의 절대 경로가
+  /// 바뀔 수 있어서, 경로를 통째로 저장하면 사진이 조용히 사라진다.
+  Future<File?> _resolve(String? stored) async {
+    if (stored == null || stored.isEmpty) return null;
+    final name = stored.split(RegExp(r'[/\\]')).last;
+    final directory = await getApplicationDocumentsDirectory();
+    return File('${directory.path}/$name');
   }
 
   /// [sourcePath] 의 사진을 앱 폴더로 복사하고 그 파일을 돌려준다.
@@ -40,8 +47,8 @@ class RecapPhotoStore {
       '${DateTime.now().millisecondsSinceEpoch}$extension',
     );
     final saved = await File(sourcePath).copy(target.path);
-    await prefs.setString(_key, saved.path);
-    _delete(previous);
+    await prefs.setString(_key, saved.uri.pathSegments.last);
+    _delete(await _resolve(previous));
     return saved;
   }
 
@@ -50,13 +57,12 @@ class RecapPhotoStore {
     final prefs = await SharedPreferences.getInstance();
     final previous = prefs.getString(_key);
     await prefs.remove(_key);
-    _delete(previous);
+    _delete(await _resolve(previous));
   }
 
-  void _delete(String? path) {
-    if (path == null || path.isEmpty) return;
+  void _delete(File? file) {
+    if (file == null) return;
     try {
-      final file = File(path);
       if (file.existsSync()) file.deleteSync();
     } catch (_) {
       // 지우지 못해도 기능에는 영향이 없다(남는 파일 하나).

@@ -17,6 +17,20 @@ class RecapWatchStore {
   String get _practice => 'recap_${season}_include_practice';
   String get _favorite => 'recap_${season}_favorite';
   String get _attended => 'recap_${season}_attended';
+  String get _known => 'recap_${season}_known_races';
+
+  /// 설문할 때 이미 끝나 있던 레이스. 그 뒤에 새 레이스(최종전)가 끝나면 리캡이
+  /// "23개 중 22개"로 조용히 바뀌므로, 이 목록에 없는 레이스가 생기면 한 번 더 묻는다.
+  /// 기록이 없으면 null.
+  Future<Set<String>?> loadKnownRaces() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_known)?.toSet();
+  }
+
+  Future<void> saveKnownRaces(Iterable<String> raceIds) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_known, raceIds.toList());
+  }
 
   /// 설문을 마쳤거나 건너뛴 적이 있는지. false 면 리캡 시작 전에 묻는다.
   Future<bool> isSetupDone() async {

@@ -21,7 +21,12 @@ class RecapSetupView extends StatefulWidget {
     required this.accent,
     required this.onDone,
     this.initial,
+    this.onCancel,
   });
+
+  /// 이미 한 설문을 고치러 들어온 경우. 있으면 '건너뛰기' 자리에 '취소'가 뜬다 —
+  /// 건너뛰기는 저장된 선택을 지우는 동작이라, 고치다 말고 누르면 다 날아간다.
+  final VoidCallback? onCancel;
 
   final SeasonRaceResults results;
   final Color accent;
@@ -125,9 +130,10 @@ class _RecapSetupViewState extends State<RecapSetupView> {
                     ),
                   const Spacer(),
                   TextButton(
-                    onPressed: () => widget.onDone(null),
+                    onPressed:
+                        widget.onCancel ?? () => widget.onDone(null),
                     child: Text(
-                      '건너뛰기',
+                      widget.onCancel != null ? '취소' : '건너뛰기',
                       style: TextStyle(
                         color: AppColors.pureWhite.withValues(alpha: 0.7),
                         fontWeight: FontWeight.w600,

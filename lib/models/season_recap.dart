@@ -340,7 +340,21 @@ DriverRecap? _buildDriverRecap(
     archetype: const RecapArchetype(title: '', description: ''),
     lines: lines,
   );
-  return _withArchetype(recap, lines);
+  // 타이틀이 수학적으로 확정됐는지. 최종전 전에 1위라고 "챔피언"이라 부르면 틀린
+  // 말이 될 수 있다 — 남은 라운드에서 딸 수 있는 최대 점수(레이스 25 + 스프린트 8)
+  // 보다 2위와의 차이가 커야 확정으로 본다.
+  final totalRounds = races.where((race) => !race.isCancelled).length;
+  final remaining = totalRounds - raceIds.length;
+  num? runnerUpPoints;
+  for (final row in standings) {
+    if (row.position == 2) runnerUpPoints = row.points;
+  }
+  final titleDecided =
+      remaining <= 0 ||
+      (standing != null &&
+          runnerUpPoints != null &&
+          standing.points - runnerUpPoints > remaining * 33);
+  return _withArchetype(recap, lines, titleDecided: titleDecided);
 }
 
 RecapHeadToHead _headToHead(
@@ -383,7 +397,11 @@ RecapHeadToHead _headToHead(
 }
 
 /// 팬 유형(18종). 위에서부터 처음 맞는 규칙을 쓴다 — 눈에 띄는 성과가 먼저다.
-DriverRecap _withArchetype(DriverRecap r, List<RecapRaceLine> lines) {
+DriverRecap _withArchetype(
+  DriverRecap r,
+  List<RecapRaceLine> lines, {
+  bool titleDecided = true,
+}) {
   var gainedTotal = 0;
   var gainedCount = 0;
   for (final line in lines) {
@@ -413,7 +431,12 @@ DriverRecap _withArchetype(DriverRecap r, List<RecapRaceLine> lines) {
   // 나중이다(2026-12 에 8종 → 18종으로 늘렸다 — 드라이버 22명이 서너 유형에 몰리면
   // 공유했을 때 다 같은 카드가 된다).
   final RecapArchetype archetype;
-  if (r.position == 1) {
+  if (r.position == 1 && !titleDecided) {
+    archetype = const RecapArchetype(
+      title: '선두의 팬',
+      description: '챔피언십 선두로 시즌 막바지를 달리고 있어요. 마지막 체커기까지 함께해요.',
+    );
+  } else if (r.position == 1) {
     archetype = const RecapArchetype(
       title: '챔피언의 팬',
       description: '시즌 내내 믿은 보람이 있었어요. 올해의 주인공을 응원했네요.',
@@ -421,7 +444,7 @@ DriverRecap _withArchetype(DriverRecap r, List<RecapRaceLine> lines) {
   } else if (r.position == 2) {
     archetype = const RecapArchetype(
       title: '끝까지 계산기를 든 팬',
-      description: '챔피언십 2위. 마지막까지 포인트 차이를 세어 본 시즌이에요.',
+      description: '챔피언십 2위. 마지막까지 포인트 차이를 세어 보는 시즌이에요.',
     );
   } else if (r.wins >= 3) {
     archetype = RecapArchetype(

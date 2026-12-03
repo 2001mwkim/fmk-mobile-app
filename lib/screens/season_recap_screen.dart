@@ -154,8 +154,49 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
       if (mounted) setState(() => _state = _LoadState.setup);
       return;
     }
-    _selection = await widget.watchStore.load();
+    final selection = await widget.watchStore.load();
+    _selection = selection;
+    // 설문 뒤에 새 레이스가 끝났으면(최종전) 그 레이스를 봤는지 한 번 더 묻는다.
+    // 안 그러면 "전부 봤다"던 사람의 리캡이 말없이 "23개 중 22개"가 된다.
+    final done = completedRaces(results).map((race) => race.id).toSet();
+    final known = await widget.watchStore.loadKnownRaces();
+    if (known == null) {
+      await widget.watchStore.saveKnownRaces(done);
+    } else if (selection != null && done.difference(known).isNotEmpty) {
+      // 설문 기본값과 같게 새 레이스는 체크해 둔다 — 안 봤으면 빼면 된다.
+      _selection = WatchSelection(
+        watchedRaceIds: {...selection.watchedRaceIds, ...done.difference(known)},
+        includeQualifying: selection.includeQualifying,
+        includePractice: selection.includePractice,
+        favoriteRaceId: selection.favoriteRaceId,
+        attendedRaceIds: selection.attendedRaceIds,
+      );
+      _savedSelection = selection;
+      _setupDone = true;
+      if (mounted) setState(() => _state = _LoadState.setup);
+      return;
+    }
     if (!mounted) return;
+    await _showStories();
+  }
+
+  /// 설문을 고치다 '취소'하면 돌아갈 선택.
+  WatchSelection? _savedSelection;
+  bool _setupDone = false;
+
+  Future<void> _rememberRaces() async {
+    final results = _results;
+    if (results == null) return;
+    await widget.watchStore.saveKnownRaces(
+      completedRaces(results).map((race) => race.id),
+    );
+  }
+
+  Future<void> _cancelSetup() async {
+    _selection = _savedSelection;
+    await _rememberRaces();
+    if (!mounted) return;
+    setState(() => _state = _LoadState.loading);
     await _showStories();
   }
 
@@ -230,6 +271,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
 
   Future<void> _finishSetup(WatchSelection? selection) async {
     await widget.watchStore.save(selection);
+    await _rememberRaces();
     _selection = selection;
     if (!mounted) return;
     setState(() => _state = _LoadState.loading);
@@ -238,6 +280,8 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
 
   void _editSetup() {
     _progress.stop();
+    _savedSelection = _selection;
+    _setupDone = true;
     setState(() => _state = _LoadState.setup);
   }
 
@@ -247,6 +291,8 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
   }
 
   void _next({bool auto = false}) {
+    // 이미지를 만드는 동안 장이 바뀌면 엉뚱한 장이 찍힌다.
+    if (_capturing) return;
     if (_index >= _stories.length - 1) {
       // 마지막 장에서는 멈춘다 — 자동으로 닫으면 공유할 틈이 없다.
       if (!auto) Navigator.of(context).maybePop();
@@ -262,6 +308,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
   }
 
   void _previous() {
+    if (_capturing) return;
     if (_index == 0) {
       _restartProgress();
       return;
@@ -457,8 +504,26 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     return Scaffold(
       backgroundColor: Colors.black,
       body: switch (_state) {
-        _LoadState.loading => const Center(
-          child: CircularProgressIndicator(color: AppColors.pureWhite),
+        // 닫기 버튼을 둔다 — 전체 화면 다이얼로그라 iOS 에선 뒤로 밀기가 안 되고,
+        // 네트워크가 느리면 20초 가까이 빠져나갈 길이 없었다.
+        _LoadState.loading => SafeArea(
+          child: Stack(
+            children: [
+              const Center(
+                child: CircularProgressIndicator(color: AppColors.pureWhite),
+              ),
+              Positioned(
+                top: 4,
+                right: 8,
+                child: IconButton(
+                  tooltip: '닫기',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close_rounded),
+                  color: AppColors.pureWhite,
+                ),
+              ),
+            ],
+          ),
         ),
         _LoadState.unavailable => _Message(
           title: '리캡을 불러오지 못했어요',
@@ -477,6 +542,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
           accent: _setupAccent(),
           initial: _selection,
           onDone: _finishSetup,
+          onCancel: _setupDone ? _cancelSetup : null,
         ),
         _LoadState.ready => _buildStory(context),
       },
@@ -763,6 +829,7 @@ IconData _watchBadgeIcon(String title) => switch (title) {
 
 IconData _archetypeIcon(String title) => switch (title) {
   '챔피언의 팬' => Icons.emoji_events_rounded,
+  '선두의 팬' => Icons.flag_circle_rounded,
   '끝까지 계산기를 든 팬' => Icons.calculate_rounded,
   '승리를 아는 팬' => Icons.military_tech_rounded,
   '그날을 기억하는 팬' => Icons.sports_score_rounded,
@@ -935,7 +1002,8 @@ List<_Story> _buildStories(
             if (watch.attendedRaceNames.isNotEmpty)
               _Sub(
                 '현장에서 본 그랑프리 ${watch.attendedRaceNames.length}곳 · '
-                '${watch.attendedRaceNames.map(_shortGp).join(', ')}',
+                '${watch.attendedRaceNames.map(_shortGp).take(4).join(', ')}'
+                '${watch.attendedRaceNames.length > 4 ? ' 외' : ''}',
               )
             else
               const _Sub('색이 들어온 국기가 챙겨본 레이스예요.'),
@@ -1005,8 +1073,18 @@ List<_Story> _buildStories(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        for (var i = 0; i < attendedMarks.length; i++)
+                        // 5장까지만 — 더 쌓으면 줄어들어 글자를 읽을 수 없다.
+                        for (var i = 0; i < attendedMarks.length && i < 5; i++)
                           ticket(attendedMarks[i], i),
+                        if (attendedMarks.length > 5)
+                          Text(
+                            '외 ${attendedMarks.length - 5}곳 더',
+                            style: const TextStyle(
+                              color: AppColors.pureWhite,
+                              fontSize: 20,
+                              fontWeight: recapHeavy,
+                            ),
+                          ),
                       ],
                     ),
                   ),

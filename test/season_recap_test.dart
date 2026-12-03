@@ -203,6 +203,28 @@ void main() {
             points: 400,
           ),
         ]).archetype.title,
+        // 시즌이 한참 남았고 2위 점수도 모르면 아직 챔피언이라 부르지 않는다.
+        '선두의 팬',
+      );
+      expect(
+        of(const [
+          DriverStanding(
+            position: 1,
+            driverKo: _ham,
+            driverEn: '',
+            teamKo: '페라리',
+            teamEn: '',
+            points: 1000,
+          ),
+          DriverStanding(
+            position: 2,
+            driverKo: '다른 드라이버',
+            driverEn: '',
+            teamKo: '맥라렌',
+            teamEn: '',
+            points: 10,
+          ),
+        ]).archetype.title,
         '챔피언의 팬',
       );
       expect(of(_driverStandings).archetype.title, isNotEmpty);

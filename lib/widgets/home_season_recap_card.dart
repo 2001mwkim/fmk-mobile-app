@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/drivers.dart';
 import '../data/team_colors.dart';
@@ -6,6 +9,7 @@ import '../screens/season_recap_screen.dart';
 import '../services/my_picks_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
+import 'season_recap_intro_sheet.dart';
 
 /// 홈의 시즌 리캡 진입 카드(2026-12).
 ///
@@ -147,6 +151,13 @@ Future<void> openSeasonRecap(
   BuildContext context, {
   MyPicksController? controller,
 }) {
+  // 리캡을 한 번이라도 열었으면 "도착했어요" 안내는 뒷북이다. 시작 직후 업데이트
+  // 확인을 기다리는 몇 초 사이에 홈 카드를 누르면 안내 시트가 리캡 위에 뜨던 문제.
+  unawaited(
+    SharedPreferences.getInstance().then(
+      (prefs) => prefs.setBool(kSeasonRecapIntroShownKey, true),
+    ),
+  );
   return Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
