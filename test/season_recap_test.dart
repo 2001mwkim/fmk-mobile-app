@@ -1,0 +1,323 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fmk_app/models/race_result.dart';
+import 'package:fmk_app/models/season_recap.dart';
+import 'package:fmk_app/models/standing.dart';
+import 'package:fmk_app/screens/season_recap_screen.dart';
+import 'package:fmk_app/services/my_picks_controller.dart';
+import 'package:fmk_app/services/race_results_repository.dart';
+import 'package:fmk_app/services/standings_repository.dart';
+import 'package:fmk_app/widgets/home_season_recap_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+RaceResultEntry _row(
+  int position,
+  String driverKo,
+  String teamKo, {
+  num points = 0,
+  String? label,
+}) => RaceResultEntry(
+  position: position,
+  positionLabel: label ?? '$position',
+  driverKo: driverKo,
+  driverEn: driverKo,
+  teamKo: teamKo,
+  teamEn: teamKo,
+  points: points,
+);
+
+const _ham = '루이스 해밀턴';
+const _lec = '샤를 르클레르';
+const _nor = '랜도 노리스';
+
+/// 세 그랑프리짜리 작은 시즌.
+/// - 호주: HAM 퀄리 6위 → 레이스 2위(18점), LEC 1위(25점)
+/// - 중국: HAM 퀄리 1위(폴) → 레이스 1위(25점) + 스프린트 8점, LEC 리타이어
+/// - 일본: HAM 리타이어, LEC 4위(12점)
+SeasonRaceResults _season() => SeasonRaceResults(
+  raceResultsByRaceId: {
+    'australia-2026': [
+      _row(1, _lec, '페라리', points: 25),
+      _row(2, _ham, '페라리', points: 18),
+      _row(3, _nor, '맥라렌', points: 15),
+    ],
+    'china-2026': [
+      _row(1, _ham, '페라리', points: 25),
+      _row(2, _nor, '맥라렌', points: 18),
+      _row(20, _lec, '페라리', label: 'DNF'),
+    ],
+    'japan-2026': [
+      _row(1, _nor, '맥라렌', points: 25),
+      _row(4, _lec, '페라리', points: 12),
+      _row(19, _ham, '페라리', label: 'DNF'),
+    ],
+  },
+  championshipResultsByRaceId: {
+    'australia-2026': [
+      _row(1, _lec, '페라리', points: 25),
+      _row(2, _ham, '페라리', points: 18),
+      _row(3, _nor, '맥라렌', points: 15),
+    ],
+    // 스프린트 8점이 더해진 표.
+    'china-2026': [
+      _row(1, _ham, '페라리', points: 33),
+      _row(2, _nor, '맥라렌', points: 18),
+      _row(20, _lec, '페라리', label: 'DNF'),
+    ],
+    'japan-2026': [
+      _row(1, _nor, '맥라렌', points: 25),
+      _row(4, _lec, '페라리', points: 12),
+      _row(19, _ham, '페라리', label: 'DNF'),
+    ],
+  },
+  qualifyingResultsByRaceId: {
+    'australia-2026': [_row(1, _lec, '페라리'), _row(6, _ham, '페라리')],
+    'china-2026': [_row(1, _ham, '페라리'), _row(3, _lec, '페라리')],
+    'japan-2026': [_row(2, _lec, '페라리'), _row(5, _ham, '페라리')],
+  },
+);
+
+const _driverStandings = [
+  DriverStanding(
+    position: 3,
+    driverKo: _ham,
+    driverEn: 'Lewis Hamilton',
+    teamKo: '페라리',
+    teamEn: 'Ferrari',
+    points: 51,
+  ),
+];
+const _teamStandings = [
+  ConstructorStanding(position: 2, teamKo: '페라리', teamEn: 'Ferrari', points: 88),
+];
+
+class _FakeResults implements RaceResultsRepository {
+  _FakeResults(this.season);
+  final SeasonRaceResults? season;
+
+  @override
+  Future<SeasonRaceResults?> fetchSeasonResults({int season = 2026}) async =>
+      this.season;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeStandings implements StandingsRepository {
+  @override
+  Future<StandingsSnapshot?> fetchLatest() async => const StandingsSnapshot(
+    driverStandings: _driverStandings,
+    constructorStandings: _teamStandings,
+  );
+}
+
+void main() {
+  group('buildSeasonRecap — driver', () {
+    final recap = buildSeasonRecap(
+      results: _season(),
+      driverStandings: _driverStandings,
+      constructorStandings: _teamStandings,
+      driverKo: _ham,
+      teamKo: '페라리',
+    );
+    final driver = recap.driver!;
+
+    test('counts wins, podiums, poles, points finishes and retirements', () {
+      expect(driver.races, 3);
+      expect(driver.wins, 1);
+      expect(driver.podiums, 2);
+      expect(driver.poles, 1);
+      expect(driver.pointsFinishes, 2);
+      expect(driver.retirements, 1);
+    });
+
+    test('uses official standings for position and points', () {
+      expect(driver.position, 3);
+      expect(driver.points, 51);
+      expect(driver.driverEn, 'Lewis Hamilton');
+    });
+
+    test('cumulative points include sprint points', () {
+      expect(driver.cumulativePoints, [18, 51, 51]);
+    });
+
+    test('best finish and best comeback come from classified races only', () {
+      expect(driver.bestFinish!.raceId, 'china-2026');
+      expect(driver.bestFinish!.finish, 1);
+      // 호주: 퀄리 6위 → 2위 = 4계단. 일본 리타이어는 후보가 아니다.
+      expect(driver.bestComeback!.raceId, 'australia-2026');
+      expect(driver.bestComeback!.gained, 4);
+    });
+
+    test('teammate head-to-head: a finisher beats a retirement', () {
+      final h2h = driver.headToHead!;
+      expect(h2h.teammateKo, _lec);
+      // 호주 패, 중국 승(LEC 리타이어), 일본 패(HAM 리타이어).
+      expect((h2h.raceWins, h2h.raceLosses), (1, 2));
+      expect((h2h.qualifyingWins, h2h.qualifyingLosses), (1, 2));
+    });
+
+    test('an in-progress season is not final', () {
+      expect(recap.completedRounds, 3);
+      expect(recap.isFinal, isFalse);
+    });
+  });
+
+  group('buildSeasonRecap — team and edge cases', () {
+    test('team totals, double points and best weekend', () {
+      final team = buildSeasonRecap(
+        results: _season(),
+        driverStandings: _driverStandings,
+        constructorStandings: _teamStandings,
+        teamKo: '페라리',
+      ).team!;
+      expect(team.position, 2);
+      expect(team.points, 88);
+      expect(team.wins, 2);
+      expect(team.podiums, 3);
+      expect(team.doublePodiums, 1);
+      expect(team.doublePointsFinishes, 1);
+      expect(team.bestWeekend, '호주 그랑프리');
+      expect(team.bestWeekendPoints, 43);
+      expect(team.drivers.first.driverKo, _ham);
+      expect(team.drivers.first.points, 51);
+    });
+
+    test('archetype follows the season: champion first, then wins', () {
+      DriverRecap of(List<DriverStanding> standings) => buildSeasonRecap(
+        results: _season(),
+        driverStandings: standings,
+        constructorStandings: const [],
+        driverKo: _ham,
+      ).driver!;
+      expect(
+        of(const [
+          DriverStanding(
+            position: 1,
+            driverKo: _ham,
+            driverEn: '',
+            teamKo: '페라리',
+            teamEn: '',
+            points: 400,
+          ),
+        ]).archetype.title,
+        '챔피언의 팬',
+      );
+      expect(of(_driverStandings).archetype.title, isNotEmpty);
+    });
+
+    test('unknown driver or team yields nothing, not a crash', () {
+      final recap = buildSeasonRecap(
+        results: _season(),
+        driverStandings: const [],
+        constructorStandings: const [],
+        driverKo: '없는 드라이버',
+        teamKo: '없는 팀',
+      );
+      expect(recap.isEmpty, isTrue);
+    });
+  });
+
+  group('SeasonRecapScreen', () {
+    Future<MyPicksController> picks(Map<String, Object> prefs) async {
+      SharedPreferences.setMockInitialValues(prefs);
+      return MyPicksController();
+    }
+
+    testWidgets('walks through the stories by tapping and ends on the summary', (
+      tester,
+    ) async {
+      final controller = await picks({'my_driver_code': 'HAM', 'my_team_ko': '페라리'});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SeasonRecapScreen(
+            resultsRepository: _FakeResults(_season()),
+            standingsRepository: _FakeStandings(),
+            picksController: controller,
+            autoPlay: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('올해 당신의 드라이버는'), findsOneWidget);
+      expect(find.text(_ham), findsOneWidget);
+      // 진행 중인 시즌은 범위를 밝힌다.
+      expect(find.textContaining('3라운드까지'), findsWidgets);
+
+      final size = tester.getSize(find.byType(Scaffold));
+      Future<void> next() async {
+        await tester.tapAt(Offset(size.width * 0.8, size.height * 0.6));
+        await tester.pump();
+      }
+
+      await next();
+      expect(find.text('드라이버 순위'), findsOneWidget);
+      await next();
+      expect(find.text('폴 포지션'), findsOneWidget);
+      await next();
+      expect(find.text('가장 높이 올라간 레이스'), findsOneWidget);
+      expect(find.textContaining('퀄리파잉 6위 → 레이스 2위'), findsOneWidget);
+      await next();
+      expect(find.text('시즌 흐름'), findsOneWidget);
+      await next();
+      expect(find.text('$_ham vs $_lec'), findsOneWidget);
+      expect(find.text('1 : 2'), findsNWidgets(2));
+      await next();
+      expect(find.text('당신의 팬 유형'), findsOneWidget);
+      await next();
+      expect(find.text('올해 당신의 팀은'), findsOneWidget);
+      await next();
+      expect(find.text('더블 포디움'), findsOneWidget);
+      await next();
+      expect(find.textContaining('나의 2026 시즌'), findsOneWidget);
+
+      // 왼쪽을 누르면 뒤로 간다.
+      await tester.tapAt(Offset(size.width * 0.1, size.height * 0.6));
+      await tester.pump();
+      expect(find.text('더블 포디움'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('asks for a driver when no pick is set', (tester) async {
+      final controller = await picks({});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SeasonRecapScreen(
+            resultsRepository: _FakeResults(_season()),
+            standingsRepository: _FakeStandings(),
+            picksController: controller,
+            autoPlay: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('누구의 시즌을 돌아볼까요?'), findsOneWidget);
+      expect(find.text('드라이버 고르기'), findsOneWidget);
+    });
+
+    testWidgets('shows a retry message when results are unavailable', (
+      tester,
+    ) async {
+      final controller = await picks({'my_driver_code': 'HAM'});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SeasonRecapScreen(
+            resultsRepository: _FakeResults(null),
+            standingsRepository: _FakeStandings(),
+            picksController: controller,
+            autoPlay: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('리캡을 불러오지 못했어요'), findsOneWidget);
+    });
+  });
+
+  test('home recap card shows from the finale week until the next season', () {
+    expect(isSeasonRecapVisible(DateTime(2026, 11, 30)), isFalse);
+    expect(isSeasonRecapVisible(DateTime(2026, 12, 3)), isTrue);
+    expect(isSeasonRecapVisible(DateTime(2027, 2, 28)), isTrue);
+    expect(isSeasonRecapVisible(DateTime(2027, 3, 1)), isFalse);
+  });
+}

@@ -11,6 +11,7 @@ import '../models/race_session.dart';
 import '../services/standings_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/home_season_recap_card.dart';
 import '../widgets/app_card.dart';
 import '../widgets/flag_icon.dart';
 import '../widgets/glass.dart';
@@ -125,6 +126,8 @@ class _SeasonHomeContent extends StatelessWidget {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // 시즌 끝~다음 개막 전에만 뜨는 연말 리캡 진입점(그 밖엔 빈 위젯).
+                  HomeSeasonRecapCard(now: now),
                   _NextRaceCard(
                     race: nextRace,
                     session: nextSession,
