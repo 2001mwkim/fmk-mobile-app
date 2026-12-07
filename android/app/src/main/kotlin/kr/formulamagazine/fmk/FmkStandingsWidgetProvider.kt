@@ -317,8 +317,14 @@ open class FmkStandingsWidgetProvider : HomeWidgetProvider() {
     private const val TAG = "FmkStandingsWidget"
     private const val FMK_RED = -1095588 // 0xFFEF4444
 
-    /** 이 폭(dp) 미만이면 콤팩트. 근거는 FmkHomeWidgetProvider 의 같은 상수 주석. */
-    private const val COMPACT_MAX_WIDTH_DP = 250
+    /**
+     * 이 폭(dp) 미만이면 콤팩트(Top 3). 일정 위젯(250)보다 높은 이유: 오른쪽 칸이
+     * 150dp 고정이라 300dp 아래에선 1위 칸이 80dp 도 안 남아 TLA·포인트가 잘린다.
+     * 배율별 폭 표는 FmkHomeWidgetProvider 의 MEDIUM_MAX_WIDTH_DP 주석 — 중간 배율
+     * 3칸(262dp)·크게 배율 4칸(278dp)이 여기서 콤팩트로 넘어간다. 콤팩트는 행이
+     * 가로로 늘어나는 배치라 넓은 폭에서도 깨지지 않는다.
+     */
+    private const val COMPACT_MAX_WIDTH_DP = 300
 
     // 아래 치수는 widget_fmk_standings_content.xml 과 함께 바꿀 것.
     /** 폭을 못 읽었을 때 가정하는 시안 기준 폭(4×2 ≈ 336dp). */

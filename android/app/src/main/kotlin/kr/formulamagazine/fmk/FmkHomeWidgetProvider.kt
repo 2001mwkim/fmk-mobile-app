@@ -129,11 +129,20 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
               context, MainActivity::class.java, Uri.parse("fmkwidget://home")),
       )
 
+      // 250~330dp 폭에 4×2 배치를 그대로 그리면 왼쪽 칸이 70~130dp 밖에 안 남아
+      // 킥커·GP 이름·날짜가 전부 말줄임된다(갤럭시 S21 제보, 2026-12). 이 폭에선
+      // 같은 구조를 유지하되 문구를 줄이고 오른쪽 칸을 좁힌다.
+      val medium = widthDp in 1 until MEDIUM_MAX_WIDTH_DP
+      setViewVisibility(R.id.sp_rows_min, if (medium) View.GONE else View.VISIBLE)
+
       // ── 왼쪽: 킥커 + GP 이름 + 날짜·서킷 ──
       // scheduleRound/DateRange/Circuit 은 2026-12 에 추가한 선택 키다. 업데이트 뒤
       // 앱을 아직 열지 않은 기기엔 없으므로, 없으면 그 조각만 빼고 그린다.
       val round = data.fmkInt("scheduleRound")
-      setTextViewText(R.id.tv_gp_kicker, if (round > 0) "NEXT RACE · ROUND $round" else "NEXT RACE")
+      setTextViewText(
+          R.id.tv_gp_kicker,
+          if (round > 0 && !medium) "NEXT RACE · ROUND $round" else "NEXT RACE",
+      )
       setTextColor(R.id.tv_gp_kicker, context.fmkColor(R.color.fmk_dim))
 
       // live 모드에서 gpName 은 라이브 그랑프리 정보라서, 일정 화면은 전용 키
@@ -141,19 +150,27 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
       val name =
           (data.getString("scheduleGpName", null) ?: data.getString("gpName", null))
               .orEmpty().ifBlank { "비아 포뮬러" }
+              // 좁은 폭에선 2×2 와 같이 '그랑프리'를 'GP' 로 줄인다.
+              .let { if (medium) it.replace("그랑프리", "GP").trim() else it }
       setTextViewText(R.id.tv_gp_name, name)
       setTextColor(R.id.tv_gp_name, context.fmkColor(R.color.fmk_white))
       // '라스베이거스 그랑프리' 같은 긴 이름은 20sp 로 왼쪽 칸에 안 들어간다.
       // 말줄임보다 한 단계 작은 글씨가 낫다 — 그래도 넘치면 말줄임.
-      val leftDp = (if (widthDp > 0) widthDp else DESIGN_WIDTH_DP) - DEFAULT_LEFT_CHROME_DP
+      val leftDp =
+          if (medium) widthDp - MEDIUM_LEFT_CHROME_DP
+          else (if (widthDp > 0) widthDp else DESIGN_WIDTH_DP) - DEFAULT_LEFT_CHROME_DP
       setTextViewTextSize(
           R.id.tv_gp_name,
           TypedValue.COMPLEX_UNIT_SP,
-          context.fmkFitTextSp(name, 20f, 14f, leftDp.toFloat()),
+          context.fmkFitTextSp(name, 20f, if (medium) 11f else 14f, leftDp.toFloat()),
       )
 
+      // 좁은 폭에선 서킷 이름을 빼고 날짜만 남긴다.
       val meta =
-          listOf(data.getString("scheduleDateRange", ""), data.getString("scheduleCircuit", ""))
+          listOf(
+                  data.getString("scheduleDateRange", ""),
+                  if (medium) "" else data.getString("scheduleCircuit", ""),
+              )
               .map { it.orEmpty().trim() }
               .filter { it.isNotEmpty() }
               .joinToString(" · ")
@@ -169,10 +186,23 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
       setViewVisibility(R.id.tv_next_label, if (hasNext) View.VISIBLE else View.GONE)
       setViewVisibility(R.id.tv_next_time, if (hasNext) View.VISIBLE else View.GONE)
       if (hasNext) {
-        setTextViewText(R.id.tv_next_label, "다음 세션 · ${sessionLabel(data, highlight)}")
+        setTextViewText(
+            R.id.tv_next_label,
+            if (medium) "NEXT · ${rowLabel(data, highlight, medium)}"
+            else "다음 세션 · ${rowLabel(data, highlight, medium)}",
+        )
         setTextColor(R.id.tv_next_label, context.fmkColor(R.color.fmk_red))
-        setTextViewText(R.id.tv_next_time, dayAndTime(data, highlight))
+        val nextTime = dayAndTime(data, highlight)
+        setTextViewText(R.id.tv_next_time, nextTime)
         setTextColor(R.id.tv_next_time, context.fmkColor(R.color.fmk_white))
+        // '금 18:30' 은 25sp 로 약 95dp 라 좁은 왼쪽 칸(94dp~)에 빠듯하다.
+        if (medium) {
+          setTextViewTextSize(
+              R.id.tv_next_time,
+              TypedValue.COMPLEX_UNIT_SP,
+              context.fmkFitTextSp(nextTime, 22f, 16f, leftDp.toFloat()),
+          )
+        }
       }
 
       // ── 오른쪽: 세션 5행 ──
@@ -196,7 +226,7 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
         val isNext = hasNext && highlight == index
         // highlight 가 0 이면 전부 시작된 것이므로 모두 지난 세션이다.
         val isPast = if (highlight == 0) true else highlight > index
-        val label = sessionLabel(data, index)
+        val label = rowLabel(data, index, medium)
         // RemoteViews 로는 글꼴 굵기를 바꿀 수 없어 굵게 표시는 스팬으로 넣는다.
         setTextViewText(nameIds[i], if (isNext) bold(label) else label)
         setTextViewText(timeIds[i], dayAndTime(data, index))
@@ -291,6 +321,14 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
         else -> data.getString("session${index}Name", "").orEmpty().trim()
       }
 
+  /**
+   * 세션 행 라벨. 좁은 폭에선 2×2 와 같은 영문 약어(QUALI/SPRINT/SQ)를 써서 오른쪽
+   * 칸을 좁힌다 — '스프린트 퀄리' 는 그 폭에 안 들어간다.
+   */
+  private fun rowLabel(data: SharedPreferences, index: Int, medium: Boolean): String =
+      (if (medium) shortSessionName(data.getString("session${index}Id", "")) else null)
+          ?: sessionLabel(data, index)
+
   /** '금 18:30' — 요일은 저장된 날짜('12.4 금')의 마지막 토큰. 날짜가 없으면 시각만. */
   private fun dayAndTime(data: SharedPreferences, index: Int): String {
     val weekday =
@@ -343,6 +381,26 @@ class FmkHomeWidgetProvider : HomeWidgetProvider() {
      * 않고 4셀 레이아웃이 찌그러졌다(2026-12).
      */
     private const val COMPACT_MAX_WIDTH_DP = 250
+
+    /**
+     * 이 폭(dp) 미만(콤팩트 이상)이면 문구를 줄인 배치를 쓴다. 같은 칸 수라도 dp 폭은
+     * '화면 크게/작게 보기' 배율에 따라 달라진다(1080px 화면, 4열 격자 기준):
+     *   배율      화면폭   2칸    3칸    4칸
+     *   가장 작게  500dp   201    315    429   ← S25 실측(2026-12)
+     *   중간      411dp   167    262    357   ← S21 제보(3칸이 4×2 배치로 찌그러짐)
+     *   기본      360dp   146    229    313
+     *   크게      320dp   130    204    278
+     * 4×2 배치의 킥커·날짜 줄은 왼쪽 칸이 약 128dp(전체 310dp) 이상이어야 들어간다.
+     * 기본 배율 4칸(313dp)은 거기에 딱 걸려 글꼴을 키우면 잘리므로 여유를 두고
+     * 330dp 로 잡았다 — 그래서 가장 작게 배율의 3칸(315dp)도 줄인 배치를 쓴다.
+     */
+    private const val MEDIUM_MAX_WIDTH_DP = 330
+
+    /**
+     * 줄인 배치에서 왼쪽 칸 밖의 폭: 좌우 패딩 36 + 간격 18 + 오른쪽 칸 ≈102
+     * ('SPRINT' + 간격 6 + '토 23:00').
+     */
+    private const val MEDIUM_LEFT_CHROME_DP = 36 + 18 + 102
 
     // 글자 크기 맞춤(fmkFitTextSp)에 쓰는 치수 — 레이아웃 XML 과 함께 바꿀 것.
     /** 폭을 못 읽었을 때 가정하는 시안 기준 폭(4×2 ≈ 336dp, 2×2 ≈ 160dp). */

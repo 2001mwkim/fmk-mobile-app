@@ -13,7 +13,7 @@ Android RemoteViews 레이아웃으로 옮기기 위한 치수·색·데이터 �
 - 색은 지금처럼 전부 `context.fmkColor(R.color.fmk_*)` 로 칠한다(투명 모드에서 한 단계씩 진해지는
   기존 규칙 유지). 시안의 white/text/dim/red 는 각각 `fmk_white/fmk_text/fmk_dim/fmk_red`.
 - 팀 컬러 세로 줄: 폭 4dp, 모서리 2dp, **위젯 안쪽 높이를 꽉 채운다**(패딩 안쪽 전체 높이).
-- 위젯 크기 기준: 4×2 ≈ 336×176dp, 2×2 ≈ 160×176dp. 2셀 폭 판정은 <250dp → 콤팩트(One UI 는 2셀을 201dp 로 알려 줘 180 기준으론 전환되지 않았다 — 2026-12 실기기 확인).
+- 위젯 크기 기준: 4×2 ≈ 336×176dp, 2×2 ≈ 160×176dp. 2셀 폭 판정은 <250dp → 콤팩트(One UI 는 2셀을 201dp 로 알려 줘 180 기준으론 전환되지 않았다 — 2026-12 실기기 확인). 순위 위젯은 <300dp → 콤팩트(오른쪽 칸 150dp 고정이라 그 아래에선 1위 칸이 잘린다).
 - 모든 TextView 는 `style="@style/FmkWidgetText"`, `includeFontPadding=false`, `maxLines=1`.
 - 기존 구조(본문 `*_content.xml` + 래퍼 `X.xml`·`X_shadow_dark.xml`, `fmkWidgetLayout` 표)를 유지한다.
   레이아웃 파일 이름과 루트 id 는 바꾸지 않는 편이 안전하다(Provider·테스트·미리보기가 참조).
@@ -40,6 +40,10 @@ Android RemoteViews 레이아웃으로 옮기기 위한 치수·색·데이터 �
   - 지난 세션: 이름·시각 `fmk_ghost`
   - 나머지: 이름 medium `fmk_text`, 시각 `fmk_dim`
   - 빨간 점(dot)은 없앤다
+- **폭 250~330dp**: 같은 레이아웃을 쓰되 왼쪽 칸이 좁아 전부 말줄임되므로(갤럭시 S21 제보, 2026-12) 문구를 줄인다
+  - 같은 칸 수라도 dp 폭은 '화면 크게/작게 보기' 배율에 따라 다르다. 1080px 화면·4열 격자의 3칸은 가장 작게 315dp(S25 실측) / 중간 262dp(S21 제보) / 기본 229dp(→콤팩트), 4칸은 429 / 357 / 313 / 크게 278dp
+  - 오른쪽 칸: 128dp 받침(`sp_rows_min`)을 GONE → 내용 폭(≈100dp)까지 줄어듦. 세션 이름은 2×2 와 같은 영문 약어(`QUALI`/`SPRINT`/`SQ`/`RACE`)
+  - 왼쪽: 킥커 `NEXT RACE`(라운드 생략), GP 이름은 `그랑프리`→`GP` 후 20~11sp 맞춤, 날짜만(서킷 생략), `NEXT · FP1`, 시각 22sp 이하
 - 세션 짧은 이름(세션 id 기준): fp1→FP1, fp2→FP2, fp3→FP3, qualifying→퀄리파잉,
   sprint_qualifying→스프린트 퀄리, sprint→스프린트, race→레이스. 모르는 id 면 저장된 이름.
 - 요일은 `session{n}Date`("12.4 금")의 마지막 토큰.
