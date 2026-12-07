@@ -258,10 +258,14 @@ class _NextRaceCard extends StatelessWidget {
     final status = getRaceDisplayStatus(race, now);
     // 주말 진행 중에는 '다음 그랑프리'가 틀린 말이라 '이번 주말'로 바꾼다.
     // '진행중'은 세션이 실제로 돌고 있을 때 카운트다운 자리에만 쓴다.
+    // 마지막 GP 까지 끝나면 getNextRace 가 그 GP 를 그대로 돌려준다 — 오프시즌
+    // 내내 끝난 레이스를 '다음 그랑프리'라고 부르지 않는다.
     final statusLabel = race.isCancelled
         ? '취소'
         : status == RaceStatus.inProgress
         ? '이번 주말'
+        : status == RaceStatus.ended
+        ? '시즌 종료'
         : '다음 그랑프리';
     final range = _weekendRangeLabel(race);
     final nextSession = session;
@@ -427,6 +431,30 @@ class _HeroCountdownState extends State<_HeroCountdown> {
     final target = getSessionDate(widget.race, widget.session);
     final diff = target.difference(_now);
     final weekday = widget.session.date.split(' ').last;
+
+    // 세션이 끝난 뒤에도 히어로에 남는 건 시즌 마지막 레이스뿐이다(그 밖엔 다음
+    // GP 로 넘어간다). 예전엔 시작 시각만 봐서 오프시즌 내내 '진행중' 점이 깜빡였고,
+    // 끝나지 않는 애니메이션 탓에 시즌이 끝난 날부터 화면 테스트도 멈췄다(2026-12-07).
+    if (!getSessionEndDate(widget.race, widget.session).isAfter(_now)) {
+      return GlassSurface(
+        key: const ValueKey('home-countdown-ended'),
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        child: Row(
+          children: [
+            Text(
+              '종료',
+              style: _countdownNumber.copyWith(fontSize: 30, color: muted),
+            ),
+            const Spacer(),
+            Text(
+              widget.session.label,
+              style: AppType.headline.copyWith(color: muted),
+            ),
+          ],
+        ),
+      );
+    }
 
     // 시작 시각이 지났으면(= 진행 중) 0 0 0 대신 상태를 말해 준다.
     if (diff.isNegative || diff == Duration.zero) {

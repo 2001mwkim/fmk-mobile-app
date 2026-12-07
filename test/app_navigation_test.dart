@@ -18,10 +18,12 @@ void main() {
     expect(find.text('일정'), findsOneWidget);
     expect(find.text('순위'), findsOneWidget);
     expect(find.text('라이브'), findsOneWidget);
-    // 히어로 상태 캡션은 시점에 따라 '다음 그랑프리' 또는(주말 중) '이번 주말'.
+    // 히어로 상태 캡션은 시점에 따라 '다음 그랑프리', (주말 중) '이번 주말',
+    // (마지막 GP 가 끝난 오프시즌) '시즌 종료'.
     expect(
       find.text('다음 그랑프리').evaluate().isNotEmpty ||
-          find.text('이번 주말').evaluate().isNotEmpty,
+          find.text('이번 주말').evaluate().isNotEmpty ||
+          find.text('시즌 종료').evaluate().isNotEmpty,
       isTrue,
     );
     // 주말 일정은 히어로 카드에 통합됨(별도 '이번 주말 일정' 카드 제거).

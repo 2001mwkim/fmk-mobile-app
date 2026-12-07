@@ -64,6 +64,18 @@ void main() {
     expect(find.text('진행중'), findsNothing);
   });
 
+  testWidgets('시즌이 끝나면 마지막 GP 를 진행중이 아니라 종료로 보여준다', (tester) async {
+    // 실제 시계(ticking)로 띄워도 끝나지 않는 애니메이션이 없어야 한다 — 오프시즌에
+    // 앱 전체 화면 테스트가 pumpAndSettle 에서 멈추던 원인.
+    await _pumpHome(tester, now: DateTime.parse('2026-12-20T12:00:00+09:00'));
+
+    expect(find.text('시즌 종료'), findsOneWidget);
+    expect(find.text('다음 그랑프리'), findsNothing);
+    expect(find.byKey(const ValueKey('home-countdown-ended')), findsOneWidget);
+    expect(find.text('진행중'), findsNothing);
+    expect(find.byKey(const ValueKey('home-countdown')), findsNothing);
+  });
+
   testWidgets('home hero keeps current GP on pre-race fake ended snapshot', (
     tester,
   ) async {
