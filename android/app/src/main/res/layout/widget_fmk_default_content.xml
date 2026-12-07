@@ -91,10 +91,18 @@
                 android:textColor="@color/fmk_white"
                 android:textSize="25sp" />
         </LinearLayout>
+        <!-- 오른쪽 칸 폭은 내용에 맞추되(wrap_content) 아래 받침(sp_rows_min)이 4×2 의
+             128dp 를 지킨다. 좁은 폭에선 Provider 가 받침을 GONE 으로 바꿔 칸이 영문 약어
+             폭(≈100dp)까지 줄고, 남는 폭을 왼쪽 칸이 쓴다 — RemoteViews 는 API 31 전까지
+             뷰 폭을 직접 바꿀 수 없어 이렇게 한다. -->
         <LinearLayout
-            android:layout_width="128dp"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:orientation="vertical">
+            <FrameLayout
+                android:id="@+id/sp_rows_min"
+                android:layout_width="128dp"
+                android:layout_height="0dp" />
             <LinearLayout
                 android:id="@+id/row_s1"
                 android:layout_width="match_parent"
