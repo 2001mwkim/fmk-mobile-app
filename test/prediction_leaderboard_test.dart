@@ -170,7 +170,17 @@ void main() {
     // 순위표의 내 줄에 '나' 표시.
     expect(find.byKey(const ValueKey('ranking-me-tag')), findsOneWidget);
     expect(find.text(_race.nameKo), findsOneWidget);
-    expect(find.text('폴 노리스 +6 · 우승 베르스타펜 +25'), findsOneWidget);
+    // 내 기록: 예측마다 타일(드라이버 · 점수), 정확히 맞힌 우승에만 체크.
+    final history = find.byKey(ValueKey('ranking-history-${_race.id}'));
+    Finder inHistory(Finder f) => find.descendant(of: history, matching: f);
+    expect(inHistory(find.text('노리스')), findsOneWidget);
+    expect(inHistory(find.text('+6')), findsOneWidget);
+    expect(inHistory(find.text('베르스타펜')), findsOneWidget);
+    expect(inHistory(find.text('+25')), findsOneWidget);
+    expect(inHistory(find.text('31점')), findsOneWidget);
+    expect(inHistory(find.byIcon(Icons.check_circle_rounded)), findsOneWidget);
+    // 순위표가 10줄 이하면 접기 버튼이 없다.
+    expect(find.byKey(const ValueKey('ranking-top-toggle')), findsNothing);
     // 카드에서 이미 받은 내 순위는 다시 요청하지 않는다(5분 캐시).
     expect(calls.where((c) => c == 'POST /polls/me'), hasLength(1));
 
@@ -179,6 +189,92 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ranking-claim-code')));
     await tester.pumpAndSettle();
     expect(find.text('K7QM-2XHD'), findsOneWidget);
+  });
+
+  testWidgets('순위표와 내 기록은 접힌 채로 뜨고, 접혀도 내 줄은 보인다', (tester) async {
+    tester.view.physicalSize = const Size(800, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final live = races.where((r) => !r.isCancelled).take(7).toList();
+    final board = _board()
+      ..['top'] = [
+        for (var i = 1; i <= 30; i++)
+          {
+            'rank': i,
+            'nickname': i == 25 ? '과감한 언더컷 #4821' : '새벽의 루키 #${1000 + i}',
+            'points': 500 - i,
+            'hits': 1,
+          },
+      ];
+    final me = _me()
+      ..['rank'] = 25
+      ..['points'] = 475
+      ..['races'] = [
+        for (final race in live)
+          {
+            'raceId': race.id,
+            'winner': {'pick': 'VER', 'points': 18},
+          },
+      ];
+    final repository = PollsRepository(
+      baseUrl: 'https://live.example',
+      client: MockClient((request) async {
+        final body = request.url.path == '/polls/me' ? me : board;
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(body)),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: PredictionLeaderboardScreen(repository: repository)),
+    );
+    await _settle(tester);
+
+    // 접힘: 10위까지 + 25위인 내 줄.
+    expect(find.text('새벽의 루키 #1010'), findsOneWidget);
+    expect(find.text('새벽의 루키 #1011'), findsNothing);
+    expect(find.byKey(const ValueKey('ranking-me-tag')), findsOneWidget);
+    expect(find.text('TOP 30 모두 보기'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ranking-top-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('새벽의 루키 #1030'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ranking-me-tag')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ranking-top-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('새벽의 루키 #1030'), findsNothing);
+
+    // 내 기록: 최근 5개만, 나머지는 펼쳐서.
+    expect(find.text('7개 GP 참여'), findsOneWidget);
+    expect(find.byKey(ValueKey('ranking-history-${live.last.id}')), findsOneWidget);
+    expect(find.byKey(ValueKey('ranking-history-${live.first.id}')), findsNothing);
+    await tester.tap(find.text('지난 기록 2개 더 보기'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('ranking-history-${live.first.id}')), findsOneWidget);
+  });
+
+  testWidgets('배점표는 좁은 폰에서도 한 줄에 다섯 칸씩 넘치지 않고 그려진다', (tester) async {
+    tester.view.physicalSize = const Size(320, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PredictionLeaderboardScreen(repository: _repository(<String>[])),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('점수는 이렇게 매겨요'), findsOneWidget);
+    // 우승 1위 25 와 10위 1, 폴 1위 10.
+    expect(find.text('25'), findsOneWidget);
+    expect(find.text('10위'), findsOneWidget);
+    expect(find.text('1위'), findsNWidgets(2));
+    final first = tester.getTopLeft(find.text('1위').first);
+    final fifth = tester.getTopLeft(find.text('5위'));
+    final sixth = tester.getTopLeft(find.text('6위'));
+    expect(fifth.dy, first.dy);
+    expect(sixth.dy, greaterThan(first.dy));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('투표 전 기기는 참여 안내를, 서버 실패는 다시 시도를 보여준다', (tester) async {

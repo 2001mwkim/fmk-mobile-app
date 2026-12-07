@@ -91,34 +91,14 @@ class _PredictionLeaderboardScreenState
                   '아직 채점된 GP가 없어요.\n첫 결과가 나오면 순위가 매겨져요.',
                 )
               else
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.xs,
-                  ),
-                  child: Column(
-                    children: [
-                      for (final row in board.top)
-                        _BoardRow(row: row, isMine: _isMine(row, me)),
-                    ],
-                  ),
-                ),
+                _BoardCard(board: board, me: me),
               if (me != null && me.races.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
-                const _SectionTitle('내 기록'),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.xs,
-                  ),
-                  child: Column(
-                    children: [
-                      // 최근 GP 가 위로.
-                      for (final picks in me.races.reversed)
-                        _MyRaceRow(picks: picks),
-                    ],
-                  ),
+                _SectionTitle(
+                  '내 기록',
+                  trailing: '${me.races.length}개 GP 참여',
                 ),
+                _MyHistoryCard(me: me),
               ],
             ],
           ],
@@ -448,18 +428,278 @@ class _ClaimCodeTileState extends State<_ClaimCodeTile> {
   }
 }
 
-/// 배점 안내 — collector `polls-leaderboard.ts` 의 WINNER_POINTS / POLE_POINTS 와 같은 값.
+/// 배점표 — collector `polls-leaderboard.ts` 의 WINNER_POINTS / POLE_POINTS 와 같은 값.
+/// 정확히 맞혔는지(1위)도 이 표의 첫 값으로 가린다.
+const List<int> _winnerPoints = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const List<int> _polePoints = [10, 6, 4];
+
+/// 배점 안내. 처음엔 한 문단이었는데 숫자가 문장에 묻혀 읽히지 않아서(2026-12 피드백)
+/// "무엇을 고르나 → 순위별 점수표 → 예시" 순서의 표로 바꿨다.
 class _RulesCard extends StatelessWidget {
   const _RulesCard();
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      child: Text(
-        '우승 예측은 고른 드라이버가 실제로 얻은 순위 점수(1위 25 · 2위 18 · 3위 15 … 10위 1), '
-        '폴 예측은 예선 1위 10 · 2위 6 · 3위 4점이에요. '
-        '공식 결과가 확정된 뒤 채점하고, 동점이면 정확히 맞힌 횟수가 많은 쪽이 앞서요.',
-        style: AppType.caption.copyWith(color: AppColors.textMuted),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '점수는 이렇게 매겨요',
+            style: AppType.subhead.copyWith(
+              color: AppColors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '내가 고른 드라이버의 실제 순위가 곧 내 점수예요.',
+            style: AppType.caption.copyWith(color: AppColors.textMuted),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const _RuleBlock(
+            title: '우승 예측',
+            basis: '레이스 순위',
+            points: _winnerPoints,
+            perRow: 5,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const _RuleBlock(
+            title: '폴 예측',
+            basis: '예선 순위',
+            points: _polePoints,
+            perRow: 5,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: AppColors.tileSurface,
+              borderRadius: AppRadius.mediumBorder,
+            ),
+            child: Text(
+              '예) 우승으로 고른 드라이버가 3위로 들어오면 +15점',
+              style: AppType.caption.copyWith(
+                color: AppColors.textSoft,
+                fontFeatures: AppType.tabular,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final note in const [
+            '표에 없는 순위와 미완주는 0점',
+            '공식 결과가 확정된 뒤에 채점',
+            '동점이면 정확히 맞힌 횟수가 많은 쪽이 앞서요',
+          ])
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '· $note',
+                style: AppType.caption.copyWith(color: AppColors.textMuted),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 예측 한 종류의 점수표. 칸 폭을 [perRow] 등분으로 고정해 우승(10칸)과 폴(3칸)의
+/// 칸 크기가 같게 한다.
+class _RuleBlock extends StatelessWidget {
+  const _RuleBlock({
+    required this.title,
+    required this.basis,
+    required this.points,
+    required this.perRow,
+  });
+
+  final String title;
+  final String basis;
+  final List<int> points;
+  final int perRow;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = 6.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              title,
+              style: AppType.subhead.copyWith(color: AppColors.white),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              basis,
+              style: AppType.caption.copyWith(color: AppColors.textMuted),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width =
+                (constraints.maxWidth - gap * (perRow - 1)) / perRow;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (var i = 0; i < points.length; i++)
+                  SizedBox(
+                    // 반올림 오차로 마지막 칸이 다음 줄로 밀리지 않게 내림.
+                    width: width.floorToDouble(),
+                    child: _PointCell(rank: i + 1, points: points[i]),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _PointCell extends StatelessWidget {
+  const _PointCell({required this.rank, required this.points});
+
+  final int rank;
+  final int points;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = rank == 1;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.tileSurface,
+        borderRadius: AppRadius.smallBorder,
+      ),
+      child: Column(
+        children: [
+          Text(
+            '$rank위',
+            style: AppType.caption.copyWith(
+              color: AppColors.textMuted,
+              fontFeatures: AppType.tabular,
+            ),
+          ),
+          Text(
+            '$points',
+            style: AppType.subhead.copyWith(
+              color: top ? AppColors.white : AppColors.textSoft,
+              fontWeight: FontWeight.w700,
+              fontFeatures: AppType.tabular,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 카드 맨 아래의 펼치기/접기 줄.
+class _ExpandToggle extends StatelessWidget {
+  const _ExpandToggle({
+    super.key,
+    required this.expanded,
+    required this.label,
+    required this.onTap,
+  });
+
+  final bool expanded;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.mediumBorder,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              expanded ? '접기' : label,
+              style: AppType.subhead.copyWith(color: AppColors.textSoft),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              expanded
+                  ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 순위표. 100줄을 다 펼치면 그 아래 '내 기록'까지 한참 내려가야 해서(2026-12 피드백)
+/// 처음엔 [_collapsedCount] 위까지만 보여준다. 내 줄이 그 밖이면 접힌 상태에서도
+/// 따로 붙여서, 펼치지 않아도 내 위치가 보이게 한다.
+class _BoardCard extends StatefulWidget {
+  const _BoardCard({required this.board, required this.me});
+
+  final PredictionLeaderboard board;
+  final MyPrediction? me;
+
+  @override
+  State<_BoardCard> createState() => _BoardCardState();
+}
+
+class _BoardCardState extends State<_BoardCard> {
+  static const int _collapsedCount = 10;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = widget.board.top;
+    final me = widget.me;
+    final canExpand = top.length > _collapsedCount;
+    final visible = _expanded || !canExpand
+        ? top
+        : top.sublist(0, _collapsedCount);
+    LeaderboardRow? mineBelow;
+    if (canExpand && !_expanded) {
+      for (final row in top.skip(_collapsedCount)) {
+        if (_isMine(row, me)) {
+          mineBelow = row;
+          break;
+        }
+      }
+    }
+    return AppCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      child: Column(
+        children: [
+          for (final row in visible)
+            _BoardRow(row: row, isMine: _isMine(row, me)),
+          if (mineBelow != null) ...[
+            Icon(Icons.more_vert_rounded, size: 16, color: AppColors.textMuted),
+            _BoardRow(row: mineBelow, isMine: true),
+          ],
+          if (canExpand)
+            _ExpandToggle(
+              key: const ValueKey('ranking-top-toggle'),
+              expanded: _expanded,
+              label: 'TOP ${top.length} 모두 보기',
+              onTap: () => setState(() => _expanded = !_expanded),
+            ),
+        ],
       ),
     );
   }
@@ -538,55 +778,252 @@ class _BoardRow extends StatelessWidget {
   }
 }
 
+/// 내 기록 — 요약 세 칸 + GP별 예측. 한 줄 문장("폴 노리스 +6 · 우승 …")이던 것을
+/// 예측마다 타일로 나눠 "누구를 골랐고 몇 점을 얻었는지"가 바로 읽히게 했다.
+/// 시즌이 길어지면 20줄이 넘으므로 최근 [_collapsedCount] 개만 먼저 보여준다.
+class _MyHistoryCard extends StatefulWidget {
+  const _MyHistoryCard({required this.me});
+
+  final MyPrediction me;
+
+  @override
+  State<_MyHistoryCard> createState() => _MyHistoryCardState();
+}
+
+class _MyHistoryCardState extends State<_MyHistoryCard> {
+  static const int _collapsedCount = 5;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = widget.me;
+    // 최근 GP 가 위로.
+    final all = me.races.reversed.toList();
+    final canExpand = all.length > _collapsedCount;
+    final visible = _expanded || !canExpand
+        ? all
+        : all.sublist(0, _collapsedCount);
+    var best = 0;
+    for (final picks in all) {
+      if (picks.points > best) best = picks.points;
+    }
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _HistoryStat(label: '총점', value: _grouped(me.points)),
+              _HistoryStat(label: '정확히 적중', value: '${me.hits}회'),
+              _HistoryStat(label: 'GP 최고', value: '$best점'),
+            ],
+          ),
+          for (final picks in visible) ...[
+            const SizedBox(height: AppSpacing.md),
+            _MyRaceRow(picks: picks),
+          ],
+          if (canExpand) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            _ExpandToggle(
+              key: const ValueKey('ranking-history-toggle'),
+              expanded: _expanded,
+              label: '지난 기록 ${all.length - _collapsedCount}개 더 보기',
+              onTap: () => setState(() => _expanded = !_expanded),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryStat extends StatelessWidget {
+  const _HistoryStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: AppType.caption.copyWith(color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.headline.copyWith(
+              color: AppColors.white,
+              fontFeatures: AppType.tabular,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+int? _roundOf(String raceId) {
+  for (final race in races) {
+    if (race.id == raceId) return race.round;
+  }
+  return null;
+}
+
 class _MyRaceRow extends StatelessWidget {
   const _MyRaceRow({required this.picks});
 
   final RacePicks picks;
 
-  String _part(String label, PickScore pick) {
-    final name = driverNameKo(pick.pick, pick.pick).split(' ').last;
-    final points = pick.points;
-    return '$label $name ${points == null ? '대기' : '+$points'}';
+  @override
+  Widget build(BuildContext context) {
+    final round = _roundOf(picks.raceId);
+    final pole = picks.pole;
+    final winner = picks.winner;
+    return Column(
+      key: ValueKey('ranking-history-${picks.raceId}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (round != null) ...[
+              Text(
+                'R$round',
+                style: AppType.caption.copyWith(
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: AppType.tabular,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+            ],
+            Expanded(
+              child: Text(
+                _raceName(picks.raceId),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.subhead.copyWith(
+                  color: AppColors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              picks.anyScored ? '${picks.points}점' : '채점 전',
+              style: AppType.subhead.copyWith(
+                color: picks.anyScored ? AppColors.white : AppColors.textMuted,
+                fontWeight: picks.anyScored ? FontWeight.w700 : null,
+                fontFeatures: AppType.tabular,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        // 세션 순서(예선 → 레이스)대로 폴이 왼쪽. 하나만 냈어도 칸 폭은 절반을 유지한다.
+        Row(
+          children: [
+            Expanded(
+              child: pole == null
+                  ? const SizedBox.shrink()
+                  : _PickResultTile(
+                      label: '폴',
+                      pick: pole,
+                      fullPoints: _polePoints.first,
+                    ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: winner == null
+                  ? const SizedBox.shrink()
+                  : _PickResultTile(
+                      label: '우승',
+                      pick: winner,
+                      fullPoints: _winnerPoints.first,
+                    ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
+}
+
+/// 예측 하나의 결과 타일: 팀 컬러 줄 · 종류 · 드라이버 · 얻은 점수.
+class _PickResultTile extends StatelessWidget {
+  const _PickResultTile({
+    required this.label,
+    required this.pick,
+    required this.fullPoints,
+  });
+
+  final String label;
+  final PickScore pick;
+
+  /// 정확히 맞혔을 때의 점수(1위 배점) — 체크 표시 판별용.
+  final int fullPoints;
 
   @override
   Widget build(BuildContext context) {
-    final parts = [
-      if (picks.pole != null) _part('폴', picks.pole!),
-      if (picks.winner != null) _part('우승', picks.winner!),
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+    final points = pick.points;
+    final hit = points == fullPoints;
+    final name = driverNameKo(pick.pick, pick.pick).split(' ').last;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: AppColors.tileSurface,
+        borderRadius: AppRadius.mediumBorder,
+      ),
       child: Row(
         children: [
+          Container(
+            width: 3,
+            height: 30,
+            decoration: BoxDecoration(
+              color: liveDriverAccent(pick.pick),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _raceName(picks.raceId),
+                  label,
+                  style: AppType.caption.copyWith(color: AppColors.textMuted),
+                ),
+                Text(
+                  name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppType.subhead.copyWith(color: AppColors.white),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  parts.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.caption.copyWith(
-                    color: AppColors.textMuted,
-                    fontFeatures: AppType.tabular,
-                  ),
-                ),
               ],
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
+          const SizedBox(width: AppSpacing.xxs),
+          if (hit) ...[
+            Icon(
+              Icons.check_circle_rounded,
+              size: 14,
+              color: AppColors.white,
+            ),
+            const SizedBox(width: 2),
+          ],
           Text(
-            picks.anyScored ? '${picks.points}점' : '채점 전',
+            points == null ? '대기' : '+$points',
             style: AppType.subhead.copyWith(
-              color: picks.anyScored ? AppColors.white : AppColors.textMuted,
+              color: points != null && points > 0
+                  ? AppColors.white
+                  : AppColors.textMuted,
+              fontWeight: points != null && points > 0 ? FontWeight.w700 : null,
               fontFeatures: AppType.tabular,
             ),
           ),
