@@ -65,12 +65,25 @@ class RacePoll {
     required this.winner,
     required this.pole,
     required this.rating,
+    this.resultWinner,
+    this.resultPole,
   });
 
   final String raceId;
   final PickTally winner;
   final PickTally pole;
   final RatingTally rating;
+
+  /// 채점된 뒤에만 오는 정답 TLA(레이스 우승자 / 예선 1위). 결과 전이면 null.
+  final String? resultWinner;
+  final String? resultPole;
+
+  /// [kind] 예측의 정답. 평점은 정답이 없다.
+  String? resultFor(PollKind kind) => switch (kind) {
+    PollKind.winner => resultWinner,
+    PollKind.pole => resultPole,
+    PollKind.rating => null,
+  };
 
   static RacePoll? tryParse(String body) {
     try {
@@ -84,10 +97,17 @@ class RacePoll {
         winner: _pick(poll['winner']),
         pole: _pick(poll['pole']),
         rating: _rating(poll['rating']),
+        resultWinner: _resultCode(poll['result'], 'winner'),
+        resultPole: _resultCode(poll['result'], 'pole'),
       );
     } catch (_) {
       return null;
     }
+  }
+
+  static String? _resultCode(dynamic raw, String key) {
+    final value = raw is Map ? raw[key] : null;
+    return value is String && value.isNotEmpty ? value : null;
   }
 
   static PickTally _pick(dynamic raw) {

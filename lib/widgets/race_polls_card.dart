@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../data/drivers.dart';
 import '../data/standings.dart' as static_standings;
+import '../models/prediction_leaderboard.dart';
 import '../models/race.dart';
 import '../models/race_poll.dart';
 import '../models/standing.dart';
+import '../screens/prediction_leaderboard_screen.dart';
 import '../services/polls_repository.dart';
 import '../services/standings_repository.dart';
 import '../theme/app_colors.dart';
@@ -47,6 +49,9 @@ class _RacePollsCardState extends State<RacePollsCard> {
 
   RacePoll? _poll;
   final Map<PollKind, String?> _mine = {};
+
+  /// 예측 랭킹의 내 기록(점수·순위). 투표한 적 없는 기기는 요청하지 않아 null.
+  MyPrediction? _me;
   bool _voting = false;
 
   /// 선택 시트에 보여 줄 드라이버 순위. 번들 정적 순위로 시작해 서버 순위가
@@ -83,6 +88,22 @@ class _RacePollsCardState extends State<RacePollsCard> {
       _poll = poll;
       _mine.addAll(mine);
     });
+    // 카드가 실제로 뜰 때만 내 순위를 묻는다(서버가 GP 를 모르면 요청 0).
+    if (poll != null) await _loadMe();
+  }
+
+  Future<void> _loadMe() async {
+    final me = await _repository.fetchMe(onlyIfParticipant: true);
+    if (!mounted || me == null) return;
+    setState(() => _me = me);
+  }
+
+  void _openRanking() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PredictionLeaderboardScreen(repository: _repository),
+      ),
+    );
   }
 
   /// 표가 서버에 반영됐으면 true.
@@ -104,6 +125,8 @@ class _RacePollsCardState extends State<RacePollsCard> {
     });
     if (result.poll != null) {
       HapticFeedback.selectionClick();
+      // 첫 투표면 닉네임·순위 줄이 여기서 처음 생긴다.
+      if (kind != PollKind.rating) _loadMe();
       return true;
     }
     ScaffoldMessenger.of(context).showSnackBar(
@@ -148,11 +171,14 @@ class _RacePollsCardState extends State<RacePollsCard> {
   }
 
   Widget _pickTile(PollKind kind, IconData icon, PickTally tally) {
+    final picks = _me?.picksFor(widget.race.id);
     return _PickTile(
       title: _pickTitles[kind]!,
       icon: icon,
       tally: tally,
       mine: _mine[kind],
+      answer: _poll?.resultFor(kind),
+      points: (kind == PollKind.pole ? picks?.pole : picks?.winner)?.points,
       busy: _voting,
       onPick: () => _pickDriver(kind),
     );
@@ -259,6 +285,55 @@ class _RacePollsCardState extends State<RacePollsCard> {
               onRate: (stars) => _vote(PollKind.rating, stars),
             ),
           ],
+          if (pickTiles.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _RankingLink(me: _me, onTap: _openRanking),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 예측 랭킹으로 가는 줄. 순위가 있으면 그 자리에서 보여준다.
+class _RankingLink extends StatelessWidget {
+  const _RankingLink({required this.me, required this.onTap});
+
+  final MyPrediction? me;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final rank = me?.rank;
+    final percent = me?.topPercent;
+    return _PollTile(
+      key: const ValueKey('poll-ranking-link'),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(Icons.leaderboard_rounded, size: 16, color: AppColors.textMuted),
+          const SizedBox(width: AppSpacing.xxs),
+          Expanded(
+            child: Text(
+              '예측 랭킹',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.subhead.copyWith(color: AppColors.white),
+            ),
+          ),
+          if (rank != null)
+            Text(
+              '$rank위${percent == null ? '' : ' · 상위 $percent%'}',
+              style: AppType.caption.copyWith(
+                color: AppColors.textMuted,
+                fontFeatures: AppType.tabular,
+              ),
+            ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 16,
+            color: AppColors.textMuted,
+          ),
         ],
       ),
     );
@@ -330,12 +405,20 @@ class _PickTile extends StatelessWidget {
     required this.mine,
     required this.busy,
     required this.onPick,
+    this.answer,
+    this.points,
   });
 
   final String title;
   final IconData icon;
   final PickTally tally;
   final String? mine;
+
+  /// 채점 뒤의 정답 TLA(결과 전이면 null).
+  final String? answer;
+
+  /// 내 예측이 얻은 점수(채점 전·미조회면 null).
+  final int? points;
   final bool busy;
   final VoidCallback onPick;
 
@@ -383,6 +466,24 @@ class _PickTile extends StatelessWidget {
                     style: AppType.caption.copyWith(color: AppColors.white),
                   ),
                 ),
+                // 채점 결과 — 정확히 맞혔으면 체크, 점수는 서버가 준 값만 쓴다.
+                if (answer != null && mine == answer) ...[
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 14,
+                    color: AppColors.white,
+                  ),
+                  const SizedBox(width: 2),
+                ],
+                if (points != null)
+                  Text(
+                    '+$points',
+                    style: AppType.caption.copyWith(
+                      color: AppColors.white,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppType.tabular,
+                    ),
+                  ),
                 // 타일을 탭해 바꿀 수 있다는 표시 — 마감되면 없앤다.
                 if (tally.open)
                   Icon(

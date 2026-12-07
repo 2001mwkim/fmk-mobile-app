@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/prediction_leaderboard.dart';
 import '../models/race_poll.dart';
 import 'error_reporting.dart';
 import 'live_session_service.dart';
@@ -46,11 +47,88 @@ class PollsRepository {
   static const Duration _cacheTtl = Duration(seconds: 60);
   static final Map<String, (DateTime, RacePoll)> _cache = {};
 
+  /// 예측 랭킹은 F1DB 릴리스 때만 바뀐다 — 화면을 열 때만 부르고 5분 캐시해
+  /// 디바이스당 하루 수 건으로 묶는다(순위표는 엣지 캐시, 내 순위는 Railway 직행).
+  static const Duration _rankingCacheTtl = Duration(minutes: 5);
+  static (DateTime, PredictionLeaderboard)? _leaderboardCache;
+  static (DateTime, MyPrediction)? _meCache;
+
   bool get isEnabled => baseUrl != null && baseUrl!.isNotEmpty;
 
   /// 캐시는 화면마다 새로 만드는 저장소끼리 공유하려고 static 이다 — 테스트 격리용.
   @visibleForTesting
-  static void clearCache() => _cache.clear();
+  static void clearCache() {
+    _cache.clear();
+    _leaderboardCache = null;
+    _meCache = null;
+  }
+
+  static bool _fresh(DateTime at) =>
+      DateTime.now().difference(at) < _rankingCacheTtl;
+
+  /// 시즌 예측 순위표(상위 100명). 미지원·실패는 null.
+  Future<PredictionLeaderboard?> fetchLeaderboard({bool force = false}) async {
+    if (!isEnabled) return null;
+    final cached = _leaderboardCache;
+    if (!force && cached != null && _fresh(cached.$1)) return cached.$2;
+    final httpClient = client ?? http.Client();
+    try {
+      final response = await httpClient
+          .get(Uri.parse('$baseUrl/polls/leaderboard.json'))
+          .timeout(kLiveFetchTimeout);
+      if (response.statusCode != 200) {
+        reportHttpStatus('polls_leaderboard', response.statusCode);
+        return null;
+      }
+      final board = PredictionLeaderboard.tryParse(
+        utf8.decode(response.bodyBytes),
+      );
+      if (board != null) _leaderboardCache = (DateTime.now(), board);
+      return board;
+    } catch (error, stackTrace) {
+      reportSilentFailure('polls_leaderboard', error, stackTrace);
+      return null;
+    } finally {
+      if (client == null) httpClient.close();
+    }
+  }
+
+  /// 이 기기의 순위·GP별 기록·인증 코드. 미지원·실패는 null.
+  ///
+  /// deviceId 가 URL·로그에 남지 않게 POST 본문으로 보낸다. [onlyIfParticipant]
+  /// 면 아직 한 번도 투표하지 않은 기기(deviceId 없음)는 요청 없이 null —
+  /// GP 상세를 여는 것만으로 식별자를 만들거나 서버를 부르지 않기 위함.
+  Future<MyPrediction?> fetchMe({
+    bool force = false,
+    bool onlyIfParticipant = false,
+  }) async {
+    if (!isEnabled) return null;
+    final cached = _meCache;
+    if (!force && cached != null && _fresh(cached.$1)) return cached.$2;
+    if (onlyIfParticipant && !await hasDeviceId()) return null;
+    final httpClient = client ?? http.Client();
+    try {
+      final response = await httpClient
+          .post(
+            Uri.parse('$baseUrl/polls/me'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'deviceId': await deviceId()}),
+          )
+          .timeout(kLiveFetchTimeout);
+      if (response.statusCode != 200) {
+        reportHttpStatus('polls_me', response.statusCode);
+        return null;
+      }
+      final me = MyPrediction.tryParse(utf8.decode(response.bodyBytes));
+      if (me != null) _meCache = (DateTime.now(), me);
+      return me;
+    } catch (error, stackTrace) {
+      reportSilentFailure('polls_me', error, stackTrace);
+      return null;
+    } finally {
+      if (client == null) httpClient.close();
+    }
+  }
 
   /// 집계 조회. 미지원·미존재(404)·실패는 null.
   Future<RacePoll?> fetch(String raceId, {bool force = false}) async {
@@ -111,6 +189,8 @@ class PollsRepository {
           final poll = RacePoll.tryParse(utf8.decode(response.bodyBytes));
           if (poll == null) return const VoteResult.failed(VoteError.failed);
           _cache[raceId] = (DateTime.now(), poll);
+          // 새 예측이 '내 기록'에 바로 보이도록 내 순위 캐시를 버린다.
+          if (kind != PollKind.rating) _meCache = null;
           await _saveMyVote(raceId, kind, '$value');
           return VoteResult.ok(poll);
         case 409:
@@ -138,6 +218,13 @@ class PollsRepository {
   Future<void> _saveMyVote(String raceId, PollKind kind, String value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_myVoteKey(raceId, kind), value);
+  }
+
+  /// 이 기기가 식별자를 가진 적이 있는지(= 투표해 봤는지).
+  static Future<bool> hasDeviceId() async {
+    final prefs = await SharedPreferences.getInstance();
+    final existing = prefs.getString(_deviceIdKey);
+    return existing != null && isUuidV4(existing);
   }
 
   /// 설치별 익명 식별자(UUID v4). 처음 투표할 때 만든다.
