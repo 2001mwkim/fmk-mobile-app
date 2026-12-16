@@ -538,7 +538,8 @@ class _HeroCountdownState extends State<_HeroCountdown> {
     final muted = heroSecondaryText();
     final target = getSessionDate(widget.race, widget.session);
     final diff = target.difference(_now);
-    final weekday = widget.session.date.split(' ').last;
+    final weekday = sessionWeekdayLabel(widget.race, widget.session);
+    final time = sessionTimeLabel(widget.race, widget.session);
 
     // 세션이 끝난 뒤에도 히어로에 남는 건 시즌 마지막 레이스뿐이다(그 밖엔 다음
     // GP 로 넘어간다). 예전엔 시작 시각만 봐서 오프시즌 내내 '진행중' 점이 깜빡였고,
@@ -605,7 +606,7 @@ class _HeroCountdownState extends State<_HeroCountdown> {
         Text(
           // 아래 목록과 같은 짧은 이름 — 'FP1'과 '프리 프랙티스 1'이 섞이면
           // 다른 세션처럼 읽힌다.
-          '${widget.session.label} 시작까지 · $weekday ${widget.session.time}',
+          '${widget.session.label} 시작까지 · $weekday $time',
           style: AppType.subhead.copyWith(color: muted),
         ),
         const SizedBox(height: 10),
@@ -779,8 +780,8 @@ class _HeroSessionRow extends StatelessWidget {
       color: textColor,
       fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
     );
-    // '7.17 금' 에서 요일만 쓴다 — 날짜 범위는 위 캡션에 이미 있다.
-    final weekday = session.date.split(' ').last;
+    // 요일만 쓴다 — 날짜 범위는 위 캡션에 이미 있다. 요일·시각은 기기 시간대.
+    final weekday = sessionWeekdayLabel(race, session);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -814,7 +815,7 @@ class _HeroSessionRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(
-            session.time,
+            sessionTimeLabel(race, session),
             style: rowStyle.copyWith(fontFeatures: AppType.tabular),
           ),
         ],

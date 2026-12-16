@@ -292,7 +292,7 @@ struct FmkScheduleCompactView: View {
         .font(.system(size: 26, weight: .heavy))
         .foregroundColor(FmkTheme.white)
         .fmkMonoDigits()
-      Text(row.map { $0.date.isEmpty ? "KST" : "\($0.date) · KST" } ?? "KST")
+      Text(row.map { $0.date.isEmpty ? fmkScheduleZoneLabel() : "\($0.date) · \(fmkScheduleZoneLabel())" } ?? fmkScheduleZoneLabel())
         .font(.system(size: 10, weight: .medium))
         .foregroundColor(FmkTheme.dim)
     }

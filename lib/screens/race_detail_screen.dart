@@ -582,7 +582,7 @@ class _SessionScheduleCard extends StatelessWidget {
 }
 
 // 날짜별 타임라인을 평면으로 배치하고, 현재 세션 또는 가장 가까운
-// 예정 세션 하나만 강조한다. 모든 시간은 데이터에 저장된 24h KST다.
+// 예정 세션 하나만 강조한다. 시각은 기기 시간대의 24시간제(display_time.dart).
 class _SessionScheduleList extends StatelessWidget {
   const _SessionScheduleList({required this.race});
 
@@ -614,10 +614,12 @@ class _SessionScheduleList extends StatelessWidget {
     // 날짜(=하루)별 그룹화 — 데이터 순서(금→토→일) 유지.
     final groups = <_SessionGroup>[];
     for (final session in race.sessions) {
-      if (groups.isNotEmpty && groups.last.date == session.date) {
+      // 기기 시간대의 날짜로 묶는다 — 시차에 따라 같은 세션이 다른 날이 된다.
+      final date = sessionDateLabel(race, session);
+      if (groups.isNotEmpty && groups.last.date == date) {
         groups.last.sessions.add(session);
       } else {
-        groups.add(_SessionGroup(session.date, [session]));
+        groups.add(_SessionGroup(date, [session]));
       }
     }
 
@@ -633,6 +635,7 @@ class _SessionScheduleList extends StatelessWidget {
           _DayLabel(date: groups[g].date),
           const SizedBox(height: 4),
           _SessionTimeline(
+            race: race,
             sessions: groups[g].sessions,
             statuses: statuses,
             highlightedSession: highlightedSession,
@@ -669,11 +672,13 @@ class _DayLabel extends StatelessWidget {
 
 class _SessionTimeline extends StatelessWidget {
   const _SessionTimeline({
+    required this.race,
     required this.sessions,
     required this.statuses,
     required this.highlightedSession,
   });
 
+  final Race race;
   final List<RaceSession> sessions;
   final Map<RaceSession, SessionStatus> statuses;
   final RaceSession? highlightedSession;
@@ -698,6 +703,7 @@ class _SessionTimeline extends StatelessWidget {
               _SessionRow(
                 status: statuses[session]!,
                 session: session,
+                time: sessionTimeLabel(race, session),
                 isHighlighted: identical(session, highlightedSession),
               ),
           ],
@@ -711,11 +717,15 @@ class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.status,
     required this.session,
+    required this.time,
     required this.isHighlighted,
   });
 
   final SessionStatus status;
   final RaceSession session;
+
+  /// 시작 시각(기기 시간대).
+  final String time;
   final bool isHighlighted;
 
   @override
@@ -752,7 +762,7 @@ class _SessionRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Text(
-            session.time,
+            time,
             style: TextStyle(
               fontSize: 14,
               fontFamily: 'Pretendard',

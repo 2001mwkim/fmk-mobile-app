@@ -73,7 +73,7 @@ struct FmkWatchScheduleView: View {
           .background(isNext ? FmkWatchTheme.card : Color.clear)
           .cornerRadius(6)
         }
-        Text("한국시간(KST)").font(.system(size: 9)).foregroundColor(FmkWatchTheme.ghost)
+        Text(fmkScheduleZoneLabel() == "KST" ? "한국시간(KST)" : "현지 시간(\(fmkScheduleZoneLabel()))").font(.system(size: 9)).foregroundColor(FmkWatchTheme.ghost)
       }
       .padding(.horizontal, 4)
     }
@@ -181,7 +181,7 @@ struct FmkWatchLiveView: View {
             Spacer(minLength: 2)
             Text(dday).font(.system(size: 14, weight: .heavy)).foregroundColor(FmkWatchTheme.red)
           }
-          Text("\(row.date) \(row.time) KST").font(.system(size: 11)).monospacedDigit()
+          Text("\(row.date) \(row.time) \(fmkScheduleZoneLabel())").font(.system(size: 11)).monospacedDigit()
             .foregroundColor(FmkWatchTheme.dim)
         }
         Spacer(minLength: 0)

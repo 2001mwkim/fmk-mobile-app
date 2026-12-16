@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
+import '../models/display_time.dart';
 import '../data/country_flags.dart';
 import '../data/drivers.dart';
 import '../data/races.dart';
@@ -535,6 +536,13 @@ class FmkHomeWidgetBridge {
       HomeWidget.saveWidgetData<String>(
         'scheduleCircuit',
         payload.scheduleCircuit,
+      ),
+      // 세션 행의 날짜·시각은 기기 시간대로 만든 문자열이다. iOS 위젯·워치가
+      // 그 옆에 붙이는 시간대 표기('KST', 해외는 'UTC+2')를 함께 넘긴다
+      // (Android 위젯은 표기를 그리지 않는다. 키가 없으면 네이티브는 'KST').
+      HomeWidget.saveWidgetData<String>(
+        'scheduleZoneLabel',
+        displayZoneLabel(),
       ),
       HomeWidget.saveWidgetData<String>('liveBadge', payload.liveBadge),
       // iOS 라이브·결과 위젯 배지용(Android 미사용).
@@ -1160,8 +1168,8 @@ String buildFmkWidgetScheduleCalendar({Iterable<Race>? raceList}) {
               {
                 'id': session.id,
                 'name': _sessionName(session),
-                'date': _formatDateKst(getSessionDate(race, session)),
-                'time': _formatTimeKst(getSessionDate(race, session)),
+                'date': formatDisplayDate(getSessionDate(race, session)),
+                'time': formatDisplayTime(getSessionDate(race, session)),
                 'startEpochMs': getSessionDate(
                   race,
                   session,
@@ -1195,8 +1203,8 @@ _nextRaceSchedule(DateTime now) {
     rows.add(
       FmkHomeWidgetSessionRow(
         name: _sessionName(sessions[i]),
-        date: _formatDateKst(start),
-        time: _formatTimeKst(start),
+        date: formatDisplayDate(start),
+        time: formatDisplayTime(start),
         id: sessions[i].id,
         startEpochMs: start.toUtc().millisecondsSinceEpoch,
         endEpochMs: end.toUtc().millisecondsSinceEpoch,
@@ -1232,16 +1240,16 @@ FmkHomeWidgetPayload _buildDefaultPayload(DateTime now) {
   );
 }
 
-/// 주말 날짜 범위(KST): 첫 세션 시작일 – 마지막 세션 시작일.
+/// 주말 날짜 범위(기기 시간대): 첫 세션 시작일 – 마지막 세션 시작일.
 /// '12월 4일 – 6일', 달이 바뀌면 '11월 29일 – 12월 1일', 하루뿐이면 '12월 4일'.
 /// races.dart 의 startDate/endDate 대신 세션 시각을 쓰는 이유: 위젯의 세션
-/// 행(KST)과 같은 출처여야 날짜가 서로 어긋나지 않는다.
+/// 행과 같은 출처(같은 시간대)여야 날짜가 서로 어긋나지 않는다.
 @visibleForTesting
 String fmkScheduleDateRange(Race race) {
   // 세션 시간이 아직 없는 그랑프리(다음 시즌 개막전)는 발표된 주말 날짜를 쓴다.
   if (race.sessions.isEmpty) return raceDateRangeLabel(race);
-  final first = _toKst(getSessionDate(race, race.sessions.first));
-  final last = _toKst(getSessionDate(race, race.sessions.last));
+  final first = toDisplayTime(getSessionDate(race, race.sessions.first));
+  final last = toDisplayTime(getSessionDate(race, race.sessions.last));
   final start = '${first.month}월 ${first.day}일';
   if (first.month == last.month && first.day == last.day) return start;
   if (first.month == last.month) return '$start – ${last.day}일';
@@ -1276,21 +1284,3 @@ String _sessionName(RaceSession session) {
 
 String _flagForRace(Race race) => getCountryFlag(race.countryKo);
 
-String _formatDateKst(DateTime value) {
-  final kst = _toKst(value);
-  return '${kst.month}.${kst.day} ${_weekdayKo(kst.weekday)}';
-}
-
-String _formatTimeKst(DateTime value) {
-  final kst = _toKst(value);
-  return '${_two(kst.hour)}:${_two(kst.minute)}';
-}
-
-DateTime _toKst(DateTime value) => value.toUtc().add(const Duration(hours: 9));
-
-String _two(int value) => value.toString().padLeft(2, '0');
-
-String _weekdayKo(int weekday) {
-  const labels = ['월', '화', '수', '목', '금', '토', '일'];
-  return labels[weekday - 1];
-}

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/display_time.dart';
 import '../data/drivers.dart';
 import '../data/standings.dart' as static_standings;
 import '../data/team_colors.dart';
@@ -301,13 +302,16 @@ class _WelcomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return _PageFrame(
       title: '비아 포뮬러',
-      description: 'F1 의 모든 세션을 한국시간으로.\n포뮬러 매거진 코리아가 만듭니다.',
+      description: 'F1 의 모든 세션을 내 시간대로.\n포뮬러 매거진 코리아가 만듭니다.',
       child: Column(
-        children: const [
+        children: [
+          // 한국에선 전과 같이 한국시간이라 부르고, 해외 기기에선 현지 시간이라 부른다.
           _FeatureRow(
             icon: Icons.event_outlined,
-            title: '한국시간 일정',
-            description: '세션 시작 시각과 카운트다운을 KST 로 바로 보여줘요.',
+            title: isDisplayKst() ? '한국시간 일정' : '현지 시간 일정',
+            description: isDisplayKst()
+                ? '세션 시작 시각과 카운트다운을 KST 로 바로 보여줘요.'
+                : '세션 시작 시각과 카운트다운을 지금 있는 곳의 시간으로 보여줘요.',
           ),
           _FeatureRow(
             icon: Icons.sensors_rounded,

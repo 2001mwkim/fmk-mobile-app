@@ -1,3 +1,4 @@
+import '../models/display_time.dart';
 import '../models/race.dart';
 import '../models/race_session.dart';
 import 'country_flags.dart';
@@ -80,6 +81,19 @@ DateTime getSessionDate(Race race, RaceSession session) {
 
   return DateTime.parse('$year-$month-${day}T${session.time}:00$_kstOffset');
 }
+
+/// 세션 시작일 표기('3.12 금') — 기기 시간대 기준(display_time.dart).
+/// 데이터의 `session.date`/`session.time` 은 KST 원본이라 화면에 직접 쓰지 않는다.
+String sessionDateLabel(Race race, RaceSession session) =>
+    formatDisplayDate(getSessionDate(race, session));
+
+/// 세션 시작 시각 표기('20:30') — 기기 시간대 기준.
+String sessionTimeLabel(Race race, RaceSession session) =>
+    formatDisplayTime(getSessionDate(race, session));
+
+/// 세션 시작 요일 한 글자 — 기기 시간대 기준.
+String sessionWeekdayLabel(Race race, RaceSession session) =>
+    displayWeekdayKo(getSessionDate(race, session));
 
 DateTime getSessionEndDate(Race race, RaceSession session) {
   final duration = _sessionDurations[session.id] ?? _defaultSessionDuration;
@@ -280,8 +294,8 @@ int getDaysUntilRace(Race race, [DateTime? now]) {
   final raceStart = _getRaceStart(race);
   if (raceStart == null) return 0;
 
-  final raceDate = _kstDateOnly(raceStart);
-  final today = _kstDateOnly(now ?? DateTime.now());
+  final raceDate = _displayDateOnly(raceStart);
+  final today = _displayDateOnly(now ?? DateTime.now());
 
   return raceDate.difference(today).inDays;
 }
@@ -299,7 +313,8 @@ DateTime? _getRaceStart(Race race) {
   return raceSession == null ? null : getSessionDate(race, raceSession);
 }
 
-DateTime _kstDateOnly(DateTime date) {
-  final kstDate = date.toUtc().add(const Duration(hours: 9));
-  return DateTime.utc(kstDate.year, kstDate.month, kstDate.day);
+// D-day 는 사용자의 달력 날짜로 센다(표시 시간대 기준).
+DateTime _displayDateOnly(DateTime date) {
+  final shown = toDisplayTime(date);
+  return DateTime.utc(shown.year, shown.month, shown.day);
 }

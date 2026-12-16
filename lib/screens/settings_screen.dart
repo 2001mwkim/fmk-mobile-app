@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/display_time.dart';
 import '../app_version.dart';
 import '../data/races.dart' as race_data;
 import '../data/season.dart';
@@ -493,7 +494,7 @@ class _NotificationCardState extends State<_NotificationCard> {
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
               child: _CardHeaderRow(
                 title: '알림 설정',
-                description: '한국시간 기준 세션 시작 $lead분 전에 로컬 알림을 보냅니다.',
+                description: '세션 시작 $lead분 전에 로컬 알림을 보냅니다. 시각은 ${displayZoneNameKo()} 기준입니다.',
                 badge: '로컬 알림',
               ),
             ),
@@ -979,7 +980,7 @@ class _AppInfoCard extends StatelessWidget {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    '한국시간 기준 F1 일정과 결과를 확인하는 팬용 캘린더입니다.',
+                    'F1 일정과 결과를 내 시간대로 확인하는 팬용 캘린더입니다.',
                     style: TextStyle(
                       fontSize: 12,
                       color: _muted,
@@ -998,7 +999,13 @@ class _AppInfoCard extends StatelessWidget {
             ),
             // 번들 자산 라이선스 표기(전문: assets/flags/LICENSE.md).
             const _DlRow(label: '국기 아이콘', value: 'flag-icons · MIT'),
-            const _DlRow(label: '시간 기준', value: '한국시간 KST'),
+            // 기기 시간대를 따른다(한국에선 KST) — display_time.dart.
+            _DlRow(
+              label: '시간 기준',
+              value: isDisplayKst()
+                  ? '한국시간 KST'
+                  : '기기 시간대 ${displayZoneLabel()}',
+            ),
             _DlRow(
               label: '개인정보 처리방침',
               value: '보기',

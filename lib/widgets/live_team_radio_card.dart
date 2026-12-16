@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../models/display_time.dart';
 import '../data/drivers.dart';
 import '../models/live_session.dart';
 import '../theme/app_colors.dart';
@@ -398,9 +399,7 @@ class _RadioRow extends StatelessWidget {
     final accent = driver == null
         ? AppColors.muted
         : liveDriverAccent(driver!.code);
-    final kst = radio.utc.toUtc().add(const Duration(hours: 9));
-    final clock =
-        '${kst.hour.toString().padLeft(2, '0')}:${kst.minute.toString().padLeft(2, '0')}';
+    final clock = formatDisplayTime(radio.utc);
     final age = now.difference(radio.utc);
     final fresh = age.inSeconds < 60;
     final ago = age.inSeconds < 60

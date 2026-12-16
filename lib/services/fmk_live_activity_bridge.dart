@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../models/display_time.dart';
 import '../data/drivers.dart';
 import '../data/races.dart';
 import '../models/live_session.dart';
@@ -100,8 +101,6 @@ class FmkLiveActivityBridge {
         ? drivers[index].time(raceLike: raceLike).trim()
         : '';
 
-    final kst = now.toUtc().add(const Duration(hours: 9));
-    String two(int value) => value.toString().padLeft(2, '0');
 
     return {
       'raceId': snapshot.raceId ?? race?.id ?? '',
@@ -114,7 +113,7 @@ class FmkLiveActivityBridge {
       'p1Code': code(0),
       'p2Name': name(1), 'p2Time': time(1),
       'p3Name': name(2), 'p3Time': time(2),
-      'updatedAt': '${two(kst.hour)}:${two(kst.minute)}',
+      'updatedAt': formatDisplayTime(now),
     };
   }
 }

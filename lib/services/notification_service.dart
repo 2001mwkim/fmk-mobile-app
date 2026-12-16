@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../models/display_time.dart';
 import '../data/races.dart' show getSessionEndDate;
 import '../models/race.dart';
 import '../models/race_session.dart';
@@ -262,11 +263,11 @@ class SessionNotificationPlanner {
     return notifications;
   }
 
+  // 알림 문구의 시각은 기기 시간대로 적는다(예약 시각 자체는 절대 시각이라 무관).
   String _formatSessionStart(tz.TZDateTime sessionStart) {
-    final hour = sessionStart.hour.toString().padLeft(2, '0');
-    final minute = sessionStart.minute.toString().padLeft(2, '0');
-    return '${sessionStart.month}월 ${sessionStart.day}일 '
-        '$hour:$minute (KST)';
+    final shown = toDisplayTime(sessionStart);
+    return '${shown.month}월 ${shown.day}일 '
+        '${formatDisplayTime(sessionStart)} (${displayZoneLabel(sessionStart)})';
   }
 
   tz.TZDateTime? _sessionStartAt(Race race, RaceSession session) {

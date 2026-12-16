@@ -445,3 +445,11 @@ extension FmkPayload {
 private func normalizedColor(_ stored: Int, fallback: UInt32 = 0xFFEF4444) -> Int {
   stored == 0 ? Int(Int32(bitPattern: fallback)) : stored
 }
+
+/// 세션 행의 날짜·시각 문자열이 어느 시간대인지. 브리지가 기기 시간대로 문자열을
+/// 만들면서 `scheduleZoneLabel`("KST", 해외는 "UTC+2")을 함께 저장한다(2026-12).
+/// 키가 없는 예전 데이터는 KST 다.
+func fmkScheduleZoneLabel() -> String {
+  let saved = UserDefaults(suiteName: fmkAppGroupId)?.string(forKey: "scheduleZoneLabel") ?? ""
+  return saved.isEmpty ? "KST" : saved
+}

@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/races.dart';
 import '../data/season.dart';
 import '../models/broadcast_sync.dart';
+import '../models/display_time.dart';
 import '../models/live_session.dart';
+import '../models/race.dart';
 import '../models/race_control_ko.dart';
 import '../models/race_session.dart';
 import '../services/live_session_controller.dart';
@@ -491,7 +493,11 @@ class _OfflineCenter extends StatelessWidget {
         ? '$nextSeason 개막전 · ${opener.nameKo}'
         : '$kSeason 시즌이 끝났어요';
     final subtitle = upcoming != null
-        ? (session == null ? null : '${session.date} ${session.time} KST')
+        ? (session == null
+              ? null
+              : '${sessionDateLabel(race, session)} '
+                    '${sessionTimeLabel(race, session)} '
+                    '${displayZoneLabel(getSessionDate(race, session))}')
         : opener != null
         ? raceDateRangeLabel(opener)
         : null;
@@ -559,7 +565,7 @@ class _OfflineCenter extends StatelessWidget {
             // 가득 채워야 제목·본문이 다른 섹션과 좌측 정렬로 맞는다.
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TimingPreviewCard(session: session),
+              _TimingPreviewCard(race: race, session: session),
               Divider(height: 1, color: AppColors.rowBorder),
               const _RaceControlPreviewCard(),
               Divider(height: 1, color: AppColors.rowBorder),
@@ -574,15 +580,17 @@ class _OfflineCenter extends StatelessWidget {
 
 /// 비라이브용 실시간 순위 자리 카드 — 라이브 때와 같은 헤더에 안내만 채운다.
 class _TimingPreviewCard extends StatelessWidget {
-  const _TimingPreviewCard({this.session});
+  const _TimingPreviewCard({required this.race, this.session});
 
+  final Race race;
   final RaceSession? session;
 
   @override
   Widget build(BuildContext context) {
     final startLabel = session == null
         ? null
-        : '${session!.date} ${session!.time} 세션 시작과 함께 표시됩니다.';
+        : '${sessionDateLabel(race, session!)} '
+              '${sessionTimeLabel(race, session!)} 세션 시작과 함께 표시됩니다.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
