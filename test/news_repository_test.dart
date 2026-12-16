@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fmk_app/services/news_repository.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   Map<String, dynamic> validItem(String id) {
     return {
       'id': id,
@@ -38,6 +40,67 @@ void main() {
       client: client,
     );
   }
+
+  test(
+    'feed cache survives recreation and forced refresh recovers after failure',
+    () async {
+      var requests = 0;
+      var fail = false;
+      var id = 'first';
+      final client = MockClient((request) async {
+        requests++;
+        if (fail) return http.Response('unavailable', 503);
+        return jsonResponse({
+          'items': [validItem(id)],
+        });
+      });
+      final initial = await repositoryWith(client).fetchFeed();
+      expect(initial.failed, isFalse);
+      expect(initial.items.single.id, 'first');
+      final cached = await repositoryWith(client).fetchFeed();
+      expect(cached.items.single.id, 'first');
+      expect(requests, 1);
+      fail = true;
+      final offline = await repositoryWith(client).fetchFeed(force: true);
+      expect(offline.failed, isTrue);
+      expect(offline.items.single.id, 'first');
+      expect(
+        offline.updatedAt!.millisecondsSinceEpoch,
+        initial.updatedAt!.millisecondsSinceEpoch,
+      );
+      fail = false;
+      id = 'second';
+      final refreshed = await repositoryWith(client).fetchFeed(force: true);
+      expect(refreshed.failed, isFalse);
+      expect(refreshed.items.single.id, 'second');
+      expect(requests, 3);
+    },
+  );
+
+  test(
+    'feed distinguishes valid empty response from invalid JSON and HTTP failure',
+    () async {
+      final empty = await repositoryWith(
+        MockClient((_) async => jsonResponse({'items': []})),
+      ).fetchFeed(force: true);
+      expect(empty.items, isEmpty);
+      expect(empty.failed, isFalse);
+      final invalid = await repositoryWith(
+        MockClient((_) async => jsonResponse({'unexpected': []})),
+      ).fetchFeed(force: true);
+      expect(invalid.failed, isTrue);
+      final broken = await repositoryWith(
+        MockClient(
+          (_) async => jsonResponse({
+            'items': [
+              {'id': 'broken'},
+            ],
+          }),
+        ),
+      ).fetchFeed(force: true);
+      expect(broken.failed, isTrue);
+    },
+  );
 
   test('default base url points to production Vercel domain', () {
     // dev/prod 분리는 --dart-define=NEWS_API_BASE_URL 로만 한다(한 곳 관리).

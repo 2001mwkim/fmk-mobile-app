@@ -8,6 +8,7 @@ import '../services/standings_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import 'hero_card.dart' show heroSecondaryText;
+import 'home_my_picks_card.dart';
 
 /// 홈 "챔피언십 순위" 섹션. 순위 탭과 같은 데이터(정적 초기값 →
 /// 서버 갱신)를 드라이버·컨스트럭터 Top 3 씩 위아래로 보여주고, 탭하면
@@ -19,7 +20,12 @@ class HomeStandingsCard extends StatefulWidget {
     this.now,
     this.repository,
     this.onOpenStandings,
+    this.showMyPicks = false,
   });
+
+  /// 순위 위에 MY PICKS 카드를 함께 그릴지(홈). 같은 순위 스냅샷을 넘겨 요청을
+  /// 늘리지 않으려고 이 위젯이 품는다.
+  final bool showMyPicks;
 
   /// 제목을 고를 기준 시각(테스트 주입용). 시즌이 끝나면 '최종 순위'로 바뀐다.
   final DateTime? now;
@@ -68,7 +74,7 @@ class _HomeStandingsCardState extends State<HomeStandingsCard> {
     // 섹션 제목은 카드 밖에 둔다(iOS 그룹 목록 방식) — 카드 안 제목 + 카드
     // 테두리는 상자 안에 상자를 하나 더 만드는 셈이었다.
     // 두 열 배치는 큰 글씨·좁은 폭에서 이름이 잘려 위아래 두 묶음으로 바꿨다.
-    return Padding(
+    final standings = Padding(
       padding: const EdgeInsets.only(top: 28),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -150,6 +156,18 @@ class _HomeStandingsCardState extends State<HomeStandingsCard> {
           ],
         ),
       ),
+    );
+    if (!widget.showMyPicks) return standings;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HomeMyPicksCard(
+          drivers: _drivers,
+          teams: _constructors,
+          now: widget.now,
+        ),
+        standings,
+      ],
     );
   }
 }

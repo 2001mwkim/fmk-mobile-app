@@ -164,6 +164,7 @@ class _SeasonHomeContent extends StatelessWidget {
                   ),
                   // 챔피언십 TOP 3 — 순위 탭과 같은 데이터의 미리보기.
                   HomeStandingsCard(
+                    showMyPicks: true,
                     now: now,
                     repository: standingsRepository,
                     onOpenStandings: onOpenStandings,

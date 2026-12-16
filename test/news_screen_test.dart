@@ -148,6 +148,33 @@ void main() {
     expect(repository.lastLimit, kNewsDisplayLimit);
   });
 
+  testWidgets(
+    'failed load can retry, then pull refresh preserves existing items on failure',
+    (tester) async {
+      final repository = _RecoveringNewsRepository(
+        item(id: 'saved', publishedAt: now),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: NewsScreen(repository: repository, nowOverride: now),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('소식을 불러오지 못했어요'), findsOneWidget);
+      repository.fail = false;
+      await tester.tap(find.text('다시 시도'));
+      await tester.pumpAndSettle();
+      expect(find.text('saved 한국어 브리핑 본문입니다.'), findsOneWidget);
+      repository.fail = true;
+      await tester.drag(find.byType(ListView), const Offset(0, 350));
+      await tester.pumpAndSettle();
+      expect(find.text('새 소식을 가져오지 못해 저장된 기사를 보여드려요'), findsOneWidget);
+      expect(find.text('saved 한국어 브리핑 본문입니다.'), findsOneWidget);
+      expect(repository.calls, 3);
+    },
+  );
+
   test('relative time formats Korean labels', () {
     expect(
       newsRelativeTimeKo(now.subtract(const Duration(seconds: 30)), now),
@@ -195,5 +222,18 @@ class _FakeNewsRepository implements NewsRepository {
   Future<List<NewsItem>> fetchLatest({int limit = kNewsDisplayLimit}) async {
     lastLimit = limit;
     return items.take(limit).toList();
+  }
+}
+
+class _RecoveringNewsRepository implements NewsRepository {
+  _RecoveringNewsRepository(this.item);
+  final NewsItem item;
+  bool fail = true;
+  int calls = 0;
+  @override
+  Future<List<NewsItem>> fetchLatest({int limit = kNewsDisplayLimit}) async {
+    calls++;
+    if (fail) throw StateError('offline');
+    return [item];
   }
 }

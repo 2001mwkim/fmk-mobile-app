@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/news_samples.dart';
 import '../models/news_item.dart';
@@ -31,6 +32,15 @@ abstract class NewsRepository {
 
 /// 뉴스 요청 타임아웃(라이브 폴링과 동일하게 화면 응답성 우선).
 const Duration kNewsFetchTimeout = Duration(seconds: 8);
+const Duration kNewsCacheTtl = Duration(minutes: 30);
+
+class NewsFeed {
+  const NewsFeed(this.items, {this.updatedAt, this.failed = false});
+
+  final List<NewsItem> items;
+  final DateTime? updatedAt;
+  final bool failed;
+}
 
 /// 실서버 구현(앱 기본값). 계약은 docs/news_api_contract.md 참고.
 ///
@@ -50,8 +60,56 @@ class HttpNewsRepository implements NewsRepository {
   /// 테스트 주입용 클라이언트(없으면 매 요청마다 생성/정리).
   final http.Client? client;
 
+  String get _cacheKey => 'news_feed_v1_$baseUrl';
+
+  /// 화면 재진입은 30분 캐시, 사용자가 새로고침할 때만 서버를 다시 조회한다.
+  /// 실패해도 마지막 실제 기사를 유지하고 화면에 갱신 실패를 함께 알린다.
+  Future<NewsFeed> fetchFeed({bool force = false}) async {
+    SharedPreferences? prefs;
+    String? cachedBody;
+    DateTime? cachedAt;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      cachedBody = prefs.getString(_cacheKey);
+      final time = prefs.getInt('${_cacheKey}_time');
+      if (time != null) cachedAt = DateTime.fromMillisecondsSinceEpoch(time);
+    } catch (error, stack) {
+      reportSilentFailure('news_cache_read', error, stack);
+    }
+    final cached = cachedBody == null
+        ? <NewsItem>[]
+        : parseNewsJson(cachedBody);
+    final age = cachedAt == null ? null : DateTime.now().difference(cachedAt);
+    if (!force &&
+        cachedBody != null &&
+        cachedAt != null &&
+        age != null &&
+        !age.isNegative &&
+        age < kNewsCacheTtl &&
+        cached.isNotEmpty) {
+      return NewsFeed(cached, updatedAt: cachedAt);
+    }
+    final body = await _fetchBody(kNewsDisplayLimit);
+    if (body == null) {
+      return NewsFeed(cached, updatedAt: cachedAt, failed: true);
+    }
+    final now = DateTime.now();
+    try {
+      await prefs?.setString(_cacheKey, body);
+      await prefs?.setInt('${_cacheKey}_time', now.millisecondsSinceEpoch);
+    } catch (error, stack) {
+      reportSilentFailure('news_cache_write', error, stack);
+    }
+    return NewsFeed(parseNewsJson(body), updatedAt: now);
+  }
+
   @override
   Future<List<NewsItem>> fetchLatest({int limit = kNewsDisplayLimit}) async {
+    final body = await _fetchBody(limit);
+    return body == null ? const [] : parseNewsJson(body, limit: limit);
+  }
+
+  Future<String?> _fetchBody(int limit) async {
     final httpClient = client ?? http.Client();
     try {
       final uri = Uri.parse(baseUrl).replace(
@@ -61,22 +119,26 @@ class HttpNewsRepository implements NewsRepository {
       final response = await httpClient.get(uri).timeout(kNewsFetchTimeout);
       if (response.statusCode != 200) {
         reportHttpStatus('news', response.statusCode);
-        return const [];
+        return null;
       }
       // JSON 은 스펙상 UTF-8 (RFC 8259). 서버가 charset 헤더를 생략하면
       // response.body 가 latin1 로 잘못 디코딩돼 한글 브리핑이 깨지므로
       // bodyBytes 를 UTF-8 로 직접 디코딩한다.
-      final items = parseNewsJson(
-        utf8.decode(response.bodyBytes),
-        limit: limit,
-      );
+      final body = utf8.decode(response.bodyBytes);
+      final decoded = jsonDecode(body);
+      final raw = decoded is Map ? decoded['items'] : decoded;
+      if (raw is! List) throw const FormatException('Invalid news feed');
+      final items = parseNewsJson(body, limit: limit);
+      if (raw.isNotEmpty && items.isEmpty) {
+        throw const FormatException('No valid news items');
+      }
       // 30분마다 수집하는 피드가 비어 있다면 수집기/중계 쪽 사고다.
       if (items.isEmpty) reportDataAnomaly('news', 'empty 200 response');
-      return items;
+      return body;
     } catch (error, stackTrace) {
       // 네트워크/타임아웃/파싱 오류 → 빈 목록(빈 상태 UI 표시).
       reportSilentFailure('news', error, stackTrace);
-      return const [];
+      return null;
     } finally {
       if (client == null) httpClient.close();
     }
