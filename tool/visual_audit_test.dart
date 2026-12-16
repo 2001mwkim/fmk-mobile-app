@@ -210,7 +210,7 @@ Future<void> _capture(
 /// /race-results.json 저장본)이 있으면 실데이터로, 없으면 정적 폴백으로 그린다.
 class _FileRaceResultsRepository extends HttpRaceResultsRepository {
   @override
-  Future<SeasonRaceResults?> fetchSeasonResults({int season = 2026}) async {
+  Future<SeasonRaceResults?> fetchSeasonResults({int? season}) async {
     final file = File('build/ui-redesign/race-results.json');
     if (!file.existsSync()) return null;
     return parseSeasonRaceResultsJson(file.readAsStringSync());

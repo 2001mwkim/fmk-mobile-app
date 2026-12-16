@@ -123,7 +123,7 @@ String _grouped(int value) => value.toString().replaceAllMapped(
 );
 
 String _raceName(String raceId) {
-  for (final race in races) {
+  for (final race in allSeasonRaces) {
     if (race.id == raceId) return race.nameKo;
   }
   return raceId;
@@ -870,7 +870,7 @@ class _HistoryStat extends StatelessWidget {
 }
 
 int? _roundOf(String raceId) {
-  for (final race in races) {
+  for (final race in allSeasonRaces) {
     if (race.id == raceId) return race.round;
   }
   return null;

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/drivers.dart';
+import '../data/races.dart';
+import '../data/season.dart';
 import '../data/team_colors.dart';
 import '../screens/season_recap_screen.dart';
 import '../services/my_picks_controller.dart';
@@ -174,10 +176,26 @@ String _withParticle(String word) {
   return (code - 0xAC00) % 28 == 0 ? '와' : '과';
 }
 
-/// 리캡 카드를 띄우는 기간: 시즌 마지막 그랑프리 주간(12/1)부터 이듬해 2월 말까지.
-/// 시즌 중에는 "지금까지의 리캡"이 스포일러 없이도 어색해서 숨긴다.
+/// 리캡 카드를 띄우는 기간: 시즌 마지막 그랑프리 주간(12/1)부터 다음 시즌 개막
+/// 주말이 시작되기 전까지. 시즌 중에는 "지금까지의 리캡"이 스포일러 없이도
+/// 어색해서 숨긴다. 끝을 날짜로 박지 않고 개막전 일정에 묶은 이유는 개막이
+/// 3월 초든 중순이든 홈 맨 위 자리를 새 시즌 히어로에 제때 내주기 위함이다
+/// (개막전 정보가 없으면 예전 규칙대로 3/1). 그 뒤에도 리캡은 설정 화면에서
+/// 계속 열 수 있다.
 bool isSeasonRecapVisible(DateTime now) {
-  final start = DateTime(2026, 12, 1);
-  final end = DateTime(2027, 3, 1);
-  return !now.isBefore(start) && now.isBefore(end);
+  DateTime? opening;
+  for (final race in racesOfSeason(kRecapSeason + 1)) {
+    if (race.isCancelled) continue;
+    opening = DateTime.parse('${race.startDate}T00:00:00+09:00');
+    break;
+  }
+  final end = opening ?? DateTime(kRecapSeason + 1, 3, 1);
+  return isSeasonRecapAvailable(now) && now.isBefore(end);
+}
+
+/// 리캡을 열 수 있는 기간(끝 없음). 홈 카드는 개막과 함께 내려가지만 리캡 자체는
+/// 설정 화면에 남긴다 — 사용자가 넣은 사진·직관 기록이 기기에 저장돼 있어서
+/// 진입점을 없애면 그 기록을 다시 볼 길이 사라진다.
+bool isSeasonRecapAvailable(DateTime now) {
+  return !now.isBefore(DateTime(kRecapSeason, 12, 1));
 }

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmk_app/data/circuit_info.dart';
 import 'package:fmk_app/data/gp_guides.dart';
+import 'package:fmk_app/data/race_results.dart';
 import 'package:fmk_app/data/races.dart';
 import 'package:fmk_app/models/race.dart';
 import 'package:fmk_app/screens/race_detail_screen.dart';
 import 'package:fmk_app/theme/app_theme.dart';
 
-Race _race(String id) => races.firstWhere((r) => r.id == id);
+Race _race(String id) => getRaceById(id)!;
 
 Future<void> _pumpDetail(WidgetTester tester, Race race) async {
   // 상세 페이지 카드 전부가 빌드되도록 세로로 긴 화면을 쓴다(ListView lazy).
@@ -23,7 +25,8 @@ Future<void> _pumpDetail(WidgetTester tester, Race race) async {
 void main() {
   group('gp_guides 데이터 정합성', () {
     test('모든 그랑프리에 가이드가 있다', () {
-      for (final race in races) {
+      // 가이드는 처음 만든 2026 시즌 raceId 로 저장돼 있다.
+      for (final race in previousSeasonRaces) {
         expect(
           gpGuideByRaceId.containsKey(race.id),
           isTrue,
@@ -31,7 +34,7 @@ void main() {
         );
       }
       // 반대로 달력에 없는 raceId 가 가이드에 남아 있지 않아야 한다.
-      final raceIds = races.map((r) => r.id).toSet();
+      final raceIds = allSeasonRaces.map((r) => r.id).toSet();
       for (final id in gpGuideByRaceId.keys) {
         expect(raceIds.contains(id), isTrue, reason: '$id 는 달력에 없는 가이드 키');
       }
@@ -67,9 +70,60 @@ void main() {
     });
 
     test('취소 그랑프리에는 타이어 할당이 없다', () {
-      for (final race in races.where((r) => r.isCancelled)) {
+      for (final race in allSeasonRaces.where((r) => r.isCancelled)) {
         expect(gpGuideByRaceId[race.id]?.tyres, isNull, reason: race.id);
       }
+    });
+  });
+
+  group('같은 서킷의 다음 시즌 가이드', () {
+    test('타이어는 비우고 그 사이 열린 대회 우승자를 맨 앞에 넣는다', () {
+      final base = getGpGuide('italy-2026')!;
+      final next = getGpGuide('italy-2027')!;
+
+      expect(next.tyres, isNull); // 컴파운드는 시즌마다 새로 발표된다
+      expect(next.watchPoints, base.watchPoints);
+      expect(next.lapRecord?.time, base.lapRecord?.time);
+      expect(next.recentWinners.length, lessThanOrEqualTo(3));
+      final winner2026 = getRaceResults('italy-2026')!.first;
+      expect(next.recentWinners.first.year, 2026);
+      expect(next.recentWinners.first.driverKo, winner2026.driverKo);
+      for (var i = 1; i < next.recentWinners.length; i++) {
+        expect(
+          next.recentWinners[i].year,
+          lessThan(next.recentWinners[i - 1].year),
+        );
+      }
+    });
+
+    test('2026 에 취소된 대회는 우승자를 더하지 않고 통산 개최도 그대로다', () {
+      expect(
+        getGpGuide('saudi-arabia-2027')!.recentWinners.first.year,
+        getGpGuide('saudi-arabia')!.recentWinners.first.year,
+      );
+      expect(
+        getCircuitInfo('saudi-arabia-2027')?.totalRacesHeld,
+        getCircuitInfo('saudi-arabia')?.totalRacesHeld,
+      );
+      expect(
+        getCircuitInfo('italy-2027')!.totalRacesHeld,
+        getCircuitInfo('italy-2026')!.totalRacesHeld! + 1,
+      );
+    });
+
+    test('새 서킷은 가이드가 없다', () {
+      for (final id in ['bahrain-2027', 'portugal-2027', 'turkey-2027']) {
+        expect(getGpGuide(id), isNull, reason: id);
+        expect(getCircuitInfo(id), isNull, reason: id);
+      }
+    });
+
+    testWidgets('가이드가 없는 새 서킷도 상세 화면이 그려진다', (tester) async {
+      await _pumpDetail(tester, _race('portugal-2027'));
+
+      expect(find.text('포르투갈 그랑프리'), findsWidgets);
+      expect(find.text('세션 일정'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

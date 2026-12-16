@@ -10,7 +10,7 @@ List<DriverRaceForm> recentDriverResults(
 }) {
   final source = resultsByRaceId ?? raceResultsByRaceId;
   final forms = <DriverRaceForm>[];
-  for (final race in races) {
+  for (final race in allSeasonRaces) {
     final results = source[race.id];
     if (results == null) continue;
     final matches = results.where((entry) => entry.driverKo == driverKo);
@@ -28,7 +28,7 @@ List<DriverRaceForm> recentTeamResults(
 }) {
   final source = resultsByRaceId ?? raceResultsByRaceId;
   final forms = <DriverRaceForm>[];
-  for (final race in races.reversed) {
+  for (final race in allSeasonRaces.reversed) {
     final results = source[race.id];
     if (results == null) continue;
     for (final result in results.where((entry) => entry.teamKo == teamKo)) {
@@ -66,7 +66,7 @@ List<RoundPoints> _roundPoints(
 ) {
   final source = resultsByRaceId ?? raceResultsByRaceId;
   return [
-    for (final race in races)
+    for (final race in allSeasonRaces)
       if (source[race.id] case final results?)
         if (results.any(matches))
           RoundPoints(
@@ -121,7 +121,7 @@ List<TeamRoundResult> teamSeasonResults(
 }) {
   final source = resultsByRaceId ?? raceResultsByRaceId;
   return [
-    for (final race in races.reversed)
+    for (final race in allSeasonRaces.reversed)
       if (source[race.id] case final results?)
         if (results.any((entry) => entry.teamKo == teamKo))
           TeamRoundResult(
@@ -269,7 +269,7 @@ List<StandingTrendPoint> _standingTrend({
   final records = <String, _ChampionshipRecord>{};
   final trend = <StandingTrendPoint>[];
   final completedRaces =
-      races.where((race) => source.containsKey(race.id)).toList()
+      allSeasonRaces.where((race) => source.containsKey(race.id)).toList()
         ..sort((a, b) => a.round.compareTo(b.round));
 
   for (final race in completedRaces) {

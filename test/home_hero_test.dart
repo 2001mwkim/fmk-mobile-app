@@ -33,6 +33,36 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
+  testWidgets('오프시즌에는 다음 시즌 개막전까지 카운트다운하고 순위는 지난 시즌 최종이다', (
+    tester,
+  ) async {
+    // 2026 시즌은 끝났고 2027 일정이 들어온 상태(개막전 바레인 3/12 – 14).
+    await _pumpHome(tester, now: DateTime.parse('2026-12-16T12:00:00+09:00'));
+
+    expect(find.text('다음 그랑프리'), findsOneWidget);
+    expect(find.text('바레인 그랑프리'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-countdown')), findsOneWidget);
+    // 끝난 아부다비를 다음 일정으로 붙잡지 않는다.
+    expect(find.text('아부다비 그랑프리'), findsNothing);
+    expect(find.text('진행중'), findsNothing);
+    expect(find.byKey(const ValueKey('home-season-ended')), findsNothing);
+    // 개막전이 끝나기 전까지 순위는 지난 시즌 최종 순위다.
+    expect(find.text('2026 최종 순위'), findsOneWidget);
+  });
+
+  testWidgets('시즌의 마지막 레이스가 끝나면 히어로가 시즌 종료 카드로 바뀐다', (tester) async {
+    // 다음 시즌 개막전 정보(nextSeasonOpener)가 아직 없는 상태.
+    await _pumpHome(tester, now: DateTime.parse('2027-12-20T12:00:00+09:00'));
+
+    expect(find.byKey(const ValueKey('home-season-ended')), findsOneWidget);
+    expect(find.text('2027 시즌 종료'), findsOneWidget);
+    expect(find.text('2028 시즌 개막까지'), findsOneWidget);
+    expect(find.text('다음 그랑프리'), findsNothing);
+    expect(find.text('진행중'), findsNothing);
+    expect(find.text('아부다비 그랑프리'), findsNothing);
+    expect(find.text('2027 최종 순위'), findsOneWidget);
+  });
+
   testWidgets('home hero shows live state instead of a zero countdown', (
     tester,
   ) async {
@@ -51,29 +81,17 @@ void main() {
     // 레이스가 스케줄 종료 창(23:00+2h=01:00)보다 일찍 끝난 상황(00:31 체커기).
     await _pumpHome(
       tester,
-      now: DateTime.parse('2026-07-06T00:40:00+09:00'),
+      now: DateTime.parse('2027-07-05T00:40:00+09:00'),
       snapshot: _homeHeroSnapshot(
         status: LiveSessionStatus.ended,
-        raceId: 'great-britain-2026',
-        endedAt: DateTime.parse('2026-07-05T15:31:00Z'),
+        raceId: 'great-britain-2027',
+        endedAt: DateTime.parse('2027-07-04T15:31:00Z'),
       ),
     );
 
     // 히어로가 끝난 영국 GP를 '진행중'으로 붙잡지 않고 다음 GP로 넘어간다.
-    expect(find.text('벨기에 그랑프리'), findsOneWidget);
+    expect(find.text('오스트리아 그랑프리'), findsOneWidget);
     expect(find.text('진행중'), findsNothing);
-  });
-
-  testWidgets('시즌이 끝나면 마지막 GP 를 진행중이 아니라 종료로 보여준다', (tester) async {
-    // 실제 시계(ticking)로 띄워도 끝나지 않는 애니메이션이 없어야 한다 — 오프시즌에
-    // 앱 전체 화면 테스트가 pumpAndSettle 에서 멈추던 원인.
-    await _pumpHome(tester, now: DateTime.parse('2026-12-20T12:00:00+09:00'));
-
-    expect(find.text('시즌 종료'), findsOneWidget);
-    expect(find.text('다음 그랑프리'), findsNothing);
-    expect(find.byKey(const ValueKey('home-countdown-ended')), findsOneWidget);
-    expect(find.text('진행중'), findsNothing);
-    expect(find.byKey(const ValueKey('home-countdown')), findsNothing);
   });
 
   testWidgets('home hero keeps current GP on pre-race fake ended snapshot', (
@@ -83,10 +101,10 @@ void main() {
     // 'ended Race' 스냅샷이 오는 상황 — 레이스 시작 전이므로 넘기지 않는다.
     await _pumpHome(
       tester,
-      now: DateTime.parse('2026-07-19T15:00:00+09:00'),
+      now: DateTime.parse('2027-07-25T15:00:00+09:00'),
       snapshot: _homeHeroSnapshot(
         status: LiveSessionStatus.ended,
-        raceId: 'belgium-2026',
+        raceId: 'belgium-2027',
       ),
     );
 
@@ -106,11 +124,11 @@ void main() {
     var openedLiveCenter = false;
     await _pumpHome(
       tester,
-      now: DateTime.parse('2026-07-05T18:00:00Z'),
+      now: DateTime.parse('2027-07-04T18:00:00Z'),
       snapshot: _homeHeroSnapshot(
         status: LiveSessionStatus.ended,
-        raceId: 'great-britain-2026',
-        endedAt: DateTime.parse('2026-07-05T17:30:00Z'),
+        raceId: 'great-britain-2027',
+        endedAt: DateTime.parse('2027-07-04T17:30:00Z'),
       ),
       onOpenLiveCenter: () => openedLiveCenter = true,
     );
@@ -124,10 +142,10 @@ void main() {
 }
 
 final DateTime _beforeBritishSprint = DateTime.parse(
-  '2026-07-04T12:00:00+09:00',
+  '2027-07-03T12:00:00+09:00',
 );
 final DateTime _duringBritishSprint = DateTime.parse(
-  '2026-07-04T20:30:00+09:00',
+  '2027-07-03T20:30:00+09:00',
 );
 
 Future<void> _pumpHome(
@@ -159,7 +177,7 @@ LiveSessionSnapshot _homeHeroSnapshot({
 }) {
   return LiveSessionSnapshot(
     status: status,
-    updatedAt: '2026-07-04T11:30:00.000Z',
+    updatedAt: '2027-07-03T11:30:00.000Z',
     raceId: raceId,
     raceName: '영국 그랑프리',
     sessionType: sessionType,

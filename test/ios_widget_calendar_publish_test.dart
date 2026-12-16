@@ -124,5 +124,5 @@ class _PendingStandings implements StandingsRepository {
 
 class _OfflineResults extends HttpRaceResultsRepository {
   @override
-  Future<LatestRaceResult?> fetchLatest({int season = 2026}) async => null;
+  Future<LatestRaceResult?> fetchLatest({int? season}) async => null;
 }

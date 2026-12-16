@@ -89,6 +89,13 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('onboarding-pick-driver')));
     await tester.pumpAndSettle();
+    // 선택기 순서는 번들 순위를 따른다 — 화면 밖일 수 있어 먼저 끌어온다.
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('pick-driver-LEC')),
+      find.byType(GridView),
+      const Offset(0, -120),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('pick-driver-LEC')));
     await tester.pumpAndSettle();
     expect(env.picks.picks.driverCode, 'LEC');

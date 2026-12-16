@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/season.dart';
 import '../data/standings.dart' as static_standings;
 import '../data/team_colors.dart';
 import '../models/standing.dart';
@@ -73,7 +74,7 @@ class _StandingsScreenState extends State<StandingsScreen> {
             // 상단 제목/설명
             AppPageHeader(
               title: '챔피언십 순위',
-              eyebrow: '2026 시즌 기준',
+              eyebrow: seasonStandingsLabel(),
               trailing: IconButton(
                 key: const ValueKey('standings-share'),
                 tooltip: '이미지로 공유',
@@ -105,9 +106,10 @@ class _StandingsScreenState extends State<StandingsScreen> {
     showShareCardSheet(
       context,
       fileName: drivers ? 'via-formula-drivers' : 'via-formula-constructors',
-      text: '2026 $kind 챔피언십 순위 · 비아 포뮬러',
+      text: '${resultsSeason()} $kind 챔피언십 순위 · 비아 포뮬러',
       card: ShareCard(
-        eyebrow: '2026 시즌 · TOP 10',
+        eyebrow:
+            '${isStandingsFinal() ? '${resultsSeason()} 시즌 최종' : '${resultsSeason()} 시즌'} · TOP 10',
         title: '$kind 챔피언십 순위',
         rows: drivers
             ? shareRowsFromDriverStandings(_drivers)

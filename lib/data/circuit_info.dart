@@ -1,4 +1,5 @@
 import '../models/circuit_info.dart';
+import 'races.dart';
 
 const Map<String, CircuitInfo> circuitInfoByRaceId = {
   'australia-2026': CircuitInfo(
@@ -195,4 +196,23 @@ const Map<String, CircuitInfo> circuitInfoByRaceId = {
   ),
 };
 
-CircuitInfo? getCircuitInfo(String raceId) => circuitInfoByRaceId[raceId];
+/// 같은 서킷의 이후 시즌 그랑프리는 [circuitDataKey] 로 처음 만든 항목을 이어 쓴다.
+/// 그 사이 실제로 열린 대회 수만큼 '통산 개최' 를 더한다(항목은 2026 대회 전 기준).
+CircuitInfo? getCircuitInfo(String raceId) {
+  final own = circuitInfoByRaceId[raceId];
+  if (own != null) return own;
+  final key = circuitDataKey(raceId);
+  final base = circuitInfoByRaceId[key];
+  if (base == null) return null;
+  final held = base.totalRacesHeld;
+  final baseRace = getRaceById(key);
+  final ranSince = baseRace != null && !baseRace.isCancelled ? 1 : 0;
+  return CircuitInfo(
+    lengthKm: base.lengthKm,
+    turns: base.turns,
+    laps: base.laps,
+    distanceKm: base.distanceKm,
+    firstYear: base.firstYear,
+    totalRacesHeld: held == null ? null : held + ranSince,
+  );
+}

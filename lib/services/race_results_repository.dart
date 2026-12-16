@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/driver_team_assignments.dart';
+import '../data/races.dart';
+import '../data/season.dart';
 import '../models/race_result.dart';
 import 'error_reporting.dart';
 import 'news_repository.dart' show kNewsApiBaseUrl;
@@ -86,20 +88,20 @@ class SeasonRaceResults {
 /// 번호와 앱 라운드 번호가 어긋날 수 있어서(서버가 circuitId 로 조인해
 /// 앱과 같은 raceId 를 내려준다).
 abstract class RaceResultsRepository {
-  Future<RaceResultData?> fetchResult({required String raceId, int season});
+  Future<RaceResultData?> fetchResult({required String raceId, int? season});
 
   /// 해당 GP의 세션별 결과(주말 진행 순서). 실패/미존재면 null.
   /// 구버전 응답(sessions 없음)은 레이스 결과 1개짜리 목록으로 정규화된다.
   Future<List<SessionResultData>?> fetchSessionResults({
     required String raceId,
-    int season,
+    int? season,
   });
 
   /// 가장 최근 결과가 있는 레이스 1개(홈 카드용). 없거나 실패하면 null.
-  Future<LatestRaceResult?> fetchLatest({int season});
+  Future<LatestRaceResult?> fetchLatest({int? season});
 
   /// 완료된 모든 라운드의 결과. 상세 페이지의 최근 결과와 순위 흐름용.
-  Future<SeasonRaceResults?> fetchSeasonResults({int season});
+  Future<SeasonRaceResults?> fetchSeasonResults({int? season});
 }
 
 /// 실서버 구현(앱 기본값). origin 은 뉴스/순위와 같은 Vercel 도메인
@@ -125,8 +127,11 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
   @override
   Future<RaceResultData?> fetchResult({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async {
+    // 시즌을 따로 주지 않으면 그랑프리가 속한 시즌으로 묻는다(지난 시즌 GP 상세).
+    final known = getRaceById(raceId);
+    season ??= known == null ? resultsSeason() : raceSeason(known);
     if (client == null && baseUrl == kNewsApiBaseUrl) {
       final body = await _loadSharedBody(season);
       return body == null ? null : parseRaceResultJson(body, raceId: raceId);
@@ -157,8 +162,11 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
   @override
   Future<List<SessionResultData>?> fetchSessionResults({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async {
+    // 시즌을 따로 주지 않으면 그랑프리가 속한 시즌으로 묻는다(지난 시즌 GP 상세).
+    final known = getRaceById(raceId);
+    season ??= known == null ? resultsSeason() : raceSeason(known);
     if (client == null && baseUrl == kNewsApiBaseUrl) {
       final body = await _loadSharedBody(season);
       return body == null
@@ -187,7 +195,8 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
   }
 
   @override
-  Future<LatestRaceResult?> fetchLatest({int season = 2026}) async {
+  Future<LatestRaceResult?> fetchLatest({int? season}) async {
+    season ??= resultsSeason();
     if (client == null && baseUrl == kNewsApiBaseUrl) {
       final body = await _loadSharedBody(season);
       return body == null ? null : parseLatestRaceResultJson(body);
@@ -212,7 +221,8 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
   }
 
   @override
-  Future<SeasonRaceResults?> fetchSeasonResults({int season = 2026}) async {
+  Future<SeasonRaceResults?> fetchSeasonResults({int? season}) async {
+    season ??= resultsSeason();
     if (client == null && baseUrl == kNewsApiBaseUrl) {
       final body = await _loadSharedBody(season);
       return body == null ? null : parseSeasonRaceResultsJson(body);

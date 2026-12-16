@@ -1,4 +1,5 @@
 import '../data/races.dart';
+import '../data/season.dart';
 import '../models/race.dart';
 import '../models/race_result.dart';
 import '../models/standing.dart';
@@ -212,10 +213,12 @@ SeasonRecap buildSeasonRecap({
   required List<ConstructorStanding> constructorStandings,
   String? driverKo,
   String? teamKo,
-  int season = 2026,
+  int season = kRecapSeason,
 }) {
   final raceIds = _completedRaceIds(results);
-  final totalRounds = races.where((race) => !race.isCancelled).length;
+  final totalRounds = racesOfSeason(
+    season,
+  ).where((race) => !race.isCancelled).length;
   return SeasonRecap(
     season: season,
     completedRounds: raceIds.length,
@@ -343,7 +346,9 @@ DriverRecap? _buildDriverRecap(
   // 타이틀이 수학적으로 확정됐는지. 최종전 전에 1위라고 "챔피언"이라 부르면 틀린
   // 말이 될 수 있다 — 남은 라운드에서 딸 수 있는 최대 점수(레이스 25 + 스프린트 8)
   // 보다 2위와의 차이가 커야 확정으로 본다.
-  final totalRounds = races.where((race) => !race.isCancelled).length;
+  final totalRounds = racesOfSeason(
+    kRecapSeason,
+  ).where((race) => !race.isCancelled).length;
   final remaining = totalRounds - raceIds.length;
   num? runnerUpPoints;
   for (final row in standings) {

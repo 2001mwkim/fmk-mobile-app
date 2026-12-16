@@ -7,6 +7,7 @@ import 'package:home_widget/home_widget.dart';
 import '../data/country_flags.dart';
 import '../data/drivers.dart';
 import '../data/races.dart';
+import '../data/season.dart';
 import '../data/standings.dart' as static_standings;
 import '../data/team_colors.dart';
 import '../data/teams.dart';
@@ -1180,7 +1181,10 @@ String buildFmkWidgetScheduleCalendar({Iterable<Race>? raceList}) {
 /// highlightIndex는 아직 시작 전인 첫 세션(1-based, 없으면 0).
 ({Race race, List<FmkHomeWidgetSessionRow> rows, int highlightIndex})
 _nextRaceSchedule(DateTime now) {
-  final race = getNextRace(now);
+  // 시즌이 끝나면 다음 시즌 개막전을 그린다(세션 시간 미정이라 행은 비어 있고
+  // 위젯은 GP 이름·라운드·날짜만 보여준다). 끝난 마지막 그랑프리를 'NEXT RACE'
+  // 로 계속 띄우지 않기 위함. 개막전 정보도 없으면 예전처럼 마지막 그랑프리.
+  final race = getUpcomingRace(now) ?? nextSeasonOpener ?? getNextRace(now);
   final sessions = race.sessions.take(5).toList();
   var highlightIndex = 0;
   final rows = <FmkHomeWidgetSessionRow>[];
@@ -1234,7 +1238,8 @@ FmkHomeWidgetPayload _buildDefaultPayload(DateTime now) {
 /// 행(KST)과 같은 출처여야 날짜가 서로 어긋나지 않는다.
 @visibleForTesting
 String fmkScheduleDateRange(Race race) {
-  if (race.sessions.isEmpty) return '';
+  // 세션 시간이 아직 없는 그랑프리(다음 시즌 개막전)는 발표된 주말 날짜를 쓴다.
+  if (race.sessions.isEmpty) return raceDateRangeLabel(race);
   final first = _toKst(getSessionDate(race, race.sessions.first));
   final last = _toKst(getSessionDate(race, race.sessions.last));
   final start = '${first.month}월 ${first.day}일';

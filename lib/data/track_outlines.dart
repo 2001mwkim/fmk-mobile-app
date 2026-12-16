@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import 'races.dart';
+
 /// 라이브 트랙맵의 서킷 외곽선(2026-10).
 ///
 /// 기존 `assets/circuits` SVG 는 F1 좌표계와 축척·방향이 달라 차량 좌표를 얹을
@@ -69,7 +71,8 @@ class TrackOutlineRepository {
   static Future<TrackOutline?> forRace(String? raceId) async {
     if (raceId == null || raceId.isEmpty) return null;
     final all = _cache ?? await (_loading ??= _load());
-    return all[raceId];
+    // 같은 서킷의 이후 시즌 그랑프리는 처음 만든 외곽선을 이어 쓴다.
+    return all[raceId] ?? all[circuitDataKey(raceId)];
   }
 
   static Future<Map<String, TrackOutline>> _load() async {

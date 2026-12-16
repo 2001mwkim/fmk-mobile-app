@@ -1,4 +1,6 @@
 import '../models/gp_guide.dart';
+import 'race_results.dart';
+import 'races.dart';
 
 /// 그랑프리별 관전 가이드 정적 데이터 (raceId 키).
 ///
@@ -366,4 +368,32 @@ const Map<String, GpGuide> gpGuideByRaceId = {
   ),
 };
 
-GpGuide? getGpGuide(String raceId) => gpGuideByRaceId[raceId];
+/// 같은 서킷의 이후 시즌 그랑프리는 [circuitDataKey] 로 위 항목을 이어 쓴다.
+/// 그대로 쓰면 틀리는 두 가지만 고친다: 타이어는 시즌마다 새로 발표되므로 비우고
+/// (원격 `tyres.json` 이 채운다), 최근 우승자 맨 앞에 그 사이 열린 대회의 우승자를
+/// 번들 결과에서 찾아 넣는다. 랩 레코드는 2025 시즌 종료 기준 그대로다.
+GpGuide? getGpGuide(String raceId) {
+  final own = gpGuideByRaceId[raceId];
+  if (own != null) return own;
+  final key = circuitDataKey(raceId);
+  final base = gpGuideByRaceId[key];
+  if (base == null) return null;
+  final baseRace = getRaceById(key);
+  final winner = getRaceResults(key)
+      ?.where((entry) => entry.position == 1)
+      .firstOrNull;
+  return GpGuide(
+    lapRecord: base.lapRecord,
+    recentWinners: [
+      if (baseRace != null && winner != null)
+        GpWinner(
+          year: raceSeason(baseRace),
+          driverKo: winner.driverKo,
+          teamKo: winner.teamKo,
+        ),
+      ...base.recentWinners,
+    ].take(3).toList(growable: false),
+    traits: base.traits,
+    watchPoints: base.watchPoints,
+  );
+}

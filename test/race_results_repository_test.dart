@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fmk_app/data/race_results.dart';
 import 'package:fmk_app/data/races.dart';
 import 'package:fmk_app/models/race.dart';
+import 'package:fmk_app/models/race_session.dart';
 import 'package:fmk_app/screens/race_detail_screen.dart';
 import 'package:fmk_app/services/race_results_repository.dart';
 import 'package:fmk_app/theme/app_theme.dart';
@@ -208,13 +209,45 @@ void main() {
 
   // ---- 상세 화면 위젯 테스트 ----
 
-  // 종료됐지만 번들 정적 결과가 없는 레이스(현재 "준비 중"으로 보이는 케이스).
-  Race endedRaceWithoutStaticResults() => races.firstWhere(
-    (r) =>
-        getRaceStatus(r) == RaceStatus.ended &&
-        !r.isCancelled &&
-        getRaceResults(r.id) == null,
-  );
+  // 종료됐지만 번들 정적 결과가 없는 레이스("준비 중"으로 보이는 케이스).
+  // 2026 전 경기 결과를 번들에 채운 뒤로는 일정 데이터에 그런 레이스가 없어서
+  // (다음 시즌 초반에 다시 생긴다) 테스트용 레이스를 직접 만든다.
+  Race endedRaceWithoutStaticResults() {
+    const race = Race(
+      id: 'test-ended-without-results',
+      round: 99,
+      nameKo: '테스트 그랑프리',
+      nameEn: 'Test Grand Prix',
+      countryKo: '영국',
+      cityKo: '실버스톤',
+      circuitKo: '실버스톤 서킷',
+      startDate: '2026-03-06',
+      endDate: '2026-03-08',
+      hasSprint: false,
+      status: RaceStatus.ended,
+      sessions: [
+        RaceSession(
+          id: 'qualifying',
+          label: '퀄리파잉',
+          fullLabel: '퀄리파잉',
+          date: '3.7 토',
+          time: '23:00',
+          fullDateTime: '3월 7일 토요일 23:00',
+        ),
+        RaceSession(
+          id: 'race',
+          label: '레이스',
+          fullLabel: '레이스',
+          date: '3.8 일',
+          time: '23:00',
+          fullDateTime: '3월 8일 일요일 23:00',
+        ),
+      ],
+    );
+    expect(getRaceResults(race.id), isNull);
+    expect(getRaceStatus(race), RaceStatus.ended);
+    return race;
+  }
 
   Future<void> pumpDetail(
     WidgetTester tester,
@@ -351,13 +384,13 @@ class _FakeRaceResultsRepository implements RaceResultsRepository {
   @override
   Future<RaceResultData?> fetchResult({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async => data;
 
   @override
   Future<List<SessionResultData>?> fetchSessionResults({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async {
     if (sessions != null) return sessions;
     if (data == null) return null;
@@ -365,10 +398,10 @@ class _FakeRaceResultsRepository implements RaceResultsRepository {
   }
 
   @override
-  Future<LatestRaceResult?> fetchLatest({int season = 2026}) async => null;
+  Future<LatestRaceResult?> fetchLatest({int? season}) async => null;
 
   @override
-  Future<SeasonRaceResults?> fetchSeasonResults({int season = 2026}) async =>
+  Future<SeasonRaceResults?> fetchSeasonResults({int? season}) async =>
       null;
 }
 
@@ -376,20 +409,20 @@ class _ThrowingRaceResultsRepository implements RaceResultsRepository {
   @override
   Future<RaceResultData?> fetchResult({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async => throw Exception('boom');
 
   @override
   Future<List<SessionResultData>?> fetchSessionResults({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async => throw Exception('boom');
 
   @override
-  Future<LatestRaceResult?> fetchLatest({int season = 2026}) async =>
+  Future<LatestRaceResult?> fetchLatest({int? season}) async =>
       throw Exception('boom');
 
   @override
-  Future<SeasonRaceResults?> fetchSeasonResults({int season = 2026}) async =>
+  Future<SeasonRaceResults?> fetchSeasonResults({int? season}) async =>
       throw Exception('boom');
 }

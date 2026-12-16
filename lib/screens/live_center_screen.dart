@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/races.dart';
+import '../data/season.dart';
 import '../models/broadcast_sync.dart';
 import '../models/live_session.dart';
 import '../models/race_control_ko.dart';
@@ -477,8 +478,23 @@ class _OfflineCenter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final race = getNextRace(now);
-    final session = getNextSession(race, now);
+    // 시즌이 끝나면 끝난 마지막 그랑프리를 '다음 라이브'라 부르지 않고 다음
+    // 시즌 개막전을 알린다. 트랙맵 자리는 마지막 서킷을 그대로 둔다(개막전
+    // 외곽선은 그 GP 첫 세션 뒤에야 생긴다).
+    final upcoming = getUpcomingRace(now);
+    final opener = upcoming == null ? nextSeasonOpener : null;
+    final race = upcoming ?? getNextRace(now);
+    final session = upcoming == null ? null : getNextSession(race, now);
+    final title = upcoming != null
+        ? '${race.nameKo} · ${session?.fullLabel ?? '일정 준비 중'}'
+        : opener != null
+        ? '$nextSeason 개막전 · ${opener.nameKo}'
+        : '$kSeason 시즌이 끝났어요';
+    final subtitle = upcoming != null
+        ? (session == null ? null : '${session.date} ${session.time} KST')
+        : opener != null
+        ? raceDateRangeLabel(opener)
+        : null;
     // 비라이브에도 라이브 때 나타날 카드들을 빈 상태(안내 문구 + '—')로
     // 유지한다 — 처음 들어온 사용자가 "세션 중에 여기서 뭘 보게 되는지"를
     // 화면 구조만으로 알 수 있게(숨기면 결과 다시보기 화면처럼 보인다).
@@ -488,14 +504,17 @@ class _OfflineCenter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              _StatusPill(label: '다음 라이브', color: AppColors.blueSoft),
+              _StatusPill(
+                label: upcoming == null ? '시즌 종료' : '다음 라이브',
+                color: AppColors.blueSoft,
+              ),
               const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${race.nameKo} · ${session?.fullLabel ?? '일정 준비 중'}',
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -504,10 +523,10 @@ class _OfflineCenter extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    if (session != null) ...[
+                    if (subtitle != null) ...[
                       const SizedBox(height: 3),
                       Text(
-                        '${session.date} ${session.time} KST',
+                        subtitle,
                         style: TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 10,

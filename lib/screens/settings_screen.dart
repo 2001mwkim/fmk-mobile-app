@@ -5,11 +5,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_version.dart';
 import '../data/races.dart' as race_data;
+import '../data/season.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/home_season_recap_card.dart';
 import '../widgets/my_picks_card.dart';
 import '../services/live_activity_service.dart';
 import '../services/live_session_controller.dart';
@@ -58,6 +60,12 @@ class SettingsScreen extends StatelessWidget {
             // fmkwidget://mypicks 가 이 화면을 연다(app.dart). 세션 알림은 홈
             // 헤더의 알림 버튼 → NotificationSettingsScreen 으로 이동했다.
             const _Section(title: 'MY PICKS', child: MyPicksCard()),
+            // 홈의 리캡 카드는 다음 시즌 개막과 함께 내려가므로 여기에 상시
+            // 진입점을 둔다(isSeasonRecapAvailable 주석 참고).
+            if (isSeasonRecapAvailable(DateTime.now())) ...const [
+              SizedBox(height: 20),
+              _Section(title: '시즌 리캡', child: _SeasonRecapEntryCard()),
+            ],
             const SizedBox(height: 20),
             const _Section(title: '테마', child: _AppThemeCard()),
             const SizedBox(height: 20),
@@ -853,8 +861,30 @@ class _FmkCard extends StatelessWidget {
   }
 }
 
+class _SeasonRecapEntryCard extends StatelessWidget {
+  const _SeasonRecapEntryCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: _LinkRow(
+        key: const ValueKey('settings-season-recap'),
+        title: '$kRecapSeason 시즌 리캡',
+        subtitle: '나의 $kRecapSeason 시즌 다시 보기',
+        onTap: () => openSeasonRecap(context),
+      ),
+    );
+  }
+}
+
 class _LinkRow extends StatelessWidget {
-  const _LinkRow({required this.title, required this.onTap, this.subtitle});
+  const _LinkRow({
+    super.key,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+  });
 
   final String title;
   final String? subtitle;

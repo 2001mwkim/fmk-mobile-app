@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmk_app/app.dart';
+import 'package:fmk_app/data/season.dart';
 import 'package:fmk_app/screens/settings_screen.dart';
 
 void main() {
@@ -23,14 +24,19 @@ void main() {
     expect(
       find.text('다음 그랑프리').evaluate().isNotEmpty ||
           find.text('이번 주말').evaluate().isNotEmpty ||
-          find.text('시즌 종료').evaluate().isNotEmpty,
+          // 시즌이 끝난 뒤(12월~개막 전)에는 시즌 종료 히어로.
+          find.text('$kSeason 시즌 종료').evaluate().isNotEmpty,
       isTrue,
     );
     // 주말 일정은 히어로 카드에 통합됨(별도 '이번 주말 일정' 카드 제거).
     expect(find.text('이번 주말 일정'), findsNothing);
     expect(find.text('한국 시간 (KST) 기준'), findsNothing);
     // 홈 하단: 챔피언십 순위 미리보기(드라이버·컨스트럭터) + 빠른 설정.
-    expect(find.text('챔피언십 순위'), findsOneWidget);
+    expect(
+      find.text('챔피언십 순위').evaluate().isNotEmpty ||
+          find.textContaining('최종 순위').evaluate().isNotEmpty,
+      isTrue,
+    );
     expect(find.text('드라이버'), findsWidgets);
     expect(find.text('컨스트럭터'), findsWidgets);
     expect(find.text('위젯 추가'), findsOneWidget);
@@ -44,9 +50,14 @@ void main() {
     expect(find.text('진행중'), findsWidgets);
     expect(find.text('종료'), findsWidgets);
 
-    // 시점에 따라 목록 카드에도 '종료' 배지가 보이므로, 맨 위 필터 버튼을 집는다.
-    await tester.tap(find.text('종료').first);
+    // 지난 시즌으로 넘겨 끝난 그랑프리의 상세(결과 포함)를 연다 — 현재 시즌은
+    // 실제 시계에 따라 끝난 그랑프리가 없을 수 있다.
+    expect(find.text('$kSeason SEASON'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('calendar-season-toggle')));
     await tester.pumpAndSettle();
+    expect(find.text('${kSeason - 1} SEASON'), findsOneWidget);
+    expect(find.text('${kSeason - 1} 시즌 그랑프리'), findsOneWidget);
+    expect(find.text('다가오는 그랑프리'), findsNothing);
     await tester.tap(find.text('호주 그랑프리'));
     await tester.pumpAndSettle();
     expect(find.text('일정으로'), findsOneWidget);
@@ -79,7 +90,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('직관'), findsNothing);
     expect(find.text('라이브 센터'), findsOneWidget);
-    expect(find.text('다음 라이브'), findsOneWidget);
+    // 시즌이 끝난 뒤에는 '다음 라이브' 대신 '시즌 종료' + 다음 시즌 개막전.
+    expect(
+      find.text('다음 라이브').evaluate().isNotEmpty ||
+          find.text('시즌 종료').evaluate().isNotEmpty,
+      isTrue,
+    );
     // 비라이브에도 실시간 순위/날씨/레이스 컨트롤의 정보 구조를 유지한다.
     expect(find.text('실시간 순위'), findsOneWidget);
     expect(find.text('트랙 & 날씨'), findsOneWidget);

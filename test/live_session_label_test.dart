@@ -40,25 +40,25 @@ void main() {
   });
 
   group('liveEndedResultVisibleUntil / isLiveSnapshotDisplayable', () {
-    // 영국 GP(스프린트 주말): 스프린트 종료(2026-07-04 20:30 KST) 후 다음 세션은
-    // 퀄리파잉(2026-07-05 00:00 KST = 07-04 15:00Z).
-    final sprintEndedAt = DateTime.parse('2026-07-04T11:30:11Z');
+    // 영국 GP(스프린트 주말): 스프린트 종료(2027-07-03 20:30 KST) 후 다음 세션은
+    // 퀄리파잉(2027-07-04 00:00 KST = 07-04 15:00Z).
+    final sprintEndedAt = DateTime.parse('2027-07-03T11:30:11Z');
 
     test('keeps result until 30min before the next session', () {
       final until = liveEndedResultVisibleUntil(
-        raceId: 'great-britain-2026',
+        raceId: 'great-britain-2027',
         raceName: 'British Grand Prix',
         endedAt: sprintEndedAt,
       );
       // 퀄리 시작 07-04 15:00Z 의 30분 전 = 14:30Z.
-      expect(until, DateTime.parse('2026-07-04T14:30:00Z'));
+      expect(until, DateTime.parse('2027-07-03T14:30:00Z'));
     });
 
     test('final race stays for one hour after it ends', () {
-      // 레이스 시작 2026-07-05 23:00 KST(=14:00Z) + 180분 => 17:00Z 종료.
-      final raceEndedAt = DateTime.parse('2026-07-05T17:00:00Z');
+      // 레이스 시작 2027-07-04 23:00 KST(=14:00Z) + 180분 => 17:00Z 종료.
+      final raceEndedAt = DateTime.parse('2027-07-04T17:00:00Z');
       final until = liveEndedResultVisibleUntil(
-        raceId: 'great-britain-2026',
+        raceId: 'great-britain-2027',
         endedAt: raceEndedAt,
       );
       expect(until, raceEndedAt.add(const Duration(hours: 1)));
@@ -73,7 +73,7 @@ void main() {
         );
         expect(
           liveEndedResultVisibleUntil(
-            raceId: 'great-britain-2026',
+            raceId: 'great-britain-2027',
             endedAt: null,
           ),
           isNull,
@@ -85,7 +85,7 @@ void main() {
       final snapshot = LiveSessionSnapshot(
         status: LiveSessionStatus.ended,
         updatedAt: '',
-        raceId: 'great-britain-2026',
+        raceId: 'great-britain-2027',
         raceName: 'British Grand Prix',
         endedAt: sprintEndedAt,
       );
@@ -94,7 +94,7 @@ void main() {
       expect(
         isLiveSnapshotDisplayable(
           snapshot,
-          DateTime.parse('2026-07-04T13:00:00Z'),
+          DateTime.parse('2027-07-03T13:00:00Z'),
         ),
         isTrue,
       );
@@ -102,7 +102,7 @@ void main() {
       expect(
         isLiveSnapshotDisplayable(
           snapshot,
-          DateTime.parse('2026-07-04T14:45:00Z'),
+          DateTime.parse('2027-07-03T14:45:00Z'),
         ),
         isFalse,
       );
@@ -114,18 +114,18 @@ void main() {
         final snapshot = LiveSessionSnapshot(
           status: LiveSessionStatus.ended,
           updatedAt: '',
-          raceId: 'great-britain-2026',
+          raceId: 'great-britain-2027',
           raceName: 'British Grand Prix',
           sessionType: 'Qualifying',
           sessionName: 'Qualifying',
-          endedAt: DateTime.parse('2026-07-04T15:18:00Z'),
+          endedAt: DateTime.parse('2027-07-03T15:18:00Z'),
         );
 
-        final duringQ2 = DateTime.parse('2026-07-04T15:20:00Z');
+        final duringQ2 = DateTime.parse('2027-07-03T15:20:00Z');
         expect(isLiveSnapshotSessionActive(snapshot, duringQ2), isTrue);
         expect(isLiveSnapshotDisplayable(snapshot, duringQ2), isTrue);
 
-        final afterQualifyingWindow = DateTime.parse('2026-07-04T16:01:00Z');
+        final afterQualifyingWindow = DateTime.parse('2027-07-03T16:01:00Z');
         expect(
           isLiveSnapshotSessionActive(snapshot, afterQualifyingWindow),
           isFalse,
@@ -144,7 +144,7 @@ void main() {
         final snapshot = LiveSessionSnapshot(
           status: LiveSessionStatus.ended,
           updatedAt: '',
-          raceId: 'great-britain-2026',
+          raceId: 'great-britain-2027',
           raceName: 'British Grand Prix',
           sessionType: 'Qualifying',
           sessionName: 'Qualifying',
@@ -154,7 +154,7 @@ void main() {
         expect(
           isLiveSnapshotDisplayable(
             snapshot,
-            DateTime.parse('2026-07-04T17:00:00Z'),
+            DateTime.parse('2027-07-03T17:00:00Z'),
           ),
           isTrue,
         );
@@ -162,7 +162,7 @@ void main() {
         expect(
           isLiveSnapshotDisplayable(
             snapshot,
-            DateTime.parse('2026-07-05T13:45:00Z'),
+            DateTime.parse('2027-07-04T13:45:00Z'),
           ),
           isFalse,
         );
@@ -178,7 +178,7 @@ void main() {
         expect(
           isLiveSnapshotDisplayable(
             unresolvable,
-            DateTime.parse('2026-07-04T17:00:00Z'),
+            DateTime.parse('2027-07-03T17:00:00Z'),
           ),
           isFalse,
         );

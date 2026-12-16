@@ -12,6 +12,7 @@ import '../data/circuit_info.dart';
 import '../data/drivers.dart';
 import '../data/race_photos.dart';
 import '../data/races.dart';
+import '../data/season.dart';
 import '../data/standing_profiles.dart';
 import '../data/team_colors.dart';
 import '../data/teams.dart';
@@ -133,8 +134,14 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
   Future<void> _load() async {
     setState(() => _state = _LoadState.loading);
     final picks = await _picks.load();
-    final results = await widget.resultsRepository.fetchSeasonResults();
-    final standings = await widget.standingsRepository.fetchLatest();
+    final results = await widget.resultsRepository.fetchSeasonResults(
+      season: kRecapSeason,
+    );
+    // 서버 순위가 다음 시즌으로 넘어간 뒤에는 번들된 최종 순위를 쓴다(null →
+    // 아래에서 정적 순위로 폴백) — 리캡에 새 시즌 순위가 섞이면 안 된다.
+    final standings = resultsSeason() == kRecapSeason
+        ? await widget.standingsRepository.fetchLatest()
+        : null;
     if (!mounted) return;
     _drivers = standings?.driverStandings ?? const [];
     if (results == null || results.raceResultsByRaceId.isEmpty) {

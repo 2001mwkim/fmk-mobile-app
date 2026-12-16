@@ -231,19 +231,19 @@ class _OfflineRaceResultsRepository implements RaceResultsRepository {
   @override
   Future<RaceResultData?> fetchResult({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async => null;
 
   @override
   Future<List<SessionResultData>?> fetchSessionResults({
     required String raceId,
-    int season = 2026,
+    int? season,
   }) async => null;
 
   @override
-  Future<LatestRaceResult?> fetchLatest({int season = 2026}) async => null;
+  Future<LatestRaceResult?> fetchLatest({int? season}) async => null;
 
   @override
-  Future<SeasonRaceResults?> fetchSeasonResults({int season = 2026}) async =>
+  Future<SeasonRaceResults?> fetchSeasonResults({int? season}) async =>
       null;
 }

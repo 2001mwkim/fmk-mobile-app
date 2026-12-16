@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'race_detail_screen.dart';
 import 'settings_screen.dart';
 import '../data/races.dart';
+import '../data/season.dart';
 import '../models/live_session.dart';
 import '../models/race.dart';
 import '../models/race_session.dart';
@@ -77,15 +78,18 @@ class _SeasonHomeContent extends StatelessWidget {
   /// 스케줄 기준 다음 그랑프리. 다만 라이브 데이터가 레이스의 실제 종료를
   /// 알려주면(스케줄 종료 창보다 일찍 체커기), 그 시점부터 다음 그랑프리로
   /// 넘어간다 — 끝난 레이스를 '진행중'으로 계속 보여주지 않기 위함.
-  Race _effectiveNextRace(DateTime now, LiveSessionSnapshot? liveSnapshot) {
-    final race = getNextRace(now);
+  ///
+  /// 시즌의 마지막 그랑프리까지 끝났으면 null — 히어로가 시즌 종료 카드로 바뀐다.
+  Race? _effectiveNextRace(DateTime now, LiveSessionSnapshot? liveSnapshot) {
+    final race = getUpcomingRace(now);
+    if (race == null) return null;
     if (liveSnapshot == null ||
         !liveSnapshotMarksRaceEnded(liveSnapshot, race, now)) {
       return race;
     }
     final weekendEnd = getRaceWeekendEndDate(race);
     if (weekendEnd == null) return race;
-    return getNextRace(weekendEnd);
+    return getUpcomingRace(weekendEnd);
   }
 
   @override
@@ -118,7 +122,9 @@ class _SeasonHomeContent extends StatelessWidget {
               final liveSnapshot = liveSnapshotOverride ?? snapshot;
               final liveStale = liveSnapshotOverride == null && isStale;
               final nextRace = _effectiveNextRace(now, liveSnapshot);
-              final nextSession = getNextSession(nextRace, now);
+              final nextSession = nextRace == null
+                  ? null
+                  : getNextSession(nextRace, now);
               // 라이브/최근 세션 카드가 실제로 그려지는지(=Top 3 확보) 미리 판단해
               // 히어로 카드와의 상단 간격을 조건부로만 넣는다(빈 카드면 여백 없음).
               final showLiveCard =
@@ -128,14 +134,17 @@ class _SeasonHomeContent extends StatelessWidget {
                 children: [
                   // 시즌 끝~다음 개막 전에만 뜨는 연말 리캡 진입점(그 밖엔 빈 위젯).
                   HomeSeasonRecapCard(now: now),
-                  _NextRaceCard(
-                    race: nextRace,
-                    session: nextSession,
-                    now: now,
-                    // nowOverride(테스트) 주입 시 카운트다운 타이머를 멈춰
-                    // 시각을 결정적으로 만든다.
-                    ticking: nowOverride == null,
-                  ),
+                  if (nextRace == null)
+                    _SeasonEndedCard(now: now)
+                  else
+                    _NextRaceCard(
+                      race: nextRace,
+                      session: nextSession,
+                      now: now,
+                      // nowOverride(테스트) 주입 시 카운트다운 타이머를 멈춰
+                      // 시각을 결정적으로 만든다.
+                      ticking: nowOverride == null,
+                    ),
                   if (showLiveCard) const SizedBox(height: 12),
                   HomeLiveTopThreeCard(
                     snapshot: liveSnapshot,
@@ -155,6 +164,7 @@ class _SeasonHomeContent extends StatelessWidget {
                   ),
                   // 챔피언십 TOP 3 — 순위 탭과 같은 데이터의 미리보기.
                   HomeStandingsCard(
+                    now: now,
                     repository: standingsRepository,
                     onOpenStandings: onOpenStandings,
                   ),
@@ -348,6 +358,104 @@ class _NextRaceCard extends StatelessWidget {
               now: now,
               isNext: s.id == nextSession?.id,
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 시즌이 끝난 뒤의 히어로. 끝난 마지막 그랑프리를 '다음 그랑프리'로 계속
+/// 보여주는 대신(2026-12 제보: 카드가 비어 보임) 다음 시즌 개막까지 남은 날을
+/// 주인공으로 둔다. 개막전은 세션 시간이 미정이라 상세 화면으로 보내지 않는다.
+class _SeasonEndedCard extends StatelessWidget {
+  const _SeasonEndedCard({required this.now});
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = heroSecondaryText();
+    final opener = nextSeasonOpener;
+    final days = daysUntilNextSeason(now);
+
+    return HeroCard(
+      key: const ValueKey('home-season-ended'),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      ambientCountryKo: opener?.countryKo,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$kSeason 시즌 종료',
+            style: AppType.subhead.copyWith(color: muted),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '$nextSeason 시즌 개막까지',
+            style: AppType.title.copyWith(color: AppColors.white),
+          ),
+          if (opener == null || days == null) ...[
+            const SizedBox(height: 8),
+            Text(
+              '다음 시즌 일정이 확정되면 여기에 표시돼요.',
+              style: AppType.body.copyWith(color: muted),
+            ),
+          ] else ...[
+            const SizedBox(height: 18),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox(
+                  width: 132,
+                  child: _CountdownTile(value: '$days', unit: '일'),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '개막전',
+                        style: AppType.caption.copyWith(color: muted),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: FlagIcon(
+                              countryKo: opener.countryKo,
+                              size: 18,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              opener.nameKo,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppType.headline.copyWith(
+                                color: AppColors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${raceDateRangeLabel(opener)} · ${opener.cityKo}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.subhead.copyWith(
+                          color: muted,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

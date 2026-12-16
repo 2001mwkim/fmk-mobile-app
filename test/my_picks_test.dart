@@ -224,6 +224,13 @@ void main() {
       // 미설정 상태에서는 해제 버튼이 없다.
       expect(find.byKey(const ValueKey('my-pick-clear')), findsNothing);
 
+      // 선택기 순서는 번들 순위를 따른다 — 화면 밖일 수 있어 먼저 끌어온다.
+      await tester.dragUntilVisible(
+        find.byKey(const ValueKey('pick-driver-LEC')),
+        find.byType(GridView),
+        const Offset(0, -120),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pick-driver-LEC')));
       await tester.pumpAndSettle();
 

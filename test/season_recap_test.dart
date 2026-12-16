@@ -98,7 +98,7 @@ class _FakeResults implements RaceResultsRepository {
   final SeasonRaceResults? season;
 
   @override
-  Future<SeasonRaceResults?> fetchSeasonResults({int season = 2026}) async =>
+  Future<SeasonRaceResults?> fetchSeasonResults({int? season}) async =>
       this.season;
 
   @override
@@ -546,7 +546,19 @@ void main() {
     expect(isSeasonRecapVisible(DateTime(2026, 11, 30)), isFalse);
     expect(isSeasonRecapVisible(DateTime(2026, 12, 3)), isTrue);
     expect(isSeasonRecapVisible(DateTime(2027, 2, 28)), isTrue);
-    expect(isSeasonRecapVisible(DateTime(2027, 3, 1)), isFalse);
+    // 끝은 날짜가 아니라 다음 시즌 개막 주말(2027-03-12 KST)에 묶여 있다.
+    expect(isSeasonRecapVisible(DateTime(2027, 3, 1)), isTrue);
+    expect(
+      isSeasonRecapVisible(DateTime.parse('2027-03-11T23:00:00+09:00')),
+      isTrue,
+    );
+    expect(
+      isSeasonRecapVisible(DateTime.parse('2027-03-12T00:00:00+09:00')),
+      isFalse,
+    );
+    // 홈 카드가 내려간 뒤에도 설정 화면 진입점은 남는다.
+    expect(isSeasonRecapAvailable(DateTime(2026, 11, 30)), isFalse);
+    expect(isSeasonRecapAvailable(DateTime(2027, 7, 1)), isTrue);
   });
 
   group('recap intro sheet', () {

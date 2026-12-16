@@ -151,10 +151,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('키미 안토넬리'), findsOneWidget);
-    expect(find.text('179'), findsOneWidget); // 서버 값(정적 데이터는 156)
+    expect(find.text('179'), findsOneWidget); // 서버 값(정적 데이터는 442)
     expect(find.text('▲2'), findsOneWidget);
     expect(find.text('▼1'), findsOneWidget);
-    expect(find.text('156'), findsNothing);
+    expect(find.text('442'), findsNothing);
   });
 
   testWidgets('서버 실패(null) 시 번들된 정적 순위를 그대로 보여준다', (tester) async {
@@ -167,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('키미 안토넬리'), findsOneWidget);
-    expect(find.text('156'), findsOneWidget); // 정적 데이터 유지
+    expect(find.text('442'), findsOneWidget); // 정적 데이터(2026 최종) 유지
   });
 }
 

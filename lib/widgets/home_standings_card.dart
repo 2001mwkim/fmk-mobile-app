@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/season.dart';
 import '../data/standings.dart' as static_standings;
 import '../data/team_colors.dart';
 import '../models/standing.dart';
@@ -13,7 +14,15 @@ import 'hero_card.dart' show heroSecondaryText;
 /// 순위 탭으로 이동한다. 홈은 공간이 좁아 순위 변동(▲▼)은 생략한다
 /// (전체 변동은 순위 탭에서 확인).
 class HomeStandingsCard extends StatefulWidget {
-  const HomeStandingsCard({super.key, this.repository, this.onOpenStandings});
+  const HomeStandingsCard({
+    super.key,
+    this.now,
+    this.repository,
+    this.onOpenStandings,
+  });
+
+  /// 제목을 고를 기준 시각(테스트 주입용). 시즌이 끝나면 '최종 순위'로 바뀐다.
+  final DateTime? now;
 
   /// 테스트/개발용 주입 지점. 기본값은 실서버(/api/standings).
   final StandingsRepository? repository;
@@ -74,7 +83,9 @@ class _HomeStandingsCardState extends State<HomeStandingsCard> {
                 children: [
                   Expanded(
                     child: Text(
-                      '챔피언십 순위',
+                      isStandingsFinal(widget.now)
+                          ? '${resultsSeason(widget.now)} 최종 순위'
+                          : '챔피언십 순위',
                       style: AppType.title.copyWith(
                         fontSize: 20,
                         color: AppColors.white,

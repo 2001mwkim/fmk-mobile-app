@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/flag_icon.dart';
 import '../data/races.dart';
+import '../data/season.dart';
 import '../models/race.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
@@ -28,6 +29,53 @@ enum _CalendarFilter {
   final String label;
 }
 
+class _NextSeasonNotice extends StatelessWidget {
+  const _NextSeasonNotice({required this.opener});
+
+  final Race opener;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      key: const ValueKey('calendar-next-season'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$nextSeason SEASON',
+            style: AppType.caption.copyWith(color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FlagIcon(countryKo: opener.countryKo, size: 18),
+              ),
+              Expanded(
+                child: Text(
+                  '개막전 · ${opener.nameKo}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.headline.copyWith(color: AppColors.white),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${raceDateRangeLabel(opener)} · 전체 일정은 세션 시간이 확정되면 업데이트돼요',
+            style: AppType.subhead.copyWith(
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
 
@@ -38,6 +86,18 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen> {
   _CalendarFilter _selectedFilter = _CalendarFilter.all;
 
+  /// 보고 있는 시즌. 지난 시즌은 기록 보관용이라 전부 '종료'로 나온다.
+  int _season = kSeason;
+
+  List<Race> get _races => _season == kSeason ? races : racesOfSeason(_season);
+
+  void _toggleSeason() {
+    setState(() {
+      _season = _season == kSeason ? kSeason - 1 : kSeason;
+      _selectedFilter = _CalendarFilter.all;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final visibleRaces = _filteredRaces(_selectedFilter);
@@ -46,14 +106,38 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final firstInactiveIndex = visibleRaces.indexWhere(_isInactive);
 
     final children = <Widget>[
-      const AppPageHeader(title: '시즌 캘린더', eyebrow: '2026 SEASON'),
+      AppPageHeader(
+        title: '시즌 캘린더',
+        eyebrow: '$_season SEASON',
+        // 지난 시즌 일정·결과를 지우지 않고 여기서 오갈 수 있게 한다.
+        trailing: previousSeasonRaces.isEmpty
+            ? null
+            : TextButton(
+                key: const ValueKey('calendar-season-toggle'),
+                onPressed: _toggleSeason,
+                child: Text(
+                  _season == kSeason ? '${kSeason - 1} 시즌' : '$kSeason 시즌',
+                  style: AppType.subhead.copyWith(color: AppColors.textMuted),
+                ),
+              ),
+      ),
       const SizedBox(height: 16),
+      // 시즌이 끝나면 목록이 전부 '종료'라 다음 일정이 없어 보인다 — 다음 시즌
+      // 개막전만 먼저 알리고, 전체 일정은 세션 시간이 나온 뒤 앱 업데이트로 넣는다.
+      if (_season == kSeason && isSeasonOver() && nextSeasonOpener != null) ...[
+        _NextSeasonNotice(opener: nextSeasonOpener!),
+        const SizedBox(height: 16),
+      ],
       _FilterTabs(
         selectedFilter: _selectedFilter,
         onChanged: (filter) => setState(() => _selectedFilter = filter),
       ),
       const SizedBox(height: 14),
-      _SubHeader(filter: _selectedFilter, count: visibleRaces.length),
+      _SubHeader(
+        filter: _selectedFilter,
+        count: visibleRaces.length,
+        pastSeason: _season == kSeason ? null : _season,
+      ),
       const SizedBox(height: 12),
     ];
 
@@ -110,14 +194,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   // 진행중 GP가 없을 때만 가장 가까운 예정 그랑프리를 NEXT로 강조.
   String? _nextRaceId() {
-    final hasOngoing = races.any(
+    final hasOngoing = _races.any(
       (race) =>
           !race.isCancelled && getRaceStatus(race) == RaceStatus.inProgress,
     );
     if (hasOngoing) return null;
 
     final upcoming =
-        races
+        _races
             .where(
               (race) =>
                   !race.isCancelled &&
@@ -130,18 +214,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   List<Race> _filteredRaces(_CalendarFilter filter) {
     if (filter == _CalendarFilter.all) {
-      final active = races.where((race) => !_isInactive(race)).toList()
+      final active = _races.where((race) => !_isInactive(race)).toList()
         ..sort(_byStartDateAsc);
-      final inactive = races.where(_isInactive).toList()..sort(_byStartDateAsc);
+      final inactive = _races.where(_isInactive).toList()..sort(_byStartDateAsc);
       return [...active, ...inactive];
     }
 
     if (filter == _CalendarFilter.ended) {
-      return races.where(_isInactive).toList()..sort(_byStartDateAsc);
+      return _races.where(_isInactive).toList()..sort(_byStartDateAsc);
     }
 
     // 예정 / 진행중: 취소 건은 제외하고 가까운 일정 순으로.
-    return races
+    return _races
         .where(
           (race) => !race.isCancelled && getRaceStatus(race) == filter.label,
         )
@@ -171,15 +255,22 @@ class _FilterTabs extends StatelessWidget {
 }
 
 class _SubHeader extends StatelessWidget {
-  const _SubHeader({required this.filter, required this.count});
+  const _SubHeader({
+    required this.filter,
+    required this.count,
+    this.pastSeason,
+  });
 
   final _CalendarFilter filter;
   final int count;
 
+  /// 지난 시즌을 보고 있으면 그 연도. '다가오는' 그랑프리가 없으니 제목을 바꾼다.
+  final int? pastSeason;
+
   @override
   Widget build(BuildContext context) {
     final label = filter == _CalendarFilter.all
-        ? '다가오는 그랑프리'
+        ? (pastSeason == null ? '다가오는 그랑프리' : '$pastSeason 시즌 그랑프리')
         : '${filter.label} 그랑프리';
 
     return AppSectionHeader(title: label, meta: '$count');

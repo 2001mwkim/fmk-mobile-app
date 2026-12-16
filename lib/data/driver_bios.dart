@@ -3,6 +3,7 @@
 /// 출처: F1DB v2026.18.0 (https://github.com/f1db/f1db, CC BY 4.0) —
 /// f1db-drivers / f1db-seasons-entrants-drivers(테스트 드라이버 제외 최초 출전
 /// 연도) / f1db-seasons-entrants-constructors(2026 파워유닛).
+/// 챔피언 횟수는 2026 시즌 최종 순위(F1DB v2026.23.0)까지 반영했다.
 ///
 /// 레이스마다 바뀌는 통산 기록(우승·포디움 등)은 일부러 넣지 않았다 — 앱에
 /// 고정하면 다음 릴리스까지 틀린 값이 된다. 여기 값은 시즌 중 바뀌지 않는다.
@@ -111,6 +112,8 @@ const Map<String, DriverBio> driverBiosByCode = {
     birthPlaceKo: '볼로냐, 이탈리아',
     number: 12,
     debutYear: 2025,
+    // 2026 드라이버 챔피언(최종 442점).
+    championships: 1,
   ),
   'STR': DriverBio(
     birthDate: '1998-10-29',
@@ -192,7 +195,8 @@ const Map<String, DriverBio> driverBiosByCode = {
 /// 팀 한글명(teamKo) → 프로필. 데뷔 연도는 뺐다 — F1DB 는 브랜드 기준이라
 /// 애스턴 마틴 1959·레이싱 불스 2025 처럼 팬이 아는 팀 역사와 어긋난다.
 const Map<String, TeamBio> teamBiosByKo = {
-  '메르세데스': TeamBio(powerUnitKo: '메르세데스', championships: 8),
+  // 2026 컨스트럭터 챔피언(최종 736점) 반영: 8 → 9.
+  '메르세데스': TeamBio(powerUnitKo: '메르세데스', championships: 9),
   '페라리': TeamBio(powerUnitKo: '페라리', championships: 16),
   '맥라렌': TeamBio(powerUnitKo: '메르세데스', championships: 10),
   '레드불 레이싱': TeamBio(powerUnitKo: '레드불 포드', championships: 6),

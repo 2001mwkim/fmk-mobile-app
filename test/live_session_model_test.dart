@@ -150,22 +150,22 @@ void main() {
   test('pre-start ended race snapshot does not mark the race ended', () {
     // F1 피드는 퀄리 종료 후 SessionInfo 를 미리 Race 로 전환하고 상태값은
     // 직전 세션의 Finalised 가 남아, 일요일 낮에 '레이스 ended' 스냅샷이 온다.
-    final belgium = getRaceById('belgium-2026')!;
+    final belgium = getRaceById('belgium-2027')!;
     const snapshot = LiveSessionSnapshot(
       status: LiveSessionStatus.ended,
       updatedAt: '',
-      raceId: 'belgium-2026',
+      raceId: 'belgium-2027',
       raceName: 'Belgian Grand Prix',
       sessionType: 'Race',
       sessionName: 'Race',
     );
 
     // 레이스 시작(22:00 KST) 전의 ended 는 가짜 → 다음 GP 로 넘기지 않는다.
-    final preRace = DateTime.parse('2026-07-19T15:00:00+09:00');
+    final preRace = DateTime.parse('2027-07-25T15:00:00+09:00');
     expect(liveSnapshotMarksRaceEnded(snapshot, belgium, preRace), isFalse);
 
     // 시작 후 조기 종료(스케줄 창 24:00 이전 체커기)는 여전히 인정.
-    final earlyFinish = DateTime.parse('2026-07-19T23:40:00+09:00');
+    final earlyFinish = DateTime.parse('2027-07-25T23:40:00+09:00');
     expect(liveSnapshotMarksRaceEnded(snapshot, belgium, earlyFinish), isTrue);
   });
 
@@ -173,14 +173,14 @@ void main() {
     // 레이스가 스케줄상 종료 창(시작+3시간)보다 일찍 끝난 상황.
     final snapshot = LiveSessionSnapshot(
       status: LiveSessionStatus.ended,
-      updatedAt: '2026-07-05T15:35:00.000Z',
-      raceId: 'great-britain-2026',
+      updatedAt: '2027-07-04T15:35:00.000Z',
+      raceId: 'great-britain-2027',
       raceName: '영국 그랑프리',
       sessionType: 'Race',
       sessionName: 'Race',
-      endedAt: DateTime.parse('2026-07-05T15:31:00Z'),
+      endedAt: DateTime.parse('2027-07-04T15:31:00Z'),
     );
-    final duringWindow = DateTime.parse('2026-07-06T00:40:00+09:00');
+    final duringWindow = DateTime.parse('2027-07-05T00:40:00+09:00');
 
     // 세그먼트가 없는 레이스는 ended = 실제 종료 → LIVE로 되돌리지 않는다.
     expect(isLiveSnapshotSessionActive(snapshot, duringWindow), isFalse);

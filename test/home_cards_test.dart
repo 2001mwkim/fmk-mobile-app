@@ -20,10 +20,27 @@ void main() {
   }
 
   group('HomeStandingsCard', () {
+    // 제목이 시즌 종료 여부에 따라 바뀌므로 시즌 중 시각으로 고정한다.
+    final seasonNow = DateTime.parse('2027-06-01T12:00:00+09:00');
+
+    testWidgets('개막전이 끝나기 전에는 지난 시즌 최종 순위로 부른다', (tester) async {
+      await pump(
+        tester,
+        HomeStandingsCard(
+          now: DateTime.parse('2026-12-16T12:00:00+09:00'),
+          repository: _FakeStandingsRepo(null),
+        ),
+      );
+
+      expect(find.text('2026 최종 순위'), findsOneWidget);
+      expect(find.text('챔피언십 순위'), findsNothing);
+    });
+
     testWidgets('서버 순위로 TOP 3와 변동(▲/▼)을 표시한다', (tester) async {
       await pump(
         tester,
         HomeStandingsCard(
+          now: seasonNow,
           repository: _FakeStandingsRepo(
             StandingsSnapshot(
               driverStandings: const [
@@ -83,7 +100,10 @@ void main() {
     testWidgets('서버 실패 시 번들 정적 순위를 그대로 보여준다', (tester) async {
       await pump(
         tester,
-        HomeStandingsCard(repository: _FakeStandingsRepo(null)),
+        HomeStandingsCard(
+          now: seasonNow,
+          repository: _FakeStandingsRepo(null),
+        ),
       );
 
       expect(find.text('챔피언십 순위'), findsOneWidget);
@@ -96,6 +116,7 @@ void main() {
       await pump(
         tester,
         HomeStandingsCard(
+          now: seasonNow,
           repository: _FakeStandingsRepo(null),
           onOpenStandings: () => opened = true,
         ),

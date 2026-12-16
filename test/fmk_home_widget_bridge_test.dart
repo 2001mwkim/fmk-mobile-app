@@ -66,7 +66,7 @@ void main() {
 
   test('home widget default payload shows next grand prix sessions', () {
     final payload = buildFmkHomeWidgetPayload(
-      now: DateTime.parse('2026-03-01T12:00:00+09:00'),
+      now: DateTime.parse('2027-03-01T12:00:00+09:00'),
     );
 
     expect(payload.mode, 'default');
@@ -84,16 +84,33 @@ void main() {
   });
 
   test('일정 위젯 리디자인 키: 라운드·날짜 범위·짧은 서킷 이름', () {
-    // 아부다비(12/4 – 6, 야스 마리나 서킷) 주말 직전.
+    // 아부다비(12/10 – 12, 야스 마리나 서킷) 주말 직전.
     final payload = buildFmkHomeWidgetPayload(
-      now: DateTime.parse('2026-12-02T12:00:00+09:00'),
+      now: DateTime.parse('2027-12-08T12:00:00+09:00'),
     );
-    final race = getRaceById('abu-dhabi-2026')!;
+    final race = getRaceById('abu-dhabi-2027')!;
 
     expect(payload.scheduleGpName, '아부다비 그랑프리');
     expect(payload.scheduleRound, race.round);
-    expect(payload.scheduleDateRange, '12월 4일 – 6일');
+    expect(payload.scheduleDateRange, '12월 10일 – 12일');
     expect(payload.scheduleCircuit, '야스 마리나');
+  });
+
+  test('오프시즌 일정 위젯은 끝난 최종전이 아니라 다음 시즌 개막전을 보여준다', () {
+    // 2026-12 제보: 아부다비가 끝난 뒤에도 위젯에 아부다비가 남아 있었다.
+    final payload = buildFmkHomeWidgetPayload(
+      now: DateTime.parse('2026-12-16T12:00:00+09:00'),
+    );
+
+    expect(payload.scheduleGpName, '바레인 그랑프리');
+    expect(payload.scheduleRaceId, 'bahrain-2027');
+    expect(payload.scheduleRound, 1);
+    // 날짜 범위는 세션 행과 같은 KST 기준 — 레이스가 현지 일요일 18:00,
+    // 한국 시간으로는 월요일 00:00 이라 15일까지다.
+    expect(payload.scheduleDateRange, '3월 12일 – 15일');
+    expect(payload.sessions.length, 5);
+    expect(payload.sessions.first.date, '3.12 금');
+    expect(payload.sessionHighlightIndex, 1);
   });
 
   test('일정 날짜 범위는 달이 바뀌면 두 달을 모두 적고 하루면 하루만 적는다', () {
@@ -127,7 +144,8 @@ void main() {
       '11월 29일 – 12월 1일',
     );
     expect(fmkScheduleDateRange(raceWith(['12.4 금'])), '12월 4일');
-    expect(fmkScheduleDateRange(raceWith([])), '');
+    // 세션 시간이 없는 그랑프리(다음 시즌 개막전)는 발표된 주말 날짜로 대신한다.
+    expect(fmkScheduleDateRange(raceWith([])), '11월 29일 – 12월 1일');
   });
 
   test('짧은 서킷 이름은 뜻 없는 꼬리말만 뗀다', () {
@@ -139,7 +157,7 @@ void main() {
   });
 
   test('세션이 지나면 하이라이트가 다음 세션으로 넘어간다', () {
-    final race = getNextRace(DateTime.parse('2026-03-01T12:00:00+09:00'));
+    final race = getNextRace(DateTime.parse('2027-03-01T12:00:00+09:00'));
     final firstStart = getSessionDate(race, race.sessions.first);
 
     final payload = buildFmkHomeWidgetPayload(
@@ -164,9 +182,9 @@ void main() {
         );
 
     final payload = buildFmkHomeWidgetPayload(
-      now: DateTime.parse('2026-07-10T12:00:00+09:00'),
+      now: DateTime.parse('2027-07-10T12:00:00+09:00'),
       latestResult: LatestRaceResult(
-        raceId: 'great-britain-2026',
+        raceId: 'great-britain-2027',
         data: RaceResultData(
           status: 'official',
           entries: [
@@ -210,9 +228,9 @@ void main() {
         );
 
     final payload = buildFmkHomeWidgetPayload(
-      now: DateTime.parse('2026-07-10T12:00:00+09:00'),
+      now: DateTime.parse('2027-07-10T12:00:00+09:00'),
       latestResult: LatestRaceResult(
-        raceId: 'great-britain-2026',
+        raceId: 'great-britain-2027',
         sessionType: 'QUALIFYING',
         data: RaceResultData(
           status: 'official',

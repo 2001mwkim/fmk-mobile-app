@@ -1586,7 +1586,9 @@ class _RecentWinnerList extends StatelessWidget {
   }
 }
 
-String _circuitAssetPath(String raceId) => 'assets/circuits/$raceId.svg';
+// 같은 서킷의 이후 시즌 그랑프리는 처음 만든 SVG 를 이어 쓴다(circuitDataKey).
+String _circuitAssetPath(String raceId) =>
+    'assets/circuits/${circuitDataKey(raceId)}.svg';
 
 String _formatNumber(double value) {
   var text = value.toStringAsFixed(3);
