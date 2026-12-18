@@ -288,10 +288,9 @@ class _InactiveDivider extends StatelessWidget {
         children: [
           Text(
             '종료된 그랑프리',
-            style: TextStyle(
-              fontSize: 12,
+            style: AppType.caption.copyWith(
               color: AppColors.textEnded,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(width: 10),
@@ -314,8 +313,10 @@ class _ActiveRaceCard extends StatelessWidget {
   final VoidCallback onTap;
 
   // 다음 그랑프리(NEXT)뿐 아니라 현재 진행중 그랑프리도 동일하게 강조한다.
-  bool get _emphasized =>
-      isNext || getRaceStatus(race) == RaceStatus.inProgress;
+  bool get _emphasized => isNext || _inProgress;
+
+  // 레드는 '진행 중'에만 쓴다 — 다음 그랑프리는 카드 크기와 내용으로만 강조한다.
+  bool get _inProgress => getRaceStatus(race) == RaceStatus.inProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -330,7 +331,7 @@ class _ActiveRaceCard extends StatelessWidget {
     return AppCard(
       padding: const EdgeInsets.all(18),
       onTap: onTap,
-      borderColor: AppColors.red,
+      borderColor: _inProgress ? AppColors.red : null,
       child: _content(context),
     );
   }
@@ -350,10 +351,10 @@ class _ActiveRaceCard extends StatelessWidget {
                 children: [
                   Text(
                     race.roundLabel,
-                    style: TextStyle(
-                      fontSize: 10,
+                    style: AppType.caption.copyWith(
                       color: AppColors.textEnded,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppType.tabular,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -366,11 +367,8 @@ class _ActiveRaceCard extends StatelessWidget {
                             race.nameKo,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 16,
-                              height: 1.25,
+                            style: AppType.headline.copyWith(
                               color: AppColors.white,
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -391,10 +389,10 @@ class _ActiveRaceCard extends StatelessWidget {
                 children: [
                   Text(
                     dateText,
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: AppType.subhead.copyWith(
                       color: AppColors.white,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppType.tabular,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -403,7 +401,7 @@ class _ActiveRaceCard extends StatelessWidget {
                       '${race.circuitKo} · ${race.cityKo}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: _muted),
+                      style: AppType.caption.copyWith(color: _muted),
                     ),
                   ),
                 ],
@@ -417,7 +415,7 @@ class _ActiveRaceCard extends StatelessWidget {
 
   Widget _content(BuildContext context) {
     final status = getRaceStatus(race);
-    final statusVariant = _emphasized
+    final statusVariant = _inProgress
         ? AppChipVariant.red
         : AppChipVariant.neutral;
     final dateText =
@@ -446,11 +444,9 @@ class _ActiveRaceCard extends StatelessWidget {
                       race.nameKo,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 18,
+                      style: AppType.headline.copyWith(
                         color: AppColors.white,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.3,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -468,13 +464,6 @@ class _ActiveRaceCard extends StatelessWidget {
           _RaceInfoLine(
             dateText: dateText,
             venueText: '${race.circuitKo} · ${race.cityKo}',
-            dateStyle: TextStyle(
-              fontSize: 15,
-              fontFamily: 'Pretendard',
-              color: AppColors.redSoft,
-              fontWeight: FontWeight.w800,
-              height: 1.2,
-            ),
           ),
           const SizedBox(height: 14),
           Container(
@@ -487,15 +476,14 @@ class _ActiveRaceCard extends StatelessWidget {
               children: [
                 Text(
                   '상세 일정 보기',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.redSoft,
-                    fontWeight: FontWeight.w700,
+                  style: AppType.subhead.copyWith(
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 Text(
                   '→',
-                  style: TextStyle(fontSize: 14, color: AppColors.redSoft),
+                  style: AppType.body.copyWith(color: AppColors.textMuted),
                 ),
               ],
             ),
@@ -513,15 +501,10 @@ class _ActiveRaceCard extends StatelessWidget {
 }
 
 class _RaceInfoLine extends StatelessWidget {
-  const _RaceInfoLine({
-    required this.dateText,
-    required this.venueText,
-    this.dateStyle,
-  });
+  const _RaceInfoLine({required this.dateText, required this.venueText});
 
   final String dateText;
   final String venueText;
-  final TextStyle? dateStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -531,15 +514,11 @@ class _RaceInfoLine extends StatelessWidget {
       children: [
         Text(
           dateText,
-          style:
-              dateStyle ??
-              TextStyle(
-                fontSize: 15,
-                fontFamily: 'Pretendard',
-                color: AppColors.white,
-                fontWeight: FontWeight.w800,
-                height: 1.2,
-              ),
+          style: AppType.body.copyWith(
+            color: AppColors.white,
+            fontWeight: FontWeight.w600,
+            fontFeatures: AppType.tabular,
+          ),
         ),
         const SizedBox(width: 9),
         Expanded(
@@ -547,7 +526,7 @@ class _RaceInfoLine extends StatelessWidget {
             venueText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: _muted, height: 1.2),
+            style: AppType.caption.copyWith(color: _muted),
           ),
         ),
       ],
@@ -567,15 +546,14 @@ class _CompactRaceCard extends StatelessWidget {
       opacity: 0.6,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.cardBorder,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadius.cardBorder,
           onTap: onTap,
           child: Container(
             decoration: BoxDecoration(
               color: _endedSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _faintLine),
+              borderRadius: AppRadius.cardBorder,
             ),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             child: Row(
@@ -585,11 +563,10 @@ class _CompactRaceCard extends StatelessWidget {
                     children: [
                       Text(
                         race.roundLabel,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontFamily: 'Pretendard',
+                        style: AppType.caption.copyWith(
                           color: AppColors.textEnded,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppType.tabular,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -599,11 +576,7 @@ class _CompactRaceCard extends StatelessWidget {
                           race.nameKo,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: _nameMuted,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: AppType.headline.copyWith(color: _nameMuted),
                         ),
                       ),
                     ],

@@ -127,8 +127,7 @@ class _RaceDetailScreenState extends State<RaceDetailScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Text(
                 race.isCancelled ? '그랑프리 상세 · 취소됨' : '그랑프리 상세 · R${race.round}',
-                style: TextStyle(
-                  fontSize: 11,
+                style: AppType.caption.copyWith(
                   color: _muted,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.6,
@@ -278,7 +277,7 @@ class _ShareResultButton extends StatelessWidget {
 }
 
 /// 세션별 결과 선택 탭(FP1 | 퀄리파잉 | 레이스 …). 순위 탭 토글과 같은
-/// 알약 스타일 — 활성 칩은 레드 배경.
+/// 알약 스타일 — 활성 칩은 반전(레드는 '진행 중' 전용이라 쓰지 않는다).
 class _SessionResultTabs extends StatelessWidget {
   const _SessionResultTabs({
     required this.types,
@@ -308,25 +307,18 @@ class _SessionResultTabs extends StatelessWidget {
   Widget _chip(String type) {
     final isActive = type == selected;
     return Material(
-      color: isActive ? AppColors.red : AppColors.card,
+      color: isActive ? AppColors.white : AppColors.card,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
         onTap: () => onChanged(type),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: isActive ? Colors.transparent : AppColors.hairline,
-            ),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Text(
             raceSessionTypeLabel(type),
-            style: TextStyle(
-              fontSize: 12,
-              color: isActive ? AppColors.onAccent : AppColors.textMuted,
-              fontWeight: FontWeight.w800,
+            style: AppType.caption.copyWith(
+              color: isActive ? AppColors.background : AppColors.textMuted,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -351,10 +343,6 @@ class _DetailBackButton extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.only(left: 10, right: 14),
             height: 40,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: AppColors.border),
-            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -362,10 +350,9 @@ class _DetailBackButton extends StatelessWidget {
                 SizedBox(width: 2),
                 Text(
                   '일정으로',
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: AppType.subhead.copyWith(
                     color: AppColors.white,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -383,16 +370,12 @@ class _HeroCard extends StatelessWidget {
   final Race race;
   final String status;
 
-  static const BorderRadius _radius = BorderRadius.all(Radius.circular(16));
+  static const BorderRadius _radius = AppRadius.cardBorder;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(color: AppColors.card, borderRadius: _radius),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: _radius,
-        border: Border.fromBorderSide(BorderSide(color: AppColors.border)),
-      ),
       child: ClipRRect(
         borderRadius: _radius,
         child: Column(
@@ -412,11 +395,8 @@ class _HeroCard extends StatelessWidget {
                           race.nameKo,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 20,
+                          style: AppType.title.copyWith(
                             color: AppColors.white,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.3,
                           ),
                         ),
                       ),
@@ -425,20 +405,14 @@ class _HeroCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     '${race.circuitKo} · ${race.locationLabel}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _heroSub,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    style: AppType.subhead.copyWith(color: _heroSub),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   Text(
                     '${race.startDate} – ${race.endDate}',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontFamily: 'Pretendard',
-                      color: AppColors.redSoft,
-                      fontWeight: FontWeight.w800,
+                    style: AppType.subhead.copyWith(
+                      color: AppColors.textMuted,
+                      fontFeatures: AppType.tabular,
                     ),
                   ),
                   if (race.hasSprint) ...[
@@ -525,11 +499,10 @@ class _RoundPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 11,
-          fontFamily: 'Pretendard',
+        style: AppType.caption.copyWith(
           color: AppColors.scrimPillText,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w600,
+          fontFeatures: AppType.tabular,
         ),
       ),
     );
@@ -660,11 +633,10 @@ class _DayLabel extends StatelessWidget {
 
     return Text(
       label,
-      style: TextStyle(
-        fontSize: 13,
-        fontFamily: 'Pretendard',
+      style: AppType.subhead.copyWith(
         color: _muted,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
+        fontFeatures: AppType.tabular,
       ),
     );
   }
@@ -732,6 +704,9 @@ class _SessionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final isEnded = status == SessionStatus.ended;
     final color = isHighlighted ? AppColors.white : AppColors.nameMuted;
+    // 레드는 실제로 진행 중인 세션에만 — 다음 예정 세션 강조는 무채색.
+    final isLive = status == SessionStatus.live;
+    final highlightTint = isLive ? AppColors.red : AppColors.white;
 
     Widget content = Container(
       key: isHighlighted ? const ValueKey('highlighted-session-row') : null,
@@ -739,11 +714,8 @@ class _SessionRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: isHighlighted
           ? BoxDecoration(
-              color: AppColors.red.withValues(alpha: 0.10),
-              border: Border.all(
-                color: AppColors.redSoft.withValues(alpha: 0.28),
-              ),
-              borderRadius: BorderRadius.circular(10),
+              color: highlightTint.withValues(alpha: isLive ? 0.12 : 0.07),
+              borderRadius: AppRadius.mediumBorder,
             )
           : null,
       child: Row(
@@ -753,21 +725,19 @@ class _SessionRow extends StatelessWidget {
               session.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
+              style: AppType.body.copyWith(
                 color: color,
-                fontWeight: isHighlighted ? FontWeight.w800 : FontWeight.w600,
+                fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
           ),
           const SizedBox(width: 12),
           Text(
             time,
-            style: TextStyle(
-              fontSize: 14,
-              fontFamily: 'Pretendard',
+            style: AppType.body.copyWith(
               color: isHighlighted ? AppColors.white : _muted,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
+              fontFeatures: AppType.tabular,
             ),
           ),
         ],
@@ -791,7 +761,7 @@ class _SessionRow extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isHighlighted
-                      ? AppColors.redSoft
+                      ? highlightTint
                       : AppColors.dotInactive,
                 ),
               ),
@@ -846,7 +816,7 @@ class _CircuitInfoCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '${race.circuitKo} · ${race.locationLabel}',
-            style: TextStyle(fontSize: 12, color: _muted),
+            style: AppType.caption.copyWith(color: _muted),
           ),
           if (stats.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -863,11 +833,7 @@ class _CircuitInfoCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Circuit layouts: F1DB (CC BY 4.0)',
-            style: TextStyle(
-              fontSize: 10,
-              color: AppColors.textEnded,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.caption.copyWith(color: AppColors.textEnded),
           ),
         ],
       ),
@@ -939,12 +905,9 @@ class _CircuitStatCell extends StatelessWidget {
                 stat.value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 19,
-                  fontFamily: 'Pretendard',
+                style: AppType.title.copyWith(
                   color: AppColors.white,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
+                  fontFeatures: AppType.tabular,
                 ),
               ),
             ),
@@ -952,26 +915,17 @@ class _CircuitStatCell extends StatelessWidget {
               const SizedBox(width: 3),
               Text(
                 stat.unit!,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'Pretendard',
-                  color: _muted,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: AppType.caption.copyWith(color: _muted),
               ),
             ],
           ],
         ),
-        const SizedBox(height: 3),
+        const SizedBox(height: 2),
         Text(
           stat.label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10.5,
-            color: _muted,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppType.caption.copyWith(color: _muted),
         ),
       ],
     );
@@ -1009,16 +963,15 @@ class _ResultsPlaceholder extends StatelessWidget {
         children: [
           Text(
             '결과 데이터 준비 중',
-            style: TextStyle(
-              fontSize: 14,
+            style: AppType.body.copyWith(
               color: _nameMuted,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
           SizedBox(height: 4),
           Text(
             '공식 결과가 반영되면 표시됩니다.',
-            style: TextStyle(fontSize: 12, color: _muted),
+            style: AppType.caption.copyWith(color: _muted),
           ),
         ],
       ),
@@ -1033,14 +986,13 @@ class DottedBorderBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 웹 border-dashed 근사: 실선 보더 + 어두운 표면.
+    // 웹 원본은 border-dashed 였지만 카드 테두리를 없애면서 표면 색만 남겼다.
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       decoration: BoxDecoration(
         color: _tileSurface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        borderRadius: AppRadius.mediumBorder,
       ),
       child: child,
     );
@@ -1056,11 +1008,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 13,
-        color: AppColors.white,
-        fontWeight: FontWeight.w800,
-      ),
+      style: AppType.headline.copyWith(color: AppColors.white),
     );
   }
 }
@@ -1089,33 +1037,21 @@ class _LapRecordRow extends StatelessWidget {
           children: [
             Text(
               '랩 레코드',
-              style: TextStyle(
-                fontSize: 11,
-                color: _muted,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-              ),
+              style: AppType.caption.copyWith(color: _muted),
             ),
             const SizedBox(height: 4),
             Text(
               '${record.driverKo} · ${record.year}',
-              style: TextStyle(
-                fontSize: 12,
-                color: _nameMuted,
-                fontWeight: FontWeight.w600,
-              ),
+              style: AppType.subhead.copyWith(color: _nameMuted),
             ),
           ],
         ),
         const Spacer(),
         Text(
           record.time,
-          style: const TextStyle(
-            fontSize: 22,
-            fontFamily: 'Pretendard',
+          style: AppType.title.copyWith(
             color: AppColors.timingPurple,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.4,
+            fontFeatures: AppType.tabular,
           ),
         ),
       ],
@@ -1157,11 +1093,7 @@ class _GpGuideCard extends StatelessWidget {
           label: '타이어 컴파운드',
           child: Text(
             '피렐리 발표 예정',
-            style: TextStyle(
-              fontSize: 12,
-              color: _nameMuted,
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppType.subhead.copyWith(color: _nameMuted),
           ),
         ),
       );
@@ -1236,14 +1168,9 @@ class _GuideSection extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(
-            fontSize: 11,
-            color: _muted,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
-          ),
+          style: AppType.caption.copyWith(color: _muted),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         child,
       ],
     );
@@ -1316,7 +1243,7 @@ class _TyreRing extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: const Color(0xFF07080D),
+            color: AppColors.pureBlack,
             border: Border.all(color: ringColor, width: 2.5),
             boxShadow: [
               BoxShadow(
@@ -1327,22 +1254,20 @@ class _TyreRing extends StatelessWidget {
           ),
           child: Text(
             compound,
-            style: const TextStyle(
-              fontSize: 14,
-              fontFamily: 'Pretendard',
+            style: AppType.body.copyWith(
               // 원판이 테마와 무관하게 검정(실물 타이어)이라 항상 흰색.
               color: AppColors.pureWhite,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
+              height: 1,
             ),
           ),
         ),
         const SizedBox(height: 8),
         Text(
           label,
-          style: TextStyle(
-            fontSize: 11,
+          style: AppType.caption.copyWith(
             color: labelColor,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -1432,11 +1357,7 @@ class _TraitGaugeRow extends StatelessWidget {
           width: 78,
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 12,
-              color: _nameMuted,
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppType.subhead.copyWith(color: _nameMuted),
           ),
         ),
         Expanded(
@@ -1448,15 +1369,11 @@ class _TraitGaugeRow extends StatelessWidget {
                   child: Container(
                     height: 6,
                     decoration: BoxDecoration(
-                      // 채움은 레드 계열로 강도를 표현(높을수록 진하게),
-                      // 빈 칸은 흐린 화이트 — 이전 회색조는 가시성이 낮았다.
+                      // 채움은 본문색 단색, 빈 칸은 흐린 본문색 — 대비가
+                      // 충분해 레드 없이도 칸 수가 읽힌다.
                       color: i <= level
-                          ? Color.lerp(
-                              AppColors.redSoft,
-                              AppColors.red,
-                              (level - 1) / 4,
-                            )
-                          : AppColors.white.withValues(alpha: 0.09),
+                          ? AppColors.white
+                          : AppColors.white.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -1467,15 +1384,11 @@ class _TraitGaugeRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         SizedBox(
-          width: 60,
+          width: 76,
           child: Text(
             levelText,
             textAlign: TextAlign.right,
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.white,
-              fontWeight: FontWeight.w700,
-            ),
+            style: AppType.subhead.copyWith(color: AppColors.white),
           ),
         ),
       ],
@@ -1500,15 +1413,13 @@ class _WatchPointList extends StatelessWidget {
             children: [
               // 매거진식 번호(01 02 03) — 불릿/바보다 편집물 톤이 산다.
               Padding(
-                padding: const EdgeInsets.only(top: 1),
+                padding: const EdgeInsets.only(top: 3),
                 child: Text(
                   (i + 1).toString().padLeft(2, '0'),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontFamily: 'Pretendard',
-                    color: AppColors.redSoft,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
+                  style: AppType.caption.copyWith(
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppType.tabular,
                   ),
                 ),
               ),
@@ -1516,11 +1427,9 @@ class _WatchPointList extends StatelessWidget {
               Expanded(
                 child: Text(
                   points[i],
-                  style: TextStyle(
-                    fontSize: 13.5,
+                  style: AppType.body.copyWith(
                     height: 1.5,
                     color: AppColors.white,
-                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -1550,11 +1459,9 @@ class _RecentWinnerList extends StatelessWidget {
                 width: 42,
                 child: Text(
                   '${winners[i].year}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontFamily: 'Pretendard',
+                  style: AppType.subhead.copyWith(
                     color: _muted,
-                    fontWeight: FontWeight.w700,
+                    fontFeatures: AppType.tabular,
                   ),
                 ),
               ),
@@ -1572,21 +1479,16 @@ class _RecentWinnerList extends StatelessWidget {
                   winners[i].driverKo,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
+                  style: AppType.body.copyWith(
                     color: AppColors.white,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               Text(
                 winners[i].teamKo,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: _nameMuted,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppType.subhead.copyWith(color: _nameMuted),
               ),
             ],
           ),

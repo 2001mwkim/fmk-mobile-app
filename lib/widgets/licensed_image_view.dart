@@ -91,10 +91,9 @@ class LicensedImageCreditButton extends StatelessWidget {
               SizedBox(width: 5),
               Text(
                 'PHOTO',
-                style: TextStyle(
+                style: AppType.caption.copyWith(
                   color: AppColors.white,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 0.8,
                 ),
               ),
@@ -131,10 +130,9 @@ Future<void> _showCredits(BuildContext context, LicensedImage image) {
                 SizedBox(width: 8),
                 Text(
                   'Photo credits',
-                  style: TextStyle(
+                  style: AppType.headline.copyWith(
                     color: AppColors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -143,11 +141,9 @@ Future<void> _showCredits(BuildContext context, LicensedImage image) {
             Text(
               'Photo: ${image.author} · ${image.license}'
               '${image.modified ? ' · Cropped' : ''}',
-              style: TextStyle(
+              style: AppType.subhead.copyWith(
                 color: AppColors.slate300,
-                fontSize: 13,
                 height: 1.5,
-                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 16),

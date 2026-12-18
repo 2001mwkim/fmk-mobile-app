@@ -214,7 +214,7 @@ class _StandingsCard extends StatelessWidget {
     return AppCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.cardBorder,
         child: Column(
           children: [
             for (var i = 0; i < rows.length; i++)
@@ -270,10 +270,9 @@ class _StandingRow extends StatelessWidget {
                       data.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
+                      style: AppType.body.copyWith(
                         color: AppColors.white,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (data.teamLabel != null) ...[
@@ -282,11 +281,7 @@ class _StandingRow extends StatelessWidget {
                         data.teamLabel!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _muted,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: AppType.caption.copyWith(color: _muted),
                       ),
                     ],
                   ],
@@ -299,7 +294,8 @@ class _StandingRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 82,
+                // 'PTS' 를 12pt 로 올리면서 세 자리 포인트가 들어가게 넓혔다.
+                width: 92,
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: _PointsLabel(points: data.points),
@@ -335,11 +331,10 @@ class _RankBadge extends StatelessWidget {
       decoration: BoxDecoration(color: spec.background, shape: BoxShape.circle),
       child: Text(
         '$position',
-        style: TextStyle(
-          fontSize: 13,
-          fontFamily: 'Pretendard',
+        style: AppType.subhead.copyWith(
           color: spec.foreground,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
+          fontFeatures: AppType.tabular,
         ),
       ),
     );
@@ -359,11 +354,10 @@ class _PointsLabel extends StatelessWidget {
       children: [
         Text(
           _formatPoints(points),
-          style: TextStyle(
-            fontSize: 15,
-            fontFamily: 'Pretendard',
+          style: AppType.body.copyWith(
             color: AppColors.slate300,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
+            fontFeatures: AppType.tabular,
           ),
         ),
         const SizedBox(width: 4),
@@ -371,10 +365,9 @@ class _PointsLabel extends StatelessWidget {
           padding: EdgeInsets.only(bottom: 2),
           child: Text(
             'PTS',
-            style: TextStyle(
-              fontSize: 9,
+            style: AppType.caption.copyWith(
               color: AppColors.textEnded,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -401,14 +394,14 @@ class _PositionChange extends StatelessWidget {
           ? '▼${change!.abs()}'
           : '—',
       textAlign: TextAlign.center,
-      style: TextStyle(
-        fontSize: 11,
+      style: AppType.caption.copyWith(
         color: isUp
             ? AppColors.greenSoft
             : isDown
             ? AppColors.redSoft
             : _muted,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
+        fontFeatures: AppType.tabular,
       ),
     );
   }
@@ -424,11 +417,7 @@ class _DataSourceFooter extends StatelessWidget {
       child: Text(
         '데이터 출처: F1DB (CC BY 4.0)',
         textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 10,
-          color: AppColors.textEnded,
-          fontWeight: FontWeight.w500,
-        ),
+        style: AppType.caption.copyWith(color: AppColors.textEnded),
       ),
     );
   }
@@ -454,13 +443,14 @@ class _RowData {
   final VoidCallback? onTap;
 }
 
-// 웹 getRankColor. P1은 노란색 대신 레드 톤 사용(앱 규칙상 노란색 금지).
+// 웹 getRankColor. P1 은 노란색(금지)도 레드('진행 중' 전용)도 아닌 가장 밝은
+// 무채색으로 둔다.
 ({Color background, Color foreground}) _rankColor(int position) {
   switch (position) {
     case 1:
       return (
-        background: AppColors.red.withValues(alpha: 0.15),
-        foreground: AppColors.redSoft,
+        background: AppColors.white.withValues(alpha: 0.16),
+        foreground: AppColors.white,
       );
     case 2:
       return (

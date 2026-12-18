@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/live_session.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 import 'classification_panel_parts.dart';
 
 /// 웹 components/live/RaceLiveClassificationPanel.tsx 의 Flutter 이식.
@@ -47,14 +48,17 @@ class RaceLiveClassificationPanel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: ClassificationPanelShell(
-        borderColor: ended ? AppColors.border : AppColors.red.withValues(alpha: 0.4),
+        // 테두리는 '진행 중' 표시로만 남긴다.
+        borderColor: ended
+            ? Colors.transparent
+            : AppColors.red.withValues(alpha: 0.4),
         children: [
           _header(s, ended),
           ClassificationColumnHeader(timeLabel: s.gapColumnLabel),
           for (final d in topThree) _row(d, raceLike),
           if (remaining.isNotEmpty)
             ClassificationExpander(
-              accent: ended ? _nameMuted : AppColors.redSoft,
+              accent: _nameMuted,
               startPosition: remaining.first.position,
               endPosition: remaining.last.position,
               count: remaining.length,
@@ -93,10 +97,8 @@ class RaceLiveClassificationPanel extends StatelessWidget {
                         s.sessionTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
+                        style: AppType.headline.copyWith(
                           color: AppColors.white,
-                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -119,10 +121,9 @@ class RaceLiveClassificationPanel extends StatelessWidget {
                   s.classificationTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: AppType.caption.copyWith(
                     color: _nameMuted,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -130,12 +131,11 @@ class RaceLiveClassificationPanel extends StatelessWidget {
               const SizedBox(width: 10),
               Text(
                 '${s.classification.length} DRIVERS',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontFamily: 'Pretendard',
+                style: AppType.caption.copyWith(
                   color: _faint,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   letterSpacing: 1.2,
+                  fontFeatures: AppType.tabular,
                 ),
               ),
             ],
@@ -156,16 +156,11 @@ class _StaleBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: AppColors.hairline, // white/8
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: AppRadius.smallBorder,
       ),
       child: Text(
         '업데이트 지연',
-        style: TextStyle(
-          fontSize: 10,
-          fontFamily: 'Pretendard',
-          color: AppColors.heroSub,
-          fontWeight: FontWeight.w700,
-        ),
+        style: AppType.caption.copyWith(color: AppColors.heroSub),
       ),
     );
   }
@@ -182,7 +177,7 @@ class _StatusBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: ended ? AppColors.border : AppColors.red,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppRadius.smallBorder,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -198,10 +193,9 @@ class _StatusBadge extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             ended ? liveEndedPanelLabel : 'LIVE',
-            style: TextStyle(
-              fontSize: 10,
+            style: AppType.caption.copyWith(
               color: ended ? AppColors.nameMuted : AppColors.onAccent,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               letterSpacing: 1,
             ),
           ),
@@ -222,15 +216,14 @@ class _LapChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: AppColors.divider, // white/7
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppRadius.smallBorder,
       ),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: 11,
-          fontFamily: 'Pretendard',
+        style: AppType.caption.copyWith(
           color: AppColors.white,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
+          fontFeatures: AppType.tabular,
         ),
       ),
     );
@@ -260,11 +253,9 @@ class _LiveClock extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label!,
-          style: TextStyle(
-            fontSize: 11,
-            fontFamily: 'Pretendard',
+          style: AppType.caption.copyWith(
             color: AppColors.heroSub,
-            fontWeight: FontWeight.w700,
+            fontFeatures: AppType.tabular,
           ),
         ),
       ],

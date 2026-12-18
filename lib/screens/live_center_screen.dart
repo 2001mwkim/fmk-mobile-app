@@ -218,7 +218,7 @@ class _LiveDelayControls extends StatelessWidget {
               : AppColors.hairline,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+        textStyle: AppType.caption.copyWith(fontWeight: FontWeight.w700),
         visualDensity: VisualDensity.compact,
       ),
     );
@@ -269,9 +269,8 @@ class _DelayPreparing extends StatelessWidget {
           Expanded(
             child: Text(
               '$delaySeconds초 지연 데이터 준비 중',
-              style: TextStyle(
+              style: AppType.subhead.copyWith(
                 color: AppColors.textMuted,
-                fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -351,11 +350,7 @@ class _LiveDelaySheetState extends State<_LiveDelaySheet> {
                 Expanded(
                   child: Text(
                     '영상 지연 맞추기',
-                    style: TextStyle(
-                      color: AppColors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
+                    style: AppType.headline.copyWith(color: AppColors.white),
                   ),
                 ),
                 IconButton(
@@ -402,7 +397,7 @@ class _LiveDelaySheetState extends State<_LiveDelaySheet> {
               style: ButtonStyle(
                 visualDensity: VisualDensity.compact,
                 textStyle: WidgetStateProperty.all(
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                  AppType.caption.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
@@ -426,12 +421,11 @@ class _LiveDelaySheetState extends State<_LiveDelaySheet> {
                     children: [
                       Text(
                         _label,
-                        style: TextStyle(
+                        style: AppType.title.copyWith(
                           color: _seconds > 0
                               ? AppColors.warningAmber
                               : AppColors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
+                          fontFeatures: AppType.tabular,
                         ),
                       ),
                       Slider(
@@ -523,20 +517,18 @@ class _OfflineCenter extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: AppType.subhead.copyWith(
                         color: AppColors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (subtitle != null) ...[
                       const SizedBox(height: 3),
                       Text(
                         subtitle,
-                        style: TextStyle(
+                        style: AppType.caption.copyWith(
                           color: AppColors.textMuted,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppType.tabular,
                         ),
                       ),
                     ],
@@ -601,19 +593,14 @@ class _TimingPreviewCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   '실시간 순위',
-                  style: TextStyle(
-                    color: AppColors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: AppType.headline.copyWith(color: AppColors.white),
                 ),
               ),
               Text(
                 'TIME / GAP',
-                style: TextStyle(
+                style: AppType.caption.copyWith(
                   color: AppColors.faint,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -624,9 +611,8 @@ class _TimingPreviewCard extends StatelessWidget {
           child: Text(
             '전체 드라이버 순위와 랩타임·타이어·섹터가 실시간으로 올라옵니다.'
             '${startLabel == null ? '' : '\n$startLabel'}',
-            style: TextStyle(
+            style: AppType.caption.copyWith(
               color: AppColors.textMuted,
-              fontSize: 12,
               height: 1.5,
             ),
           ),
@@ -679,18 +665,13 @@ class _RaceControlPreviewCard extends StatelessWidget {
         children: [
           Text(
             '레이스 컨트롤',
-            style: TextStyle(
-              color: AppColors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
+            style: AppType.headline.copyWith(color: AppColors.white),
           ),
           SizedBox(height: 12),
           Text(
             '세이프티카, 플래그 등 스튜어드의 메시지가 실시간으로 표시됩니다.',
-            style: TextStyle(
+            style: AppType.caption.copyWith(
               color: AppColors.textMuted,
-              fontSize: 12,
               height: 1.5,
             ),
           ),
@@ -789,16 +770,19 @@ class _SessionHeader extends StatelessWidget {
                   color: AppColors.warningAmber,
                 ),
               ],
-              const Spacer(),
-              if (snapshot.updatedAtLabel != null)
-                Text(
-                  snapshot.updatedAtLabel!,
-                  style: TextStyle(
+              // 지연·업데이트 지연 필이 함께 뜨면 시각이 밀려 넘친다 — 남는 폭만 쓴다.
+              Expanded(
+                child: Text(
+                  snapshot.updatedAtLabel ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: AppType.caption.copyWith(
                     color: AppColors.faint,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppType.tabular,
                   ),
                 ),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -830,11 +814,9 @@ class _SessionHeader extends StatelessWidget {
                             race?.nameKo ?? snapshot.raceName ?? 'F1 라이브',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: AppType.title.copyWith(
                               color: AppColors.white,
-                              fontSize: 20,
                               height: 1.15,
-                              fontWeight: FontWeight.w900,
                             ),
                           ),
                         ),
@@ -843,9 +825,8 @@ class _SessionHeader extends StatelessWidget {
                     const SizedBox(height: 5),
                     Text(
                       snapshot.sessionTitleKo,
-                      style: TextStyle(
+                      style: AppType.subhead.copyWith(
                         color: AppColors.textMuted,
-                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -899,28 +880,26 @@ class _TimingMetricChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.controlSurface,
-        border: Border.all(color: AppColors.hairline),
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: AppRadius.smallBorder,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
-            style: TextStyle(
-              color: AppColors.redSoft,
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
+            style: AppType.caption.copyWith(
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
             ),
           ),
           const SizedBox(width: 7),
           Text(
             value,
-            style: TextStyle(
+            style: AppType.body.copyWith(
               color: AppColors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
+              fontFeatures: AppType.tabular,
               letterSpacing: -0.1,
             ),
           ),
@@ -1227,11 +1206,7 @@ class _TimingCardState extends State<_TimingCard> {
               children: [
                 Text(
                   '실시간 순위',
-                  style: TextStyle(
-                    color: AppColors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: AppType.headline.copyWith(color: AppColors.white),
                 ),
                 const SizedBox(width: 10),
                 _TimingSessionMetric(snapshot: snapshot),
@@ -1239,10 +1214,9 @@ class _TimingCardState extends State<_TimingCard> {
                 if (headerLabel != null)
                   Text(
                     headerLabel,
-                    style: TextStyle(
+                    style: AppType.caption.copyWith(
                       color: AppColors.faint,
-                      fontSize: 8,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: 0.4,
                     ),
                   ),
@@ -1261,7 +1235,7 @@ class _TimingCardState extends State<_TimingCard> {
               padding: EdgeInsets.fromLTRB(16, 6, 16, 18),
               child: Text(
                 '타이밍 데이터 수신 대기 중',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                style: AppType.subhead.copyWith(color: AppColors.textMuted),
               ),
             )
           else if (_tab == _BoardTab.tire) ...[
@@ -1286,9 +1260,7 @@ class _TimingCardState extends State<_TimingCard> {
               ),
             if (remaining.isNotEmpty)
               ClassificationExpander(
-                accent: snapshot.isEnded
-                    ? AppColors.nameMuted
-                    : AppColors.redSoft,
+                accent: AppColors.nameMuted,
                 startPosition: remaining.first.position,
                 endPosition: remaining.last.position,
                 count: remaining.length,
@@ -1379,7 +1351,7 @@ class _BoardTabs extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: AppColors.controlSurface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppRadius.mediumBorder,
       ),
       child: Row(
         children: [
@@ -1389,19 +1361,18 @@ class _BoardTabs extends StatelessWidget {
                 color: value == tab
                     ? AppColors.resultChipSurface
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: AppRadius.smallBorder,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: AppRadius.smallBorder,
                   onTap: () => onChanged(value),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Center(
                       child: Text(
                         _labels[value]!,
-                        style: TextStyle(
-                          fontSize: 11,
+                        style: AppType.caption.copyWith(
                           letterSpacing: 0.8,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: value == tab
                               ? AppColors.white
                               : AppColors.textMuted,
@@ -1435,10 +1406,10 @@ class _DriverRow extends StatelessWidget {
   final int tireScaleLaps;
   final String? qualifyingPrefix;
 
-  static final TextStyle _tinyLabelStyle = TextStyle(
+  static final TextStyle _tinyLabelStyle = AppType.caption.copyWith(
     color: AppColors.faint,
-    fontSize: 8,
-    fontWeight: FontWeight.w800,
+    height: 1.2,
+    fontWeight: FontWeight.w600,
     letterSpacing: 0.5,
   );
 
@@ -1477,10 +1448,10 @@ class _DriverRow extends StatelessWidget {
             width: 25,
             child: Text(
               '${driver.position}',
-              style: TextStyle(
+              style: AppType.body.copyWith(
                 color: AppColors.slate300,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
+                fontFeatures: AppType.tabular,
               ),
             ),
           ),
@@ -1497,10 +1468,9 @@ class _DriverRow extends StatelessWidget {
             width: 44,
             child: Text(
               driver.code,
-              style: TextStyle(
+              style: AppType.body.copyWith(
                 color: AppColors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 0.3,
               ),
             ),
@@ -1515,8 +1485,17 @@ class _DriverRow extends StatelessWidget {
 
   Widget _content() {
     return switch (tab) {
-      _BoardTab.lap => _lapContent(),
-      _BoardTab.sector => _sectorContent(),
+      // 12pt 로 올린 라벨이 좁은 폭·큰 글씨에서 넘치지 않게 칸 안에서 줄인다.
+      _BoardTab.lap => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: _lapContent(),
+      ),
+      _BoardTab.sector => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: _sectorContent(),
+      ),
       _BoardTab.tire => const SizedBox.shrink(),
     };
   }
@@ -1581,10 +1560,10 @@ class _DriverRow extends StatelessWidget {
         const SizedBox(height: 1),
         Text(
           value ?? '—',
-          style: TextStyle(
+          style: AppType.caption.copyWith(
             color: value == null ? AppColors.faint : color,
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
+            fontFeatures: AppType.tabular,
           ),
         ),
       ],
@@ -1606,12 +1585,12 @@ class _DriverRow extends StatelessWidget {
                   Text('S${i + 1} ', style: _tinyLabelStyle),
                   Text(
                     sectors[i].value ?? '—',
-                    style: TextStyle(
+                    style: AppType.caption.copyWith(
                       color: sectors[i].value == null
                           ? AppColors.faint
                           : _flagColor(sectors[i].flag),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppType.tabular,
                     ),
                   ),
                 ],
@@ -1646,10 +1625,10 @@ class _DriverRow extends StatelessWidget {
             width: 18,
             child: Text(
               '${driver.position}',
-              style: TextStyle(
+              style: AppType.subhead.copyWith(
                 color: AppColors.nameMuted,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
+                fontFeatures: AppType.tabular,
               ),
             ),
           ),
@@ -1663,14 +1642,13 @@ class _DriverRow extends StatelessWidget {
           ),
           const SizedBox(width: 7),
           SizedBox(
-            width: 31,
+            width: 38,
             child: Text(
               driver.code,
               maxLines: 1,
-              style: TextStyle(
+              style: AppType.subhead.copyWith(
                 color: AppColors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 0.2,
               ),
             ),
@@ -1678,10 +1656,10 @@ class _DriverRow extends StatelessWidget {
           if (driver.compound != null)
             _TyreBadge(compound: driver.compound!)
           else
-            const SizedBox(width: 17, height: 17),
+            const SizedBox(width: 20, height: 20),
           const SizedBox(width: 6),
           SizedBox(
-            width: 35,
+            width: 42,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1706,11 +1684,11 @@ class _DriverRow extends StatelessWidget {
     );
   }
 
-  static final TextStyle _tireMetaStyle = TextStyle(
+  static final TextStyle _tireMetaStyle = AppType.caption.copyWith(
     color: AppColors.slate300,
-    fontSize: 9.5,
     height: 1.15,
-    fontWeight: FontWeight.w900,
+    fontWeight: FontWeight.w600,
+    fontFeatures: AppType.tabular,
   );
 
   Widget _trailing() {
@@ -1738,12 +1716,12 @@ class _DriverRow extends StatelessWidget {
     }
     return Text(
       text,
-      style: TextStyle(
+      style: AppType.subhead.copyWith(
         color: eliminationLabel != null || driver.inPit || driver.retired
             ? AppColors.redSoft
             : AppColors.slate300,
-        fontSize: 13,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
+        fontFeatures: AppType.tabular,
       ),
     );
   }
@@ -1832,11 +1810,7 @@ class _StintTimeline extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             '타이어 데이터 대기',
-            style: TextStyle(
-              color: AppColors.faint,
-              fontSize: 8.5,
-              fontWeight: FontWeight.w800,
-            ),
+            style: AppType.caption.copyWith(color: AppColors.faint),
           ),
         ),
       );
@@ -1869,11 +1843,11 @@ class _StintTimeline extends StatelessWidget {
                     '${boundaries[index]}',
                     maxLines: 1,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: AppType.caption.copyWith(
                       color: AppColors.slate300,
-                      fontSize: 9.5,
                       height: 1,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: AppType.tabular,
                     ),
                   ),
                 ),
@@ -1946,8 +1920,8 @@ class _TyreBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 17,
-      height: 17,
+      width: 20,
+      height: 20,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -1955,11 +1929,10 @@ class _TyreBadge extends StatelessWidget {
       ),
       child: Text(
         _compoundShort(compound),
-        style: TextStyle(
+        style: AppType.caption.copyWith(
           color: AppColors.white,
-          fontSize: 9,
           height: 1,
-          fontWeight: FontWeight.w900,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -2047,11 +2020,7 @@ class _RaceControlCardState extends State<_RaceControlCard> {
               Expanded(
                 child: Text(
                   '레이스 컨트롤',
-                  style: TextStyle(
-                    color: AppColors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: AppType.headline.copyWith(color: AppColors.white),
                 ),
               ),
               if (messages.isNotEmpty)
@@ -2065,9 +2034,8 @@ class _RaceControlCardState extends State<_RaceControlCard> {
                     ),
                     child: Text(
                       _showOriginal ? '번역 보기' : '원문 보기',
-                      style: TextStyle(
+                      style: AppType.caption.copyWith(
                         color: AppColors.textMuted,
-                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -2079,7 +2047,7 @@ class _RaceControlCardState extends State<_RaceControlCard> {
           if (messages.isEmpty)
             Text(
               '새로운 레이스 컨트롤 메시지가 없습니다.',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              style: AppType.subhead.copyWith(color: AppColors.textMuted),
             )
           else
             // 접기/펴기 없이 전체 메시지를 최신 3개 정도 높이의 스크롤 영역에
@@ -2151,9 +2119,8 @@ class _ControlMessage extends StatelessWidget {
                       ? message.message
                       : translateRaceControlMessage(message.message) ??
                             message.message,
-                  style: TextStyle(
+                  style: AppType.caption.copyWith(
                     color: AppColors.slate300,
-                    fontSize: 12,
                     height: 1.4,
                     fontWeight: FontWeight.w600,
                   ),
@@ -2162,10 +2129,9 @@ class _ControlMessage extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     [?time, ?message.category].join(' · '),
-                    style: TextStyle(
+                    style: AppType.caption.copyWith(
                       color: AppColors.faint,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
+                      fontFeatures: AppType.tabular,
                     ),
                   ),
                 ],
@@ -2194,10 +2160,9 @@ class _StatusPill extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: TextStyle(
+        style: AppType.caption.copyWith(
           color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w900,
+          fontWeight: FontWeight.w700,
           letterSpacing: 0.2,
         ),
       ),

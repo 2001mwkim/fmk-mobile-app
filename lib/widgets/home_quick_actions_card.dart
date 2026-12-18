@@ -24,7 +24,9 @@ class HomeQuickActionsCard extends StatelessWidget {
       context: context,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.card),
+        ),
       ),
       builder: (sheetContext) => SafeArea(
         child: Padding(
@@ -35,11 +37,7 @@ class HomeQuickActionsCard extends StatelessWidget {
             children: [
               Text(
                 '위젯 추가 방법',
-                style: TextStyle(
-                  color: AppColors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: AppType.headline.copyWith(color: AppColors.white),
               ),
               const SizedBox(height: 12),
               for (final (index, step) in const [
@@ -53,20 +51,18 @@ class HomeQuickActionsCard extends StatelessWidget {
                   children: [
                     Text(
                       '${index + 1}',
-                      style: TextStyle(
-                        color: AppColors.redSoft,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
+                      style: AppType.subhead.copyWith(
+                        color: AppColors.textMuted,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppType.tabular,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         step,
-                        style: TextStyle(
+                        style: AppType.subhead.copyWith(
                           color: AppColors.textSoft,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -85,7 +81,9 @@ class HomeQuickActionsCard extends StatelessWidget {
       context: context,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.card),
+        ),
       ),
       builder: (sheetContext) => const _WidgetPickerSheet(),
     );
@@ -171,11 +169,7 @@ class _WidgetPickerSheet extends StatelessWidget {
           children: [
             Text(
               '추가할 위젯 선택',
-              style: TextStyle(
-                color: AppColors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-              ),
+              style: AppType.headline.copyWith(color: AppColors.white),
             ),
             const SizedBox(height: 12),
             _WidgetOptionTile(
@@ -245,16 +239,12 @@ class _WidgetOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.tileSurface,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: AppRadius.largeBorder,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.largeBorder,
         onTap: onTap,
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.faintBorder),
-          ),
           child: Row(
             children: [
               Container(
@@ -263,9 +253,9 @@ class _WidgetOptionTile extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: AppColors.resultChipSurface,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppRadius.smallBorder,
                 ),
-                child: Icon(icon, size: 18, color: AppColors.redSoft),
+                child: Icon(icon, size: 18, color: AppColors.textSoft),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -274,10 +264,9 @@ class _WidgetOptionTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
+                      style: AppType.body.copyWith(
                         color: AppColors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -285,10 +274,8 @@ class _WidgetOptionTile extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: AppType.caption.copyWith(
                         color: AppColors.textMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],

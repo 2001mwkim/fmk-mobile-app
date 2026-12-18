@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/live_session.dart' show livePodiumColors;
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 
 /// 라이브 순위 패널과 최종 결과 패널이 공유하는 시각 요소 모음.
 ///
@@ -9,7 +10,8 @@ import '../theme/app_colors.dart';
 /// 카드 셸·컬럼 헤더·순위 행·'4위 이하' 확장 UI 는 동일한 디자인을 쓴다.
 /// 스타일을 바꿀 때는 이 파일만 수정하면 두 패널에 함께 반영된다.
 
-/// 패널 카드 셸: 어두운 카드 + 라운드 + 보더 + 내용 클리핑.
+/// 패널 카드 셸: 어두운 카드 + 라운드 + 내용 클리핑. 테두리는 라이브 강조처럼
+/// 의미가 있을 때만 [borderColor] 로 넘기고, 그 밖에는 투명을 넘긴다.
 class ClassificationPanelShell extends StatelessWidget {
   const ClassificationPanelShell({
     super.key,
@@ -17,7 +19,7 @@ class ClassificationPanelShell extends StatelessWidget {
     required this.children,
   });
 
-  static const BorderRadius _radius = BorderRadius.all(Radius.circular(18));
+  static const BorderRadius _radius = AppRadius.cardBorder;
 
   final Color borderColor;
   final List<Widget> children;
@@ -60,7 +62,9 @@ class ClassificationHeaderContainer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: emphasized ? AppColors.red.withValues(alpha: 0.08) : AppColors.rowBorder,
+      color: emphasized
+          ? AppColors.red.withValues(alpha: 0.08)
+          : AppColors.rowBorder,
       padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
       child: child,
     );
@@ -75,11 +79,9 @@ class ClassificationColumnHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontSize: 9,
-      fontFamily: 'Pretendard',
+    final style = AppType.caption.copyWith(
       color: AppColors.faint,
-      fontWeight: FontWeight.w800,
+      fontWeight: FontWeight.w600,
       letterSpacing: 0.8,
     );
     return Container(
@@ -90,7 +92,8 @@ class ClassificationColumnHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
-          SizedBox(width: 26, child: Text('POS', style: style)),
+          // 순위 배지(32)와 같은 폭 — 12pt 'POS'·'DNF' 가 들어가는 최소 폭.
+          SizedBox(width: 32, child: Text('POS', style: style)),
           const SizedBox(width: 11),
           Expanded(child: Text('DRIVER', style: style)),
           Text(timeLabel, style: style),
@@ -141,7 +144,9 @@ class ClassificationRow extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: isTopThree ? AppColors.white.withValues(alpha: 0.035) : null, // white/3.5
+        color: isTopThree
+            ? AppColors.white.withValues(alpha: 0.035)
+            : null, // white/3.5
         border: Border(top: BorderSide(color: AppColors.rowBorder)),
       ),
       padding: EdgeInsets.symmetric(
@@ -151,7 +156,7 @@ class ClassificationRow extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 26,
+            width: 32,
             height: 22,
             alignment: Alignment.center,
             decoration: BoxDecoration(
@@ -160,11 +165,14 @@ class ClassificationRow extends StatelessWidget {
             ),
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: isNumericLabel ? 12 : 8,
-                fontFamily: 'Pretendard',
+              maxLines: 1,
+              softWrap: false,
+              style: AppType.caption.copyWith(
                 color: podium.foreground,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
+                // 'DNF' 같은 문자 라벨은 배지 폭에 맞게 자간을 좁힌다.
+                letterSpacing: isNumericLabel ? null : -0.4,
+                fontFeatures: AppType.tabular,
               ),
             ),
           ),
@@ -183,13 +191,9 @@ class ClassificationRow extends StatelessWidget {
               width: 38,
               child: Text(
                 code!,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontFamily: 'Pretendard',
-                  color: isTopThree
-                      ? AppColors.metallic
-                      : AppColors.slate300,
-                  fontWeight: FontWeight.w800,
+                style: AppType.subhead.copyWith(
+                  color: isTopThree ? AppColors.metallic : AppColors.slate300,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 0.4,
                 ),
               ),
@@ -204,8 +208,7 @@ class ClassificationRow extends StatelessWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
+                  style: AppType.body.copyWith(
                     color: isTopThree ? AppColors.white : AppColors.nameMuted,
                     fontWeight: isTopThree ? FontWeight.w700 : FontWeight.w600,
                   ),
@@ -215,11 +218,7 @@ class ClassificationRow extends StatelessWidget {
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: AppColors.faint,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: AppType.caption.copyWith(color: AppColors.faint),
                   ),
               ],
             ),
@@ -228,13 +227,12 @@ class ClassificationRow extends StatelessWidget {
           Text(
             trailing,
             textAlign: TextAlign.end,
-            style: TextStyle(
-              fontSize: 12,
-              fontFamily: 'Pretendard',
+            style: AppType.caption.copyWith(
               color: trailing == '—'
                   ? AppColors.faint
                   : (isTopThree ? AppColors.nameMuted : AppColors.muted),
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
+              fontFeatures: AppType.tabular,
             ),
           ),
         ],
@@ -289,8 +287,7 @@ class _ClassificationExpanderState extends State<ClassificationExpander> {
                 children: [
                   Text(
                     _expanded ? '순위 접기' : '4위 이하 순위 보기',
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: AppType.subhead.copyWith(
                       color: widget.accent,
                       fontWeight: FontWeight.w700,
                     ),
@@ -303,18 +300,17 @@ class _ClassificationExpanderState extends State<ClassificationExpander> {
                             ? '${widget.startPosition}-${widget.endPosition}위'
                             : widget.collapsedCountLabel ??
                                   '+ ${widget.count}명 더',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontFamily: 'Pretendard',
+                        style: AppType.caption.copyWith(
                           color: AppColors.muted,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           letterSpacing: 0.5,
+                          fontFeatures: AppType.tabular,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         _expanded ? '↑' : '↓',
-                        style: TextStyle(fontSize: 11, color: widget.accent),
+                        style: AppType.caption.copyWith(color: widget.accent),
                       ),
                     ],
                   ),

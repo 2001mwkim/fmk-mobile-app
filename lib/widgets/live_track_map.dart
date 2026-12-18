@@ -5,6 +5,7 @@ import '../data/track_outlines.dart';
 import '../models/live_session.dart';
 import '../services/live_positions_controller.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 import 'app_card.dart';
 import 'live_team_radio_card.dart';
 
@@ -174,20 +175,12 @@ class _LiveTrackMapCardState extends State<LiveTrackMapCard>
               Expanded(
                 child: Text(
                   '트랙맵',
-                  style: TextStyle(
-                    color: AppColors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: AppType.headline.copyWith(color: AppColors.white),
                 ),
               ),
               Text(
                 subtitle,
-                style: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: AppType.caption.copyWith(color: AppColors.textMuted),
               ),
             ],
           ),
@@ -200,7 +193,7 @@ class _LiveTrackMapCardState extends State<LiveTrackMapCard>
               final size = Size(width, width * aspect + 28);
               final geometry = _MapGeometry(outline, size);
               return ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppRadius.mediumBorder,
                 child: GestureDetector(
                   onTapUp: (d) => _handleTap(d, size, geometry),
                   child: ColoredBox(
@@ -230,7 +223,7 @@ class _LiveTrackMapCardState extends State<LiveTrackMapCard>
               _selected == null
                   ? '차량을 탭하면 그 드라이버만 강조돼요'
                   : '${drivers[_selected]?.code ?? '#$_selected'} 강조 중 · 다시 탭하면 해제',
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
+              style: AppType.caption.copyWith(color: AppColors.muted),
             ),
           ],
         ],
@@ -292,7 +285,7 @@ class _TrackMapPainter extends CustomPainter {
           style: TextStyle(
             color: color,
             fontSize: emphasized ? 12 : 10,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             letterSpacing: 0.2,
           ),
         ),

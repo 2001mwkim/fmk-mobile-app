@@ -55,32 +55,21 @@ class _VisitHeader extends StatelessWidget {
         children: [
           Text(
             'FORMULA MAGAZINE KOREA',
-            style: TextStyle(
-              fontSize: 11,
+            style: AppType.caption.copyWith(
               color: _muted,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               letterSpacing: 1.6,
             ),
           ),
           SizedBox(height: 4),
           Text(
             '직관 가이드',
-            style: TextStyle(
-              fontSize: 26,
-              color: AppColors.white,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
+            style: AppType.largeTitle.copyWith(color: AppColors.white),
           ),
           SizedBox(height: 8),
           Text(
             '포뮬러 매거진 코리아가 준비하는 아시아 그랑프리 직관 정보',
-            style: TextStyle(
-              fontSize: 13,
-              color: _subtitle,
-              height: 1.45,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.subhead.copyWith(color: _subtitle),
           ),
         ],
       ),
@@ -91,20 +80,12 @@ class _VisitHeader extends StatelessWidget {
 class _GuideProgressCard extends StatelessWidget {
   const _GuideProgressCard();
 
-  static const BorderRadius _radius = BorderRadius.all(Radius.circular(16));
-
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: _radius,
-      ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: _radius,
-        border: Border.fromBorderSide(
-          BorderSide(color: AppColors.red.withValues(alpha: 0.2)), // red-500/20
-        ),
+        borderRadius: AppRadius.cardBorder,
       ),
       child: Padding(
         padding: EdgeInsets.all(18),
@@ -113,32 +94,24 @@ class _GuideProgressCard extends StatelessWidget {
           children: [
             Text(
               'GUIDE IN PROGRESS',
-              style: TextStyle(
-                fontSize: 10,
-                color: AppColors.redSoft,
-                fontWeight: FontWeight.w900,
+              style: AppType.caption.copyWith(
+                color: AppColors.textMuted,
+                fontWeight: FontWeight.w600,
                 letterSpacing: 1.5,
               ),
             ),
             SizedBox(height: 8),
             Text(
               '아시아 그랑프리 직관 정보 준비 중',
-              style: TextStyle(
-                fontSize: 18,
+              style: AppType.headline.copyWith(
                 color: AppColors.white,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.3,
+                fontWeight: FontWeight.w700,
               ),
             ),
             SizedBox(height: 8),
             Text(
               '이동, 숙소, 서킷 접근성, 여행 동선을 함께 볼 수 있는 가이드를 순차적으로 준비하고 있습니다.',
-              style: TextStyle(
-                fontSize: 12,
-                color: _nameMuted,
-                height: 1.45,
-                fontWeight: FontWeight.w500,
-              ),
+              style: AppType.subhead.copyWith(color: _nameMuted),
             ),
           ],
         ),
@@ -167,12 +140,7 @@ class _VisitGuideCard extends StatelessWidget {
                   guide.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    color: AppColors.white,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
+                  style: AppType.headline.copyWith(color: AppColors.white),
                 ),
               ),
               const SizedBox(width: 12),
@@ -184,12 +152,7 @@ class _VisitGuideCard extends StatelessWidget {
             guide.description,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              color: _descMuted,
-              height: 1.45,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.subhead.copyWith(color: _descMuted),
           ),
           const SizedBox(height: 16),
           const _RelatedGrandPrixRow(),
@@ -208,26 +171,21 @@ class _RelatedGrandPrixRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: _tileSurface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.mediumBorder,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             '관련 그랑프리',
-            style: TextStyle(
-              fontSize: 12,
+            style: AppType.caption.copyWith(
               color: _nameMuted,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
           Text(
             '직관 정보 준비 중',
-            style: TextStyle(
-              fontSize: 11,
-              color: AppColors.redSoft,
-              fontWeight: FontWeight.w800,
-            ),
+            style: AppType.caption.copyWith(color: AppColors.textMuted),
           ),
         ],
       ),

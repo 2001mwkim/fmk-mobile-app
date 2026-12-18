@@ -9,6 +9,7 @@ import '../services/fmk_home_widget_bridge.dart';
 import '../services/my_picks_controller.dart';
 import '../services/standings_repository.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 import 'app_card.dart';
 import 'app_chip.dart';
 
@@ -171,7 +172,6 @@ class _MyPicksCardState extends State<MyPicksCard> {
                     // 위젯과 동일하게 팀은 영문 풀네임(대문자, 최대 2줄).
                     headline: team == null ? null : _teamHeadline(team),
                     headlineLines: 2,
-                    headlineSize: 18,
                     subline: team?.drivers.map((d) => d.code).join(' · '),
                     statLine: team == null
                         ? null
@@ -211,11 +211,7 @@ class _Header extends StatelessWidget {
             Expanded(
               child: Text(
                 '내 드라이버 · 내 팀',
-                style: TextStyle(
-                  fontSize: 15,
-                  color: AppColors.white,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: AppType.headline.copyWith(color: AppColors.white),
               ),
             ),
             SizedBox(width: 12),
@@ -225,11 +221,9 @@ class _Header extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           '응원하는 드라이버와 팀을 고르면 홈 위젯(MY DRIVER · MY TEAM)에 순위·포인트가 팀 컬러로 표시됩니다.',
-          style: TextStyle(
-            fontSize: 12,
+          style: AppType.caption.copyWith(
             color: AppColors.muted,
             height: 1.45,
-            fontWeight: FontWeight.w500,
           ),
         ),
       ],
@@ -250,16 +244,15 @@ class _PickTile extends StatelessWidget {
     required this.emptyLabel,
     required this.onTap,
     this.headlineLines = 1,
-    this.headlineSize = 26,
   });
 
   final String kicker;
   final Color? accent;
   final String? headline;
 
-  /// 헤드라인 최대 줄 수/크기 — 드라이버 TLA 는 1줄 26, 팀 풀네임은 2줄 18.
+  /// 헤드라인 최대 줄 수 — 드라이버 TLA 는 1줄(largeTitle), 팀 풀네임은
+  /// 2줄(headline).
   final int headlineLines;
-  final double headlineSize;
   final String? subline;
   final String? statLine;
   final String emptyLabel;
@@ -272,17 +265,17 @@ class _PickTile extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.mediumBorder,
         onTap: onTap,
         child: Ink(
-          height: 128,
+          // 글자 크기를 키운 기기에서 고정 높이가 넘치지 않게 함께 늘린다.
+          height: MediaQuery.textScalerOf(context).scale(128),
           decoration: BoxDecoration(
             color: AppColors.tileSurface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.faintBorder),
+            borderRadius: AppRadius.mediumBorder,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppRadius.mediumBorder,
             child: Stack(
               children: [
                 Padding(
@@ -295,11 +288,11 @@ class _PickTile extends StatelessWidget {
                           Expanded(
                             child: Text(
                               kicker,
-                              style: TextStyle(
-                                fontSize: 9,
-                                letterSpacing: 1.6,
-                                fontWeight: FontWeight.w800,
-                                color: isSet ? AppColors.redSoft : AppColors.muted,
+                              maxLines: 1,
+                              style: AppType.caption.copyWith(
+                                letterSpacing: 1.2,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textMuted,
                               ),
                             ),
                           ),
@@ -320,9 +313,7 @@ class _PickTile extends StatelessWidget {
                               // 바는 텍스트 높이(1~2줄)를 따라 늘어난다.
                               Container(
                                 width: 3,
-                                margin: EdgeInsets.symmetric(
-                                  vertical: headlineSize * 0.1,
-                                ),
+                                margin: const EdgeInsets.symmetric(vertical: 2),
                                 decoration: BoxDecoration(
                                   color: glow,
                                   borderRadius: BorderRadius.circular(2),
@@ -334,13 +325,15 @@ class _PickTile extends StatelessWidget {
                                   headline!,
                                   maxLines: headlineLines,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: headlineSize,
-                                    height: 1.05,
-                                    letterSpacing: -0.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.white,
-                                  ),
+                                  style:
+                                      (headlineLines > 1
+                                              ? AppType.headline
+                                              : AppType.largeTitle)
+                                          .copyWith(
+                                            height: 1.05,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.white,
+                                          ),
                                 ),
                               ),
                             ],
@@ -351,9 +344,7 @@ class _PickTile extends StatelessWidget {
                           subline ?? '',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                          style: AppType.caption.copyWith(
                             color: AppColors.nameMuted,
                           ),
                         ),
@@ -361,27 +352,24 @@ class _PickTile extends StatelessWidget {
                         Text(
                           statLine ?? '',
                           maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
+                          style: AppType.caption.copyWith(
+                            fontWeight: FontWeight.w600,
                             color: AppColors.slate300,
+                            fontFeatures: AppType.tabular,
                           ),
                         ),
                       ] else ...[
                         Text(
                           emptyLabel,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                          style: AppType.body.copyWith(
+                            fontWeight: FontWeight.w600,
                             color: AppColors.white,
                           ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           '탭해서 고르기',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                          style: AppType.caption.copyWith(
                             color: AppColors.muted,
                           ),
                         ),
@@ -460,7 +448,7 @@ class MyDriverPickerSheet extends StatelessWidget {
           crossAxisCount: 2,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: 1.55,
+          childAspectRatio: 1.45,
         ),
         itemCount: entries.length,
         itemBuilder: (context, index) {
@@ -530,7 +518,7 @@ class MyTeamPickerSheet extends StatelessWidget {
           crossAxisCount: 2,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: 1.55,
+          childAspectRatio: 1.45,
         ),
         itemCount: entries.length,
         itemBuilder: (context, index) {
@@ -597,8 +585,7 @@ class _PickerScaffold extends StatelessWidget {
         margin: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppColors.card,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.border),
+          borderRadius: AppRadius.cardBorder,
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -614,20 +601,18 @@ class _PickerScaffold extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          style: TextStyle(
-                            fontSize: 11,
+                          style: AppType.caption.copyWith(
                             letterSpacing: 1.8,
-                            color: AppColors.redSoft,
-                            fontWeight: FontWeight.w800,
+                            color: AppColors.textMuted,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           subtitle,
-                          style: TextStyle(
-                            fontSize: 16,
+                          style: AppType.headline.copyWith(
                             color: AppColors.white,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
@@ -640,9 +625,8 @@ class _PickerScaffold extends StatelessWidget {
                           Navigator.of(context).pop(const MyPickResult.clear()),
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.textMuted,
-                        textStyle: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                        textStyle: AppType.caption.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       child: const Text('선택 해제'),
@@ -685,19 +669,17 @@ class _PickGridCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.mediumBorder,
         onTap: onTap,
         child: Ink(
           decoration: BoxDecoration(
             color: AppColors.tileSurface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? accent : AppColors.faintBorder,
-              width: selected ? 1.5 : 1,
-            ),
+            borderRadius: AppRadius.mediumBorder,
+            // 테두리는 선택 표시에만 쓴다.
+            border: selected ? Border.all(color: accent, width: 1.5) : null,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppRadius.mediumBorder,
             child: Stack(
               children: [
                 if (selected)
@@ -737,11 +719,8 @@ class _PickGridCard extends StatelessWidget {
                           Text(
                             headline,
                             maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 22,
+                            style: AppType.title.copyWith(
                               height: 1,
-                              letterSpacing: -0.4,
-                              fontWeight: FontWeight.w900,
                               color: AppColors.white,
                             ),
                           ),
@@ -752,9 +731,8 @@ class _PickGridCard extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
+                        style: AppType.subhead.copyWith(
+                          fontWeight: FontWeight.w600,
                           color: AppColors.textSoft,
                         ),
                       ),
@@ -766,9 +744,7 @@ class _PickGridCard extends StatelessWidget {
                               subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
+                              style: AppType.caption.copyWith(
                                 color: AppColors.muted,
                               ),
                             ),
@@ -776,10 +752,10 @@ class _PickGridCard extends StatelessWidget {
                           const SizedBox(width: 6),
                           Text(
                             stat,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
+                            style: AppType.caption.copyWith(
+                              fontWeight: FontWeight.w600,
                               color: AppColors.slate300,
+                              fontFeatures: AppType.tabular,
                             ),
                           ),
                         ],

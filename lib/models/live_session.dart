@@ -649,8 +649,10 @@ String liveSessionLabelKo(String? sessionName, String? sessionType) {
   switch (position) {
     case 1:
       return (
-        background: AppColors.red.withValues(alpha: 0.15), // red-500/15
-        foreground: AppColors.redSoft, // red-400
+        // 웹 원본은 red-500/15 였지만 레드는 '진행 중' 전용이라 순위 화면과
+        // 같은 가장 밝은 무채색으로 둔다.
+        background: AppColors.white.withValues(alpha: 0.16),
+        foreground: AppColors.white,
       );
     case 2:
       return (

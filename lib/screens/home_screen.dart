@@ -548,13 +548,16 @@ class _HeroCountdownState extends State<_HeroCountdown> {
     if (!getSessionEndDate(widget.race, widget.session).isAfter(_now)) {
       return GlassSurface(
         key: const ValueKey('home-countdown-ended'),
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
+        borderRadius: AppRadius.largeBorder,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         child: Row(
           children: [
             Text(
               '종료',
-              style: _countdownNumber.copyWith(fontSize: 30, color: muted),
+              style: AppType.largeTitle.copyWith(
+                color: muted,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const Spacer(),
             Text(
@@ -569,7 +572,7 @@ class _HeroCountdownState extends State<_HeroCountdown> {
     // 시작 시각이 지났으면(= 진행 중) 0 0 0 대신 상태를 말해 준다.
     if (diff.isNegative || diff == Duration.zero) {
       return GlassSurface(
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
+        borderRadius: AppRadius.largeBorder,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         child: Row(
           children: [
@@ -578,9 +581,9 @@ class _HeroCountdownState extends State<_HeroCountdown> {
             const SizedBox(width: 12),
             Text(
               '진행중',
-              style: _countdownNumber.copyWith(
-                fontSize: 30,
+              style: AppType.largeTitle.copyWith(
                 color: AppColors.white,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const Spacer(),
@@ -636,7 +639,7 @@ class _CountdownTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassSurface(
-      borderRadius: const BorderRadius.all(Radius.circular(16)),
+      borderRadius: AppRadius.largeBorder,
       padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
       child: Column(
         children: [
@@ -847,10 +850,7 @@ class _EmptyHomeContent extends StatelessWidget {
                 children: [
                   Text(
                     '시즌 데이터가 없습니다.',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      color: AppColors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: AppType.title.copyWith(color: AppColors.white),
                   ),
                   const SizedBox(height: 8),
                   Text(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 
 /// 웹 components/Chip.tsx 의 variant 와 1:1 대응.
 enum AppChipVariant { red, blue, neutral, mono, ended }
@@ -8,7 +9,8 @@ enum AppChipVariant { red, blue, neutral, mono, ended }
 /// 웹 components/Chip.tsx 의 Flutter 포팅.
 ///
 /// 공통: inline-flex items-center px-2 py-1 text-[10px] font-bold leading-none
-///   => 패딩 H8/V4, 글자 10px, bold
+///   => 패딩 H8/V3, 글자는 AppType.caption(웹의 10px 는 실기기에서 읽히지
+///      않아 12 로 올리고, 칩 높이가 그대로이도록 세로 패딩을 1 줄였다)
 ///
 /// variant 별 (웹 그대로):
 ///   red     rounded-full bg-red-500/15  text-red-400
@@ -31,17 +33,16 @@ class AppChip extends StatelessWidget {
     final spec = _specFor(variant);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: spec.background,
         borderRadius: BorderRadius.circular(spec.isPill ? 999 : 6),
       ),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 10,
+        style: AppType.caption.copyWith(
           height: 1, // leading-none
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w600,
           color: spec.foreground,
           fontFamily: 'Pretendard',
         ),

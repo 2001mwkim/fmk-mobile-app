@@ -5,6 +5,7 @@ import '../data/races.dart';
 import '../models/live_session.dart';
 import '../screens/race_detail_screen.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 import 'classification_panel_parts.dart';
 
 /// 라이브 파생 "직전 세션 결과" 패널.
@@ -30,7 +31,7 @@ class LiveLastSessionPanel extends StatelessWidget {
     final title = '최근 세션 결과 ($gpName ${last.sessionTitleKo})'.trim();
 
     final panel = ClassificationPanelShell(
-      borderColor: AppColors.border,
+      borderColor: Colors.transparent,
       children: [
         ClassificationHeaderContainer(
           emphasized: false,
@@ -41,20 +42,17 @@ class LiveLastSessionPanel extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
+                  style: AppType.body.copyWith(
                     color: AppColors.white,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               const SizedBox(width: 10),
               Text(
                 '세션 종료 기준',
-                style: TextStyle(
-                  fontSize: 10,
+                style: AppType.caption.copyWith(
                   color: AppColors.nameMuted,
-                  fontWeight: FontWeight.w700,
                   letterSpacing: 0.4,
                 ),
               ),
@@ -77,9 +75,9 @@ class LiveLastSessionPanel extends StatelessWidget {
     if (race == null) return panel;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => RaceDetailScreen(race: race))),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => RaceDetailScreen(race: race)),
+      ),
       child: panel,
     );
   }

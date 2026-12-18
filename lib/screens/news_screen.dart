@@ -136,32 +136,21 @@ class _NewsHeader extends StatelessWidget {
         children: [
           Text(
             'F1 NEWS BRIEFING',
-            style: TextStyle(
-              fontSize: 11,
+            style: AppType.caption.copyWith(
               color: AppColors.muted,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               letterSpacing: 1.6,
             ),
           ),
           SizedBox(height: 4),
           Text(
             '소식',
-            style: TextStyle(
-              fontSize: 26,
-              color: AppColors.white,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
+            style: AppType.largeTitle.copyWith(color: AppColors.white),
           ),
           SizedBox(height: 8),
           Text(
             '해외 F1 주요 소식을 한국어 브리핑으로 빠르게 확인하세요.',
-            style: TextStyle(
-              fontSize: 13,
-              color: AppColors.heroSub,
-              height: 1.45,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.subhead.copyWith(color: AppColors.heroSub),
           ),
         ],
       ),
@@ -194,22 +183,15 @@ class _NewsCard extends StatelessWidget {
                       : '${item.sourceName} 외 ${item.relatedSources.length}곳',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontFamily: 'Pretendard',
-                    color: AppColors.redSoft,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.3,
+                  style: AppType.caption.copyWith(
+                    color: AppColors.nameMuted,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               Text(
                 ' · ${newsRelativeTimeKo(item.publishedAt, now)}',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.muted,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppType.caption.copyWith(color: AppColors.muted),
               ),
             ],
           ),
@@ -233,12 +215,10 @@ class _NewsCard extends StatelessWidget {
                         item.titleKo,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
+                        style: AppType.headline.copyWith(
                           color: AppColors.white,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           height: 1.25,
-                          letterSpacing: -0.2,
                         ),
                       ),
                       const SizedBox(height: 7),
@@ -247,11 +227,9 @@ class _NewsCard extends StatelessWidget {
                       item.aiBriefKo,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
+                      style: AppType.body.copyWith(
                         color: AppColors.nameMuted,
                         height: 1.45,
-                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -273,14 +251,13 @@ class _NewsCard extends StatelessWidget {
               children: [
                 Text(
                   '원문 보기',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppColors.redSoft,
-                    fontWeight: FontWeight.w700,
+                  style: AppType.caption.copyWith(
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 SizedBox(width: 4),
-                Icon(Icons.open_in_new, size: 13, color: AppColors.redSoft),
+                Icon(Icons.open_in_new, size: 13, color: AppColors.textMuted),
               ],
             ),
           ),
@@ -319,7 +296,7 @@ class _NewsThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppRadius.mediumBorder,
       child: Image.network(
         url,
         width: _size,
@@ -349,24 +326,22 @@ class _NewsEmptyCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
       decoration: BoxDecoration(
-        color: AppColors.tileSurface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        color: AppColors.card,
+        borderRadius: AppRadius.cardBorder,
       ),
       child: Column(
         children: [
           Text(
             '표시할 소식이 없습니다',
-            style: TextStyle(
-              fontSize: 14,
+            style: AppType.body.copyWith(
               color: AppColors.nameMuted,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
           SizedBox(height: 4),
           Text(
             '새 브리핑이 도착하면 이곳에 표시됩니다.',
-            style: TextStyle(fontSize: 12, color: AppColors.muted),
+            style: AppType.caption.copyWith(color: AppColors.muted),
           ),
         ],
       ),

@@ -136,10 +136,6 @@ class _BackButtonRow extends StatelessWidget {
             width: 40,
             height: 40,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: AppColors.border),
-            ),
             child: Icon(Icons.chevron_left, size: 24, color: AppColors.white),
           ),
         ),
@@ -162,8 +158,7 @@ class _Header extends StatelessWidget {
         children: [
           Text(
             'VIA FORMULA',
-            style: TextStyle(
-              fontSize: 11,
+            style: AppType.caption.copyWith(
               color: _muted,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.6,
@@ -172,12 +167,7 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             title,
-            style: TextStyle(
-              fontSize: 26,
-              color: AppColors.white,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
+            style: AppType.largeTitle.copyWith(color: AppColors.white),
           ),
         ],
       ),
@@ -200,10 +190,9 @@ class _Section extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Text(
             title,
-            style: TextStyle(
-              fontSize: 12,
+            style: AppType.caption.copyWith(
               color: _sectionMuted,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -266,12 +255,7 @@ class _AppThemeCardState extends State<_AppThemeCard> {
           const SizedBox(height: 12),
           Text(
             '다크는 기본 디자인, 라이트는 흰 배경에 레드 라인, 포매코는 포뮬러 매거진 코리아 스타일(검정 배경에 옐로 라인)이에요.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: _muted,
-              height: 1.4,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.caption.copyWith(color: _muted, height: 1.4),
           ),
         ],
       ),
@@ -376,12 +360,7 @@ class _WidgetThemeCardState extends State<_WidgetThemeCard> {
           const SizedBox(height: 12),
           Text(
             '홈 화면 위젯의 색상만 바뀌어요. 앱 내부 색상은 위의 앱 테마에서 바꿀 수 있어요.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: _muted,
-              height: 1.4,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.caption.copyWith(color: _muted, height: 1.4),
           ),
           if (_supportsTransparency) ...[
             const SizedBox(height: 20),
@@ -402,12 +381,7 @@ class _WidgetThemeCardState extends State<_WidgetThemeCard> {
             const SizedBox(height: 12),
             Text(
               '투명으로 하면 배경 없이 글씨만 배경화면 위에 보여요. 밝은 배경화면엔 라이트, 어두운 배경화면엔 다크 테마가 잘 어울려요.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: _muted,
-                height: 1.4,
-                fontWeight: FontWeight.w500,
-              ),
+              style: AppType.caption.copyWith(color: _muted, height: 1.4),
             ),
           ],
         ],
@@ -687,21 +661,15 @@ class _NotificationToggleRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 14,
+                  style: AppType.body.copyWith(
                     color: AppColors.white,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Text(
                   description,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: _muted,
-                    height: 1.4,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: AppType.caption.copyWith(color: _muted, height: 1.4),
                 ),
               ],
             ),
@@ -743,11 +711,7 @@ class _CardHeaderRow extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: TextStyle(
-                  fontSize: 15,
-                  color: AppColors.white,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: AppType.headline.copyWith(color: AppColors.white),
               ),
             ),
             const SizedBox(width: 12),
@@ -758,12 +722,7 @@ class _CardHeaderRow extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             description,
-            style: TextStyle(
-              fontSize: 12,
-              color: _muted,
-              height: 1.45,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.caption.copyWith(color: _muted, height: 1.45),
           ),
         ],
       ],
@@ -774,18 +733,12 @@ class _CardHeaderRow extends StatelessWidget {
 class _FmkCard extends StatelessWidget {
   const _FmkCard();
 
-  static const BorderRadius _radius = BorderRadius.all(Radius.circular(16));
+  static const BorderRadius _radius = AppRadius.cardBorder;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(color: AppColors.card, borderRadius: _radius),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: _radius,
-        border: Border.fromBorderSide(
-          BorderSide(color: AppColors.red.withValues(alpha: 0.2)), // red-500/20
-        ),
-      ),
       child: ClipRRect(
         borderRadius: _radius,
         child: Column(
@@ -798,31 +751,26 @@ class _FmkCard extends StatelessWidget {
                 children: [
                   Text(
                     'FORMULA MAGAZINE KOREA',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: AppColors.redSoft,
-                      fontWeight: FontWeight.w900,
+                    style: AppType.caption.copyWith(
+                      color: _sectionMuted,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: 1.5,
                     ),
                   ),
                   SizedBox(height: 8),
                   Text(
                     '한국 F1 팬을 위한 모터스포츠 미디어',
-                    style: TextStyle(
-                      fontSize: 18,
+                    style: AppType.headline.copyWith(
                       color: AppColors.white,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.3,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   SizedBox(height: 8),
                   Text(
                     '포매코는 F1 뉴스, 카드뉴스, 레이스 가이드를 한국 팬들에게 쉽고 빠르게 전합니다.',
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: AppType.caption.copyWith(
                       color: _nameMuted,
                       height: 1.45,
-                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -830,7 +778,6 @@ class _FmkCard extends StatelessWidget {
             ),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: Color(0x1A000000), // black/10
                 border: Border(top: BorderSide(color: _fmkDivider)),
               ),
               child: Column(
@@ -907,21 +854,16 @@ class _LinkRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
-                        fontSize: 14,
+                      style: AppType.body.copyWith(
                         color: AppColors.white,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         subtitle!,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: _muted,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: AppType.caption.copyWith(color: _muted),
                       ),
                     ],
                   ],
@@ -944,7 +886,7 @@ class _AppInfoCard extends StatelessWidget {
     return AppCard(
       padding: EdgeInsets.zero,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.cardBorder,
         child: Column(
           children: [
             Container(
@@ -960,20 +902,17 @@ class _AppInfoCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '비아 포뮬러',
-                          style: TextStyle(
-                            fontSize: 15,
+                          style: AppType.headline.copyWith(
                             color: AppColors.white,
-                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
                       Text(
                         kAppVersionLabel,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontFamily: 'Pretendard',
+                        style: AppType.caption.copyWith(
                           color: _muted,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: AppType.tabular,
                         ),
                       ),
                     ],
@@ -981,11 +920,9 @@ class _AppInfoCard extends StatelessWidget {
                   SizedBox(height: 6),
                   Text(
                     'F1 일정과 결과를 내 시간대로 확인하는 팬용 캘린더입니다.',
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: AppType.caption.copyWith(
                       color: _muted,
                       height: 1.45,
-                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ],
@@ -1022,12 +959,7 @@ class _AppInfoCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
               child: Text(
                 kUnofficialAppNotice,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: _muted,
-                  height: 1.5,
-                  fontWeight: FontWeight.w500,
-                ),
+                style: AppType.caption.copyWith(color: _muted, height: 1.5),
               ),
             ),
           ],
@@ -1064,21 +996,16 @@ class _DlRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 12,
-                color: _muted,
-                fontWeight: FontWeight.w600,
-              ),
+              style: AppType.caption.copyWith(color: _muted),
             ),
           ),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: TextStyle(
-                fontSize: 12,
+              style: AppType.caption.copyWith(
                 color: _nameMuted,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 decoration: onTap == null ? null : TextDecoration.underline,
                 decorationColor: AppColors.white.withValues(
                   alpha: 0.2,

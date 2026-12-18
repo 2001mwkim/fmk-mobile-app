@@ -7,6 +7,7 @@ import '../models/display_time.dart';
 import '../data/drivers.dart';
 import '../models/live_session.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 import 'app_card.dart';
 
 /// 지금 무전을 재생 중인 차량 번호. 트랙맵이 이 값을 보고 해당 차량을
@@ -206,11 +207,7 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
               Expanded(
                 child: Text(
                   '팀 라디오',
-                  style: TextStyle(
-                    color: AppColors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: AppType.headline.copyWith(color: AppColors.white),
                 ),
               ),
               if (widget.radios.any((r) => r.lines?.isNotEmpty ?? false))
@@ -224,10 +221,9 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
                     ),
                     child: Text(
                       _showOriginal ? '번역 보기' : '원문 보기',
-                      style: TextStyle(
+                      style: AppType.caption.copyWith(
                         color: AppColors.textMuted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -236,10 +232,9 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
               if (widget.radios.isNotEmpty)
                 Text(
                   '${widget.radios.length}건',
-                  style: TextStyle(
+                  style: AppType.caption.copyWith(
                     color: AppColors.textMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontFeatures: AppType.tabular,
                   ),
                 ),
             ],
@@ -271,9 +266,8 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
                           const SizedBox(width: 4),
                           Text(
                             '새 팀 라디오 ${_pendingUrls.length}건',
-                            style: TextStyle(
+                            style: AppType.caption.copyWith(
                               color: AppColors.onAccent,
-                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -289,7 +283,7 @@ class _LiveTeamRadioCardState extends State<LiveTeamRadioCard>
           if (widget.radios.isEmpty)
             Text(
               widget.emptyMessage,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+              style: AppType.subhead.copyWith(color: AppColors.textMuted),
             )
           else
             ConstrainedBox(
@@ -377,7 +371,7 @@ class _RadioRow extends StatelessWidget {
         padding: const EdgeInsets.only(top: 6),
         child: Text(
           '자막 준비 중…',
-          style: TextStyle(color: AppColors.muted, fontSize: 12),
+          style: AppType.caption.copyWith(color: AppColors.muted),
         ),
       );
     }
@@ -412,7 +406,7 @@ class _RadioRow extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.resultRowSurface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppRadius.mediumBorder,
       ),
       clipBehavior: Clip.antiAlias,
       // 팀 컬러 띠는 왼쪽 테두리로 그린다. 예전엔 IntrinsicHeight 로 띠를 행 높이에
@@ -438,10 +432,9 @@ class _RadioRow extends StatelessWidget {
                           children: [
                             Text(
                               code,
-                              style: TextStyle(
+                              style: AppType.body.copyWith(
                                 color: AppColors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -450,9 +443,8 @@ class _RadioRow extends StatelessWidget {
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: AppType.caption.copyWith(
                                   color: AppColors.textMuted,
-                                  fontSize: 12,
                                 ),
                               ),
                             ),
@@ -463,9 +455,9 @@ class _RadioRow extends StatelessWidget {
                           children: [
                             Text(
                               '$clock · $ago',
-                              style: TextStyle(
+                              style: AppType.caption.copyWith(
                                 color: AppColors.muted,
-                                fontSize: 11,
+                                fontFeatures: AppType.tabular,
                               ),
                             ),
                             if (fresh) ...[
@@ -481,10 +473,9 @@ class _RadioRow extends StatelessWidget {
                                 ),
                                 child: Text(
                                   'NEW',
-                                  style: TextStyle(
+                                  style: AppType.caption.copyWith(
                                     color: AppColors.redSoft,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w900,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -505,10 +496,9 @@ class _RadioRow extends StatelessWidget {
                       alignment: Alignment.center,
                       children: [
                         Material(
-                          // 재생 중엔 버튼을 어둡게 가라앉히고 진행 링만 액센트로 남긴다.
-                          color: playing
-                              ? AppColors.textSoft.withValues(alpha: 0.14)
-                              : AppColors.red,
+                          // 버튼은 무채색으로 두고 재생 중 진행 링만 액센트로 남긴다
+                          // (레드는 '진행 중'에만).
+                          color: AppColors.textSoft.withValues(alpha: 0.14),
                           shape: const CircleBorder(),
                           child: InkWell(
                             customBorder: const CircleBorder(),
@@ -521,7 +511,7 @@ class _RadioRow extends StatelessWidget {
                                       padding: const EdgeInsets.all(10),
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: AppColors.onAccent,
+                                        color: AppColors.white,
                                       ),
                                     )
                                   : Icon(
@@ -529,9 +519,7 @@ class _RadioRow extends StatelessWidget {
                                           ? Icons.stop_rounded
                                           : Icons.play_arrow_rounded,
                                       size: 20,
-                                      color: playing
-                                          ? AppColors.white
-                                          : AppColors.onAccent,
+                                      color: AppColors.white,
                                     ),
                             ),
                           ),
@@ -611,13 +599,12 @@ class _Subtitles extends StatelessWidget {
 
   /// 접었을 때 보여 주는 줄 수. 대화 초반은 조작 없이 읽히게 한다.
   static const int _collapsedLines = 4;
-  static const double _labelWidth = 46;
+  static const double _labelWidth = 52;
 
   @override
   Widget build(BuildContext context) {
-    final bodyStyle = TextStyle(
+    final bodyStyle = AppType.subhead.copyWith(
       color: AppColors.textSoft,
-      fontSize: 13,
       height: 1.4,
     );
     return LayoutBuilder(
@@ -656,15 +643,14 @@ class _Subtitles extends StatelessWidget {
                   SizedBox(
                     width: _labelWidth,
                     child: Padding(
-                      // 11px 라벨의 기준선을 13px 본문 첫 줄에 맞춘다.
-                      padding: const EdgeInsets.only(top: 2),
+                      // 12px 라벨의 기준선을 13px 본문 첫 줄에 맞춘다.
+                      padding: const EdgeInsets.only(top: 1),
                       child: Text(
                         label,
-                        style: TextStyle(
+                        style: AppType.caption.copyWith(
                           color: lines[i].speaker == LiveTeamRadioSpeaker.driver
                               ? AppColors.white
                               : AppColors.muted,
-                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -698,9 +684,8 @@ class _Subtitles extends StatelessWidget {
                 ),
                 child: Text(
                   expanded ? '접기' : '더 보기',
-                  style: TextStyle(
+                  style: AppType.caption.copyWith(
                     color: AppColors.textMuted,
-                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

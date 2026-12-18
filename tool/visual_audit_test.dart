@@ -13,7 +13,11 @@ import 'package:fmk_app/services/race_results_repository.dart';
 import 'package:fmk_app/screens/home_screen.dart';
 import 'package:fmk_app/screens/live_center_screen.dart';
 import 'package:fmk_app/screens/race_detail_screen.dart';
+import 'package:fmk_app/screens/news_screen.dart';
+import 'package:fmk_app/screens/settings_screen.dart';
 import 'package:fmk_app/screens/standings_screen.dart';
+import 'package:fmk_app/screens/visit_screen.dart';
+import 'package:fmk_app/services/news_repository.dart';
 import 'package:fmk_app/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,6 +29,12 @@ void main() {
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await tester.runAsync(_loadAuditFonts);
+    // 설정 화면의 Now Bar 디버그 카드가 네이티브 채널을 부른다 — 없으면 캡처는
+    // 되지만 테스트가 MissingPluginException 으로 실패 처리된다.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('fmk/live_activity'),
+      (_) async => null,
+    );
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
@@ -141,6 +151,67 @@ void main() {
       name: 'live_empty_390',
       width: 390,
       child: const LiveCenterScreen(snapshotOverride: null),
+    );
+
+    // 디자인 정리(2026-12) 대상 화면 — 긴 화면은 세로를 늘려 아래쪽 카드까지 본다.
+    await _capture(
+      tester,
+      output: output,
+      name: 'settings_390_tall',
+      width: 390,
+      height: 3200,
+      child: const SettingsScreen(),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'news_390',
+      width: 390,
+      height: 1600,
+      child: const NewsScreen(repository: SampleNewsRepository()),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'visit_390',
+      width: 390,
+      height: 1400,
+      child: const VisitScreen(),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'live_390_tall',
+      width: 390,
+      height: 3200,
+      child: LiveCenterScreen(snapshotOverride: mockLiveSession),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'gp_detail_390_tall',
+      width: 390,
+      height: 3200,
+      child: RaceDetailScreen(
+        race: previousSeasonRaces.first,
+        resultsRepository: _FileRaceResultsRepository(),
+      ),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'calendar_390_tall',
+      width: 390,
+      height: 2400,
+      child: const CalendarScreen(),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'standings_390_tall',
+      width: 390,
+      height: 2000,
+      child: const StandingsScreen(),
     );
   });
 }

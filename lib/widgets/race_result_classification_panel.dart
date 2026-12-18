@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/team_colors.dart';
 import '../models/race_result.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
 import 'classification_panel_parts.dart';
 
 /// 종료된 그랑프리 상세 페이지의 최종 순위 패널.
@@ -43,7 +44,7 @@ class RaceResultClassificationPanel extends StatelessWidget {
     final remaining = results.skip(3).toList();
 
     return ClassificationPanelShell(
-      borderColor: AppColors.border,
+      borderColor: Colors.transparent,
       children: [
         _header(results.length),
         const ClassificationColumnHeader(timeLabel: 'TIME'),
@@ -90,21 +91,15 @@ class RaceResultClassificationPanel extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 15,
-                color: AppColors.white,
-                fontWeight: FontWeight.w800,
-              ),
+              style: AppType.headline.copyWith(color: AppColors.white),
             ),
           ),
           if (statusLabel != null) ...[
             const SizedBox(width: 10),
             Text(
               statusLabel!,
-              style: TextStyle(
-                fontSize: 10,
+              style: AppType.caption.copyWith(
                 color: AppColors.nameMuted,
-                fontWeight: FontWeight.w700,
                 letterSpacing: 0.4,
               ),
             ),
@@ -113,12 +108,11 @@ class RaceResultClassificationPanel extends StatelessWidget {
             const SizedBox(width: 10),
             Text(
               '$driverCount DRIVERS',
-              style: TextStyle(
-                fontSize: 10,
-                fontFamily: 'Pretendard',
+              style: AppType.caption.copyWith(
                 color: AppColors.faint,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 letterSpacing: 1.2,
+                fontFeatures: AppType.tabular,
               ),
             ),
           ],
