@@ -95,7 +95,15 @@ class _RacePollsCardState extends State<RacePollsCard> {
   Future<void> _loadMe() async {
     final me = await _repository.fetchMe(onlyIfParticipant: true);
     if (!mounted || me == null) return;
-    setState(() => _me = me);
+    setState(() {
+      _me = me;
+      // 기록을 이전받은 기기는 이 기기에 저장된 표가 없다 — 서버 기록으로 채운다.
+      final picks = me.picksFor(widget.race.id);
+      _mine[PollKind.winner] ??= picks?.winner?.pick;
+      _mine[PollKind.pole] ??= picks?.pole?.pick;
+      _mine[PollKind.podium] ??= picks?.podium?.pick;
+      _mine[PollKind.sprint] ??= picks?.sprint?.pick;
+    });
   }
 
   void _openRanking() {
@@ -142,25 +150,57 @@ class _RacePollsCardState extends State<RacePollsCard> {
     return false;
   }
 
-  /// 선택기를 띄워 표를 낸다. 시트를 닫았거나 실패하면 false.
-  Future<bool> _pickDriver(PollKind kind) async {
-    final title = _pickTitles[kind]!;
+  /// 드라이버 한 명을 고르는 시트. 닫으면 null.
+  ///
+  /// 순위에 없는 현역(시즌 첫 GP 전의 신인)도 고를 수 있게 하고, 그리드를 떠난
+  /// 드라이버는 뺀다 — 개막 전엔 순위가 지난 시즌 최종이라 그대로 쓰면 명단이 어긋난다.
+  Future<String?> _showDriverSheet({
+    required String title,
+    required String subtitle,
+    String? current,
+    Set<String> exclude = const {},
+  }) async {
     final result = await showModalBottomSheet<MyPickResult>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (_) => MyDriverPickerSheet(
-        current: _mine[kind],
+        current: current,
         drivers: _drivers,
         title: title,
-        subtitle: '누가 가져갈까요?',
+        subtitle: subtitle,
         allowClear: false,
-        includeUnranked: false,
+        exclude: {...formerDriverCodes, ...exclude},
       ),
     );
-    final code = result?.value;
+    return result?.value;
+  }
+
+  /// 선택기를 띄워 표를 낸다. 시트를 닫았거나 실패하면 false.
+  Future<bool> _pickDriver(PollKind kind) async {
+    if (kind == PollKind.podium) return _pickPodium();
+    final code = await _showDriverSheet(
+      title: _pickTitles[kind]!,
+      subtitle: '누가 가져갈까요?',
+      current: _mine[kind],
+    );
     if (code == null || !mounted) return false;
     return _vote(kind, code);
+  }
+
+  /// 포디움은 1·2·3위를 차례로 묻는다. 중간에 닫으면 아무것도 보내지 않는다.
+  Future<bool> _pickPodium() async {
+    final picked = <String>[];
+    for (var place = 1; place <= 3; place++) {
+      final code = await _showDriverSheet(
+        title: '포디움 예측 · $place위',
+        subtitle: place == 1 ? '시상대에 오를 세 명을 순서대로 골라 주세요' : '$place위는 누구일까요?',
+        exclude: picked.toSet(),
+      );
+      if (code == null || !mounted) return false;
+      picked.add(code);
+    }
+    return _vote(PollKind.podium, picked.join(','));
   }
 
   /// CTA — 아직 안 고른 예측을 차례로 묻는다. 시트를 닫으면 거기서 멈춘다.
@@ -178,7 +218,12 @@ class _RacePollsCardState extends State<RacePollsCard> {
       tally: tally,
       mine: _mine[kind],
       answer: _poll?.resultFor(kind),
-      points: (kind == PollKind.pole ? picks?.pole : picks?.winner)?.points,
+      points: switch (kind) {
+        PollKind.pole => picks?.pole,
+        PollKind.podium => picks?.podium,
+        PollKind.sprint => picks?.sprint,
+        _ => picks?.winner,
+      }?.points,
       busy: _voting,
       onPick: () => _pickDriver(kind),
     );
@@ -191,7 +236,17 @@ class _RacePollsCardState extends State<RacePollsCard> {
     final showPole = poll.pole.open || poll.pole.total > 0;
     final showWinner = poll.winner.open || poll.winner.total > 0;
     final showRating = poll.rating.open || poll.rating.total > 0;
-    if (!showPole && !showWinner && !showRating) return const SizedBox.shrink();
+    // 포디움·스프린트는 2027 부터 — 그 전 GP 는 닫힌 빈 집계라 타일이 숨는다.
+    final sprint = poll.sprint;
+    final showSprint = sprint != null && (sprint.open || sprint.total > 0);
+    final showPodium = poll.podium.open || poll.podium.total > 0;
+    if (!showPole &&
+        !showWinner &&
+        !showRating &&
+        !showSprint &&
+        !showPodium) {
+      return const SizedBox.shrink();
+    }
 
     final pickTiles = <Widget>[
       if (showPole)
@@ -199,11 +254,24 @@ class _RacePollsCardState extends State<RacePollsCard> {
       if (showWinner)
         _pickTile(PollKind.winner, Icons.emoji_events_rounded, poll.winner),
     ];
-    final pending = [
-      if (poll.pole.open && _mine[PollKind.pole] == null) PollKind.pole,
-      if (poll.winner.open && _mine[PollKind.winner] == null) PollKind.winner,
+    final extraTiles = <Widget>[
+      if (showSprint) _pickTile(PollKind.sprint, Icons.bolt_rounded, sprint),
+      if (showPodium)
+        _pickTile(PollKind.podium, Icons.looks_3_rounded, poll.podium),
     ];
-    final allVoted = pending.isEmpty && (poll.pole.open || poll.winner.open);
+    // 마감이 빠른 순서(스프린트 → 예선 → 레이스)로 묻는다.
+    final order = [
+      PollKind.sprint,
+      PollKind.pole,
+      PollKind.winner,
+      PollKind.podium,
+    ];
+    final pending = [
+      for (final kind in order)
+        if ((poll.tallyFor(kind)?.open ?? false) && _mine[kind] == null) kind,
+    ];
+    final anyOpen = order.any((kind) => poll.tallyFor(kind)?.open ?? false);
+    final allVoted = pending.isEmpty && anyOpen;
 
     return AppCard(
       child: Column(
@@ -252,6 +320,22 @@ class _RacePollsCardState extends State<RacePollsCard> {
               ),
             ),
           ],
+          if (extraTiles.isNotEmpty) ...[
+            SizedBox(
+              height: pickTiles.isEmpty ? AppSpacing.sm : AppSpacing.xs,
+            ),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < extraTiles.length; i++) ...[
+                    if (i > 0) const SizedBox(width: AppSpacing.xs),
+                    Expanded(child: extraTiles[i]),
+                  ],
+                ],
+              ),
+            ),
+          ],
           if (pending.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             FilledButton(
@@ -276,8 +360,11 @@ class _RacePollsCardState extends State<RacePollsCard> {
             ),
           ],
           if (showRating) ...[
-            if (pickTiles.isNotEmpty) const SizedBox(height: AppSpacing.xs),
-            if (pickTiles.isEmpty) const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              height: pickTiles.isEmpty && extraTiles.isEmpty
+                  ? AppSpacing.sm
+                  : AppSpacing.xs,
+            ),
             _RatingSection(
               tally: poll.rating,
               mine: int.tryParse(_mine[PollKind.rating] ?? ''),
@@ -285,7 +372,7 @@ class _RacePollsCardState extends State<RacePollsCard> {
               onRate: (stars) => _vote(PollKind.rating, stars),
             ),
           ],
-          if (pickTiles.isNotEmpty) ...[
+          if (pickTiles.isNotEmpty || extraTiles.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xs),
             _RankingLink(me: _me, onTap: _openRanking),
           ],
@@ -343,6 +430,8 @@ class _RankingLink extends StatelessWidget {
 const Map<PollKind, String> _pickTitles = {
   PollKind.pole: '폴 예측',
   PollKind.winner: '우승 예측',
+  PollKind.podium: '포디움 예측',
+  PollKind.sprint: '스프린트 우승',
 };
 
 /// 한글 이름의 성만 — 반폭 타일에 '오스카 피아스트리' 전체는 들어가지 않는다.
@@ -447,7 +536,11 @@ class _PickTile extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           for (final (code, share) in top)
-            _ShareBar(code: code, share: share, isMine: code == mine),
+            _ShareBar(
+              code: code,
+              share: share,
+              isMine: mine != null && mine.split(',').contains(code),
+            ),
           if (top.isEmpty)
             Text(
               '첫 예측을 남겨 보세요.',
@@ -460,7 +553,10 @@ class _PickTile extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '내 예측 ${_surnameKo(mine)}',
+                    // 포디움("NOR,PIA,LEC")은 반폭 타일에 이름 셋이 안 들어가 약어로 쓴다.
+                    mine.contains(',')
+                        ? mine.split(',').join(' · ')
+                        : '내 예측 ${_surnameKo(mine)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.caption.copyWith(color: AppColors.white),

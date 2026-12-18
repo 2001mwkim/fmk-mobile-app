@@ -4,6 +4,12 @@ import 'dart:convert';
 enum PollKind {
   winner('winner'),
   pole('pole'),
+
+  /// 포디움 세 명(1·2·3위 순, 서버 값은 "NOR,PIA,LEC") — 2027 시즌부터.
+  podium('podium'),
+
+  /// 스프린트 우승 — 스프린트 주말에만, 2027 시즌부터.
+  sprint('sprint'),
   rating('rating');
 
   const PollKind(this.wire);
@@ -64,24 +70,49 @@ class RacePoll {
     required this.raceId,
     required this.winner,
     required this.pole,
+    required this.podium,
     required this.rating,
+    this.sprint,
     this.resultWinner,
     this.resultPole,
+    this.resultPodium,
+    this.resultSprint,
   });
 
   final String raceId;
   final PickTally winner;
   final PickTally pole;
+
+  /// 포디움 예측. counts 는 "그 드라이버를 세 명 안에 넣은 표 수", total 은 참여자 수.
+  /// 구버전 서버 응답이면 닫힌 빈 집계가 된다(타일이 숨는다).
+  final PickTally podium;
+
+  /// 스프린트 우승 예측 — 스프린트 주말이 아니면 null.
+  final PickTally? sprint;
   final RatingTally rating;
 
   /// 채점된 뒤에만 오는 정답 TLA(레이스 우승자 / 예선 1위). 결과 전이면 null.
   final String? resultWinner;
   final String? resultPole;
 
-  /// [kind] 예측의 정답. 평점은 정답이 없다.
+  /// 실제 포디움(1·2·3위 순).
+  final List<String>? resultPodium;
+  final String? resultSprint;
+
+  /// [kind] 예측의 정답(내 표와 같은 꼴의 문자열). 평점은 정답이 없다.
   String? resultFor(PollKind kind) => switch (kind) {
     PollKind.winner => resultWinner,
     PollKind.pole => resultPole,
+    PollKind.podium => resultPodium?.join(','),
+    PollKind.sprint => resultSprint,
+    PollKind.rating => null,
+  };
+
+  PickTally? tallyFor(PollKind kind) => switch (kind) {
+    PollKind.winner => winner,
+    PollKind.pole => pole,
+    PollKind.podium => podium,
+    PollKind.sprint => sprint,
     PollKind.rating => null,
   };
 
@@ -96,9 +127,13 @@ class RacePoll {
         raceId: raceId,
         winner: _pick(poll['winner']),
         pole: _pick(poll['pole']),
+        podium: _pick(poll['podium']),
+        sprint: poll['sprint'] is Map ? _pick(poll['sprint']) : null,
         rating: _rating(poll['rating']),
         resultWinner: _resultCode(poll['result'], 'winner'),
         resultPole: _resultCode(poll['result'], 'pole'),
+        resultPodium: _resultPodium(poll['result']),
+        resultSprint: _resultCode(poll['result'], 'sprint'),
       );
     } catch (_) {
       return null;
@@ -108,6 +143,16 @@ class RacePoll {
   static String? _resultCode(dynamic raw, String key) {
     final value = raw is Map ? raw[key] : null;
     return value is String && value.isNotEmpty ? value : null;
+  }
+
+  static List<String>? _resultPodium(dynamic raw) {
+    final value = raw is Map ? raw['podium'] : null;
+    if (value is! List || value.length != 3) return null;
+    final codes = [
+      for (final code in value)
+        if (code is String && code.isNotEmpty) code,
+    ];
+    return codes.length == 3 ? codes : null;
   }
 
   static PickTally _pick(dynamic raw) {

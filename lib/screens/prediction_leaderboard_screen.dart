@@ -8,6 +8,8 @@ import '../services/polls_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/app_card.dart';
+import '../widgets/app_ui.dart';
+import '../widgets/share_card.dart';
 
 /// 예측 랭킹 — 우승·폴 예측을 실제 결과로 채점한 시즌 순위(2026-12).
 ///
@@ -16,7 +18,11 @@ import '../widgets/app_card.dart';
 /// '인증 코드'로 한다(닉네임은 겹칠 수 있고 캡처는 위조할 수 있다). 코드는 눌러야
 /// 보이게 해서 순위 화면을 캡처해 올려도 새지 않게 한다.
 ///
+/// 2단계(2026-12): 시즌 전환(지난 시즌은 '최종'), GP별 순위, 연속 득점, 포디움·스프린트
+/// 예측, 랭킹 공유 카드, 기록 이전 코드(재설치·기기 변경).
+///
 /// 요청은 화면을 열 때 순위표 1건 + (투표한 적 있는 기기만) 내 순위 1건, 5분 캐시.
+/// 시즌·GP 를 바꿀 때만 그 조합의 순위표를 1건 더 받는다(같은 5분 캐시, 엣지 캐시).
 class PredictionLeaderboardScreen extends StatefulWidget {
   const PredictionLeaderboardScreen({super.key, this.repository});
 
@@ -37,6 +43,14 @@ class _PredictionLeaderboardScreenState
   MyPrediction? _me;
   bool _loading = true;
 
+  /// 보고 있는 시즌. null 이면 서버가 고른 현재 시즌.
+  int? _season;
+
+  /// GP별 순위 보기 — 고른 GP 와 그 순위표.
+  bool _byRace = false;
+  String? _raceId;
+  PredictionLeaderboard? _raceBoard;
+
   @override
   void initState() {
     super.initState();
@@ -46,15 +60,117 @@ class _PredictionLeaderboardScreenState
   Future<void> _load({bool force = false}) async {
     setState(() => _loading = true);
     final (board, me) = await (
-      _repository.fetchLeaderboard(force: force),
-      _repository.fetchMe(force: force, onlyIfParticipant: true),
+      _repository.fetchLeaderboard(force: force, season: _season),
+      _repository.fetchMe(
+        force: force,
+        onlyIfParticipant: true,
+        season: _season,
+      ),
     ).wait;
     if (!mounted) return;
     setState(() {
       _board = board;
       _me = me;
       _loading = false;
+      _byRace = false;
+      _raceId = null;
+      _raceBoard = null;
     });
+  }
+
+  void _selectSeason(int season) {
+    if (season == (_board?.season)) return;
+    _season = season;
+    _load();
+  }
+
+  Future<void> _showRace(String raceId) async {
+    setState(() {
+      _byRace = true;
+      _raceId = raceId;
+      _raceBoard = null;
+    });
+    final board = await _repository.fetchLeaderboard(raceId: raceId);
+    if (!mounted || _raceId != raceId) return;
+    setState(() => _raceBoard = board);
+  }
+
+  void _setScope(bool byRace) {
+    final scored = _board?.scoredRaces ?? const <String>[];
+    if (!byRace || scored.isEmpty) {
+      setState(() => _byRace = false);
+      return;
+    }
+    // 가장 최근에 채점된 GP 부터 보여준다.
+    _showRace(_raceId ?? scored.last);
+  }
+
+  void _share() {
+    final me = _me;
+    final rank = me?.rank;
+    if (me == null || rank == null) return;
+    final percent = me.topPercent;
+    final accent = AppColors.pureWhite;
+    showShareCardSheet(
+      context,
+      fileName: 'via-formula-prediction-ranking',
+      text: '${me.season} 시즌 예측 랭킹 ${_grouped(rank)}위 · 비아 포뮬러',
+      card: ShareCard(
+        eyebrow: '${me.season} 시즌 예측 랭킹',
+        title: me.nickname,
+        rows: [
+          ShareRow(
+            position: '',
+            title: '시즌 순위',
+            subtitle:
+                '${_grouped(me.participants)}명 참여'
+                '${percent == null ? '' : ' · 상위 $percent%'}',
+            value: '${_grouped(rank)}위',
+            accent: accent,
+          ),
+          ShareRow(
+            position: '',
+            title: '총점',
+            subtitle: '${me.races.length}개 GP 예측',
+            value: '${_grouped(me.points)}점',
+            accent: accent,
+          ),
+          ShareRow(
+            position: '',
+            title: '정확히 적중',
+            subtitle: '우승·폴·포디움을 그대로 맞힌 횟수',
+            value: '${me.hits}회',
+            accent: accent,
+          ),
+          if (me.bestStreak >= 2)
+            ShareRow(
+              position: '',
+              title: '최고 연속 득점',
+              subtitle: '점수를 얻은 GP 가 이어진 수',
+              value: '${me.bestStreak} GP',
+              accent: accent,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openTransfer() async {
+    final nickname = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      builder: (_) =>
+          _TransferSheet(repository: _repository, myCode: _me?.transferCode),
+    );
+    if (nickname == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('$nickname 기록을 가져왔어요.'),
+      ),
+    );
+    await _load(force: true);
   }
 
   @override
@@ -69,6 +185,19 @@ class _PredictionLeaderboardScreenState
             const _BackButton(),
             const SizedBox(height: 14),
             _Header(season: board?.season ?? me?.season),
+            if (board != null && board.seasons.length > 1) ...[
+              const SizedBox(height: AppSpacing.md),
+              // 지난 시즌은 더 바뀌지 않는 최종 순위다.
+              AppSegmentedControl<int>(
+                key: const ValueKey('ranking-season-switch'),
+                values: board.seasons,
+                selected: board.season,
+                labelFor: (season) => season == board.seasons.last
+                    ? '$season 시즌'
+                    : '$season 최종',
+                onChanged: _selectSeason,
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             if (board == null && _loading)
               const Padding(
@@ -78,20 +207,34 @@ class _PredictionLeaderboardScreenState
             else if (board == null)
               _LoadFailed(onRetry: () => _load(force: true))
             else ...[
-              _MyCard(me: me),
+              _MyCard(me: me, onShare: _share, onTransfer: _openTransfer),
               const SizedBox(height: AppSpacing.sm),
-              const _RulesCard(),
+              _RulesCard(season: board.season),
               const SizedBox(height: AppSpacing.lg),
-              _SectionTitle(
-                'TOP ${board.top.length < 100 ? board.top.length : 100}',
-                trailing: '${_grouped(board.participants)}명 참여',
-              ),
-              if (board.top.isEmpty)
-                const _EmptyCard(
-                  '아직 채점된 GP가 없어요.\n첫 결과가 나오면 순위가 매겨져요.',
-                )
-              else
-                _BoardCard(board: board, me: me),
+              if (board.scoredRaces.isNotEmpty) ...[
+                AppSegmentedControl<bool>(
+                  key: const ValueKey('ranking-scope-switch'),
+                  values: const [false, true],
+                  selected: _byRace,
+                  labelFor: (byRace) => byRace ? 'GP별' : '시즌 누적',
+                  onChanged: _setScope,
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              if (_byRace)
+                ..._raceBoardSection(board, me)
+              else ...[
+                _SectionTitle(
+                  'TOP ${board.top.length < 100 ? board.top.length : 100}',
+                  trailing: '${_grouped(board.participants)}명 참여',
+                ),
+                if (board.top.isEmpty)
+                  const _EmptyCard(
+                    '아직 채점된 GP가 없어요.\n첫 결과가 나오면 순위가 매겨져요.',
+                  )
+                else
+                  _BoardCard(board: board, me: me),
+              ],
               if (me != null && me.races.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
                 _SectionTitle(
@@ -106,15 +249,77 @@ class _PredictionLeaderboardScreenState
       ),
     );
   }
+
+  /// GP별 순위 — 좌우 화살표로 채점된 GP 를 넘긴다.
+  List<Widget> _raceBoardSection(PredictionLeaderboard board, MyPrediction? me) {
+    final scored = board.scoredRaces;
+    final raceId = _raceId ?? scored.last;
+    final index = scored.indexOf(raceId);
+    final raceBoard = _raceBoard;
+    return [
+      Row(
+        children: [
+          IconButton(
+            key: const ValueKey('ranking-race-prev'),
+            tooltip: '이전 그랑프리',
+            onPressed: index > 0 ? () => _showRace(scored[index - 1]) : null,
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          Expanded(
+            child: Column(
+              children: [
+                Text(
+                  _raceName(raceId),
+                  key: const ValueKey('ranking-race-name'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.headline.copyWith(color: AppColors.white),
+                ),
+                Text(
+                  raceBoard == null
+                      ? '불러오는 중'
+                      : '${_grouped(raceBoard.participants)}명 참여',
+                  style: AppType.caption.copyWith(
+                    color: AppColors.textMuted,
+                    fontFeatures: AppType.tabular,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('ranking-race-next'),
+            tooltip: '다음 그랑프리',
+            onPressed: index >= 0 && index < scored.length - 1
+                ? () => _showRace(scored[index + 1])
+                : null,
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      if (raceBoard == null)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 32),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (raceBoard.top.isEmpty)
+        const _EmptyCard('이 그랑프리에는 채점된 예측이 없어요.')
+      else
+        _BoardCard(board: raceBoard, me: me),
+    ];
+  }
 }
 
 /// 순위표에서 내 줄 찾기 — 응답에 기기 식별자가 없어 닉네임·순위·점수로 맞춘다
 /// (닉네임이 겹쳐도 셋이 모두 같은 다른 사람일 가능성은 무시할 만하다).
-bool _isMine(LeaderboardRow row, MyPrediction? me) =>
-    me != null &&
-    me.rank == row.rank &&
-    me.nickname == row.nickname &&
-    me.points == row.points;
+/// GP별 순위표([raceId])에서는 그 GP 의 내 순위·점수와 견준다.
+bool _isMine(LeaderboardRow row, MyPrediction? me, [String? raceId]) {
+  if (me == null || me.nickname != row.nickname) return false;
+  if (raceId == null) return me.rank == row.rank && me.points == row.points;
+  final picks = me.picksFor(raceId);
+  return picks != null && picks.rank == row.rank && picks.points == row.points;
+}
 
 /// 1234 → "1,234".
 String _grouped(int value) => value.toString().replaceAllMapped(
@@ -262,16 +467,30 @@ class _LoadFailed extends StatelessWidget {
 
 /// 내 순위 카드. 투표한 적 없는 기기(me == null)는 참여 안내만 보여준다.
 class _MyCard extends StatelessWidget {
-  const _MyCard({required this.me});
+  const _MyCard({
+    required this.me,
+    required this.onShare,
+    required this.onTransfer,
+  });
 
   final MyPrediction? me;
+  final VoidCallback onShare;
+  final VoidCallback onTransfer;
 
   @override
   Widget build(BuildContext context) {
     final me = this.me;
     if (me == null) {
-      return const _EmptyCard(
-        'GP 상세의 팬 투표에서 우승·폴을 예측하면\n내 닉네임과 순위가 여기에 표시돼요.',
+      // 새 기기·재설치 직후에도 여기서 예전 기록을 가져올 수 있어야 한다.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _EmptyCard(
+            'GP 상세의 팬 투표에서 우승·폴을 예측하면\n내 닉네임과 순위가 여기에 표시돼요.',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _TransferTile(onTap: onTransfer, fresh: true),
+        ],
       );
     }
     final rank = me.rank;
@@ -280,15 +499,41 @@ class _MyCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '내 닉네임',
-            style: AppType.caption.copyWith(color: AppColors.textMuted),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            me.nickname,
-            key: const ValueKey('ranking-my-nickname'),
-            style: AppType.headline.copyWith(color: AppColors.white),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '내 닉네임',
+                      style: AppType.caption.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      me.nickname,
+                      key: const ValueKey('ranking-my-nickname'),
+                      style: AppType.headline.copyWith(color: AppColors.white),
+                    ),
+                  ],
+                ),
+              ),
+              if (rank != null)
+                IconButton(
+                  key: const ValueKey('ranking-share'),
+                  tooltip: '이미지로 공유',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onShare,
+                  icon: Icon(
+                    Icons.ios_share_rounded,
+                    size: 20,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: AppSpacing.md),
           if (rank == null)
@@ -329,7 +574,8 @@ class _MyCard extends StatelessWidget {
           if (rank != null) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
-              '${_grouped(me.points)}점 · 적중 ${me.hits}회',
+              '${_grouped(me.points)}점 · 적중 ${me.hits}회'
+              '${me.streak >= 2 ? ' · ${me.streak}연속 득점 중' : ''}',
               style: AppType.subhead.copyWith(
                 color: AppColors.textMuted,
                 fontFeatures: AppType.tabular,
@@ -338,6 +584,8 @@ class _MyCard extends StatelessWidget {
           ],
           const SizedBox(height: AppSpacing.md),
           _ClaimCodeTile(code: me.claimCode),
+          const SizedBox(height: AppSpacing.xs),
+          _TransferTile(onTap: onTransfer),
         ],
       ),
     );
@@ -417,7 +665,7 @@ class _ClaimCodeTileState extends State<_ClaimCodeTile> {
               const SizedBox(height: AppSpacing.xxs),
               Text(
                 '이벤트에 당첨되면 닉네임과 이 코드로 본인을 확인해요. '
-                '다른 사람에게 보여주지 마세요. 앱을 지우면 기록과 코드가 사라져요.',
+                '다른 사람에게 보여주지 마세요.',
                 style: AppType.caption.copyWith(color: AppColors.textMuted),
               ),
             ],
@@ -428,15 +676,263 @@ class _ClaimCodeTileState extends State<_ClaimCodeTile> {
   }
 }
 
-/// 배점표 — collector `polls-leaderboard.ts` 의 WINNER_POINTS / POLE_POINTS 와 같은 값.
-/// 정확히 맞혔는지(1위)도 이 표의 첫 값으로 가린다.
+/// '기록 이전' 진입 줄. [fresh] 는 아직 기록이 없는 기기(가져오기만 의미가 있다).
+class _TransferTile extends StatelessWidget {
+  const _TransferTile({required this.onTap, this.fresh = false});
+
+  final VoidCallback onTap;
+  final bool fresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: fresh ? AppColors.card : AppColors.tileSurface,
+      borderRadius: fresh ? AppRadius.cardBorder : AppRadius.mediumBorder,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('ranking-transfer'),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.all(fresh ? AppSpacing.md : AppSpacing.sm),
+          child: Row(
+            children: [
+              Icon(
+                Icons.swap_horiz_rounded,
+                size: 16,
+                color: AppColors.textMuted,
+              ),
+              const SizedBox(width: AppSpacing.xxs),
+              Expanded(
+                child: Text(
+                  fresh ? '다른 기기의 기록 가져오기' : '기록 이전',
+                  style: AppType.subhead.copyWith(color: AppColors.white),
+                ),
+              ),
+              if (!fresh)
+                Text(
+                  '기기 변경 · 재설치',
+                  style: AppType.caption.copyWith(color: AppColors.textMuted),
+                ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: AppColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 기록 이전 시트 — 위는 "이 기기의 코드"(옮겨 갈 때 적어 둔다), 아래는 "다른 기기의
+/// 코드 입력"(옮겨 올 때). 성공하면 가져온 닉네임을 돌려준다.
+///
+/// 이전 코드는 그 기록으로 투표할 수 있는 열쇠라서 눌러야 보인다.
+class _TransferSheet extends StatefulWidget {
+  const _TransferSheet({required this.repository, this.myCode});
+
+  final PollsRepository repository;
+  final String? myCode;
+
+  @override
+  State<_TransferSheet> createState() => _TransferSheetState();
+}
+
+class _TransferSheetState extends State<_TransferSheet> {
+  final TextEditingController _input = TextEditingController();
+  bool _revealed = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.myCode ?? ''));
+    if (!mounted) return;
+    setState(() => _error = null);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('이전 코드를 복사했어요.'),
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    final code = _input.text.trim();
+    if (code.replaceAll(RegExp('[^A-Za-z0-9]'), '').length != 12) {
+      setState(() => _error = '코드는 12자리예요. 다시 확인해 주세요.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final result = await widget.repository.transfer(code);
+    if (!mounted) return;
+    final nickname = result.nickname;
+    if (nickname != null) {
+      Navigator.of(context).pop(nickname);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = switch (result.error) {
+        TransferError.notFound => '맞는 기록을 찾지 못했어요. 코드를 다시 확인해 주세요.',
+        TransferError.rateLimited => '시도가 너무 많아요. 잠시 후 다시 해 주세요.',
+        _ => '기록을 가져오지 못했어요. 잠시 후 다시 해 주세요.',
+      };
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final myCode = widget.myCode;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '기록 이전',
+              style: AppType.title.copyWith(color: AppColors.white),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              '기기를 바꾸거나 앱을 다시 설치해도 닉네임과 점수를 이어 쓸 수 있어요.',
+              style: AppType.subhead.copyWith(color: AppColors.textMuted),
+            ),
+            if (myCode != null) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                '이 기기의 이전 코드',
+                style: AppType.caption.copyWith(color: AppColors.textMuted),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Material(
+                color: AppColors.tileSurface,
+                borderRadius: AppRadius.mediumBorder,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const ValueKey('transfer-my-code'),
+                  onTap: _revealed
+                      ? _copy
+                      : () => setState(() => _revealed = true),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _revealed ? myCode : '눌러서 보기',
+                            style: AppType.headline.copyWith(
+                              color: _revealed
+                                  ? AppColors.white
+                                  : AppColors.textMuted,
+                              fontFeatures: AppType.tabular,
+                            ),
+                          ),
+                        ),
+                        if (_revealed)
+                          Icon(
+                            Icons.copy_rounded,
+                            size: 16,
+                            color: AppColors.textMuted,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                '앱을 지우기 전에 적어 두세요. 이 코드를 아는 사람은 내 기록으로 '
+                '투표할 수 있으니 남에게 보여주지 마세요.',
+                style: AppType.caption.copyWith(color: AppColors.textMuted),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              '다른 기기의 코드 입력',
+              style: AppType.caption.copyWith(color: AppColors.textMuted),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            TextField(
+              key: const ValueKey('transfer-input'),
+              controller: _input,
+              enabled: !_busy,
+              autocorrect: false,
+              textCapitalization: TextCapitalization.characters,
+              style: AppType.headline.copyWith(
+                color: AppColors.white,
+                fontFeatures: AppType.tabular,
+              ),
+              decoration: InputDecoration(
+                hintText: 'XXXX-XXXX-XXXX',
+                errorText: _error,
+                errorMaxLines: 2,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              '가져오면 이 기기는 그 기록을 이어 써요. 이 기기에서 이미 낸 예측은 '
+              '합쳐지지 않아요.',
+              style: AppType.caption.copyWith(color: AppColors.textMuted),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton(
+              key: const ValueKey('transfer-submit'),
+              onPressed: _busy ? null : _submit,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.white,
+                foregroundColor: AppColors.background,
+                minimumSize: const Size.fromHeight(48),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: AppRadius.mediumBorder,
+                ),
+              ),
+              child: Text(_busy ? '가져오는 중' : '기록 가져오기'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 배점표 — collector `polls-leaderboard.ts` 의 WINNER_POINTS / POLE_POINTS /
+/// SPRINT_POINTS / PODIUM_* 와 같은 값. 정확히 맞혔는지도 만점과 견줘 가린다.
 const List<int> _winnerPoints = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const List<int> _polePoints = [10, 6, 4];
+const List<int> _sprintPoints = [8, 7, 6, 5, 4, 3, 2, 1];
+const int _podiumEach = 5;
+const int _podiumBonus = 10;
+const int _podiumFull = 3 * _podiumEach + _podiumBonus;
+
+/// 포디움·스프린트 예측이 생긴 시즌.
+const int _extraPicksSince = 2027;
 
 /// 배점 안내. 처음엔 한 문단이었는데 숫자가 문장에 묻혀 읽히지 않아서(2026-12 피드백)
 /// "무엇을 고르나 → 순위별 점수표 → 예시" 순서의 표로 바꿨다.
 class _RulesCard extends StatelessWidget {
-  const _RulesCard();
+  const _RulesCard({required this.season});
+
+  /// 지난 시즌 순위표엔 그때 없던 예측(포디움·스프린트)을 안내하지 않는다.
+  final int season;
 
   @override
   Widget build(BuildContext context) {
@@ -470,6 +966,33 @@ class _RulesCard extends StatelessWidget {
             points: _polePoints,
             perRow: 5,
           ),
+          if (season >= _extraPicksSince) ...[
+            const SizedBox(height: AppSpacing.md),
+            const _RuleBlock(
+              title: '스프린트 우승',
+              basis: '스프린트 순위',
+              points: _sprintPoints,
+              perRow: 5,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              '포디움 예측',
+              style: AppType.caption.copyWith(
+                color: AppColors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '고른 세 명 중 시상대에 오른 드라이버마다 +$_podiumEach점, '
+              '1·2·3위 순서까지 모두 맞히면 +$_podiumBonus점 (최대 $_podiumFull점)',
+              key: const ValueKey('ranking-rule-podium'),
+              style: AppType.caption.copyWith(
+                color: AppColors.textMuted,
+                fontFeatures: AppType.tabular,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
           Container(
             width: double.infinity,
@@ -491,6 +1014,7 @@ class _RulesCard extends StatelessWidget {
             '표에 없는 순위와 미완주는 0점',
             '공식 결과가 확정된 뒤에 채점',
             '동점이면 정확히 맞힌 횟수가 많은 쪽이 앞서요',
+            '레이스가 끝난 GP에서 1점이라도 얻으면 연속 득점이 이어져요',
           ])
             Padding(
               padding: const EdgeInsets.only(top: 2),
@@ -673,7 +1197,7 @@ class _BoardCardState extends State<_BoardCard> {
     LeaderboardRow? mineBelow;
     if (canExpand && !_expanded) {
       for (final row in top.skip(_collapsedCount)) {
-        if (_isMine(row, me)) {
+        if (_isMine(row, me, widget.board.raceId)) {
           mineBelow = row;
           break;
         }
@@ -687,7 +1211,10 @@ class _BoardCardState extends State<_BoardCard> {
       child: Column(
         children: [
           for (final row in visible)
-            _BoardRow(row: row, isMine: _isMine(row, me)),
+            _BoardRow(
+              row: row,
+              isMine: _isMine(row, me, widget.board.raceId),
+            ),
           if (mineBelow != null) ...[
             Icon(Icons.more_vert_rounded, size: 16, color: AppColors.textMuted),
             _BoardRow(row: mineBelow, isMine: true),
@@ -764,6 +1291,16 @@ class _BoardRow extends StatelessWidget {
               ],
             ),
           ),
+          if (row.streak >= 2) ...[
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              '${row.streak}연속',
+              style: AppType.caption.copyWith(
+                color: AppColors.textMuted,
+                fontFeatures: AppType.tabular,
+              ),
+            ),
+          ],
           const SizedBox(width: AppSpacing.xs),
           Text(
             '${_grouped(row.points)}점',
@@ -816,6 +1353,7 @@ class _MyHistoryCardState extends State<_MyHistoryCard> {
               _HistoryStat(label: '총점', value: _grouped(me.points)),
               _HistoryStat(label: '정확히 적중', value: '${me.hits}회'),
               _HistoryStat(label: 'GP 최고', value: '$best점'),
+              _HistoryStat(label: '최고 연속', value: '${me.bestStreak} GP'),
             ],
           ),
           for (final picks in visible) ...[
@@ -884,8 +1422,24 @@ class _MyRaceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final round = _roundOf(picks.raceId);
-    final pole = picks.pole;
-    final winner = picks.winner;
+    final rank = picks.rank;
+    // 세션 순서(스프린트 → 예선 → 레이스)대로. 포디움은 이름이 셋이라 한 줄을 다 쓴다.
+    final half = <Widget>[
+      if (picks.sprint case final sprint?)
+        _PickResultTile(
+          label: '스프린트',
+          pick: sprint,
+          fullPoints: _sprintPoints.first,
+        ),
+      if (picks.pole case final pole?)
+        _PickResultTile(label: '폴', pick: pole, fullPoints: _polePoints.first),
+      if (picks.winner case final winner?)
+        _PickResultTile(
+          label: '우승',
+          pick: winner,
+          fullPoints: _winnerPoints.first,
+        ),
+    ];
     return Column(
       key: ValueKey('ranking-history-${picks.raceId}'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -914,6 +1468,16 @@ class _MyRaceRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (rank != null) ...[
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                'GP $rank위',
+                style: AppType.caption.copyWith(
+                  color: AppColors.textMuted,
+                  fontFeatures: AppType.tabular,
+                ),
+              ),
+            ],
             const SizedBox(width: AppSpacing.xs),
             Text(
               picks.anyScored ? '${picks.points}점' : '채점 전',
@@ -926,30 +1490,25 @@ class _MyRaceRow extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
-        // 세션 순서(예선 → 레이스)대로 폴이 왼쪽. 하나만 냈어도 칸 폭은 절반을 유지한다.
-        Row(
-          children: [
-            Expanded(
-              child: pole == null
-                  ? const SizedBox.shrink()
-                  : _PickResultTile(
-                      label: '폴',
-                      pick: pole,
-                      fullPoints: _polePoints.first,
-                    ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: winner == null
-                  ? const SizedBox.shrink()
-                  : _PickResultTile(
-                      label: '우승',
-                      pick: winner,
-                      fullPoints: _winnerPoints.first,
-                    ),
-            ),
-          ],
-        ),
+        // 하나만 있어도 칸 폭은 절반을 유지한다.
+        for (var i = 0; i < half.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(child: half[i]),
+              const SizedBox(width: AppSpacing.xs),
+              Expanded(
+                child: i + 1 < half.length
+                    ? half[i + 1]
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ],
+        if (picks.podium case final podium?) ...[
+          if (half.isNotEmpty) const SizedBox(height: AppSpacing.xs),
+          _PickResultTile(label: '포디움', pick: podium, fullPoints: _podiumFull),
+        ],
       ],
     );
   }
@@ -973,7 +1532,10 @@ class _PickResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final points = pick.points;
     final hit = points == fullPoints;
-    final name = driverNameKo(pick.pick, pick.pick).split(' ').last;
+    final codes = pick.codes;
+    final name = [
+      for (final code in codes) driverNameKo(code, code).split(' ').last,
+    ].join(' · ');
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
@@ -986,7 +1548,7 @@ class _PickResultTile extends StatelessWidget {
             width: 3,
             height: 30,
             decoration: BoxDecoration(
-              color: liveDriverAccent(pick.pick),
+              color: liveDriverAccent(codes.first),
               borderRadius: BorderRadius.circular(2),
             ),
           ),

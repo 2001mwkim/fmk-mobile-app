@@ -405,7 +405,11 @@ class MyDriverPickerSheet extends StatelessWidget {
     this.subtitle = '응원하는 드라이버를 고르세요',
     this.allowClear = true,
     this.includeUnranked = true,
+    this.exclude = const {},
   });
+
+  /// 목록에서 뺄 드라이버 — 포디움 예측에서 이미 고른 사람, 그리드를 떠난 사람.
+  final Set<String> exclude;
 
   final String? current;
   final List<DriverStanding> drivers;
@@ -428,12 +432,17 @@ class MyDriverPickerSheet extends StatelessWidget {
       final code = driverCodeByNameKo[d.driverKo];
       if (code == null) continue;
       seen.add(code);
+      if (exclude.contains(code)) continue;
       entries.add(_DriverEntry(code: code, standing: d));
     }
     if (includeUnranked) {
       for (final code in driverNameKoByCode.keys) {
         // 그리드를 떠난 드라이버는 순위에 남아 있을 때만 보인다(새로 고를 이유가 없다).
-        if (seen.contains(code) || formerDriverCodes.contains(code)) continue;
+        if (seen.contains(code) ||
+            formerDriverCodes.contains(code) ||
+            exclude.contains(code)) {
+          continue;
+        }
         entries.add(_DriverEntry(code: code));
       }
     }
