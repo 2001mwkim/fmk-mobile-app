@@ -194,6 +194,36 @@ const Map<String, CircuitInfo> circuitInfoByRaceId = {
     firstYear: 2009,
     totalRacesHeld: 17,
   ),
+  // 2027 에 새로 들어온 서킷 3곳 — 2026 raceId 로 이을 항목이 없어 자기 id 로 둔다.
+  // 수치는 F1DB v2026.23.0(서킷 길이·턴 수·통산 개최)과 그 서킷에서 마지막으로
+  // 열린 대회의 랩 수·거리. 2027 랩 수가 달라지면 여기만 고친다.
+  // 사키르: 통산 22회 = 바레인 GP 21회 + 2020 사키르 GP(외곽 레이아웃).
+  'bahrain-2027': CircuitInfo(
+    lengthKm: 5.412,
+    turns: 15,
+    laps: 57,
+    distanceKm: 308.238,
+    firstYear: 2004,
+    totalRacesHeld: 22,
+  ),
+  // 포르티망: 2020·2021 두 번 열리고 6년 만의 복귀.
+  'portugal-2027': CircuitInfo(
+    lengthKm: 4.653,
+    turns: 15,
+    laps: 66,
+    distanceKm: 306.826,
+    firstYear: 2020,
+    totalRacesHeld: 2,
+  ),
+  // 이스탄불 파크: 2005~2011, 2020~2021.
+  'turkey-2027': CircuitInfo(
+    lengthKm: 5.338,
+    turns: 14,
+    laps: 58,
+    distanceKm: 309.396,
+    firstYear: 2005,
+    totalRacesHeld: 9,
+  ),
 };
 
 /// 같은 서킷의 이후 시즌 그랑프리는 [circuitDataKey] 로 처음 만든 항목을 이어 쓴다.

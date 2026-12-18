@@ -444,7 +444,9 @@ class MyDriverPickerSheet extends StatelessWidget {
     }
     if (includeUnranked) {
       for (final code in driverNameKoByCode.keys) {
-        if (!seen.contains(code)) entries.add(_DriverEntry(code: code));
+        // 그리드를 떠난 드라이버는 순위에 남아 있을 때만 보인다(새로 고를 이유가 없다).
+        if (seen.contains(code) || formerDriverCodes.contains(code)) continue;
+        entries.add(_DriverEntry(code: code));
       }
     }
 

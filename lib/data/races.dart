@@ -43,8 +43,9 @@ List<Race> racesOfSeason(int season) => [
 /// 이 데이터들은 처음 만든 2026 시즌의 raceId 로 저장돼 있다. 같은 서킷에서
 /// 열리는 이후 시즌 그랑프리는 여기서 그 키로 이어 준다. 맵에 없는 그랑프리는
 /// 자기 id 를 그대로 쓴다 — 새 서킷(포르티망·이스탄불)과 사키르로 돌아간
-/// 바레인(2026 `bahrain` 은 세팡 개최)은 아직 데이터가 없어 화면이 빈 상태로
-/// 그려진다. 데이터를 만들면 새 raceId 로 직접 넣으면 된다.
+/// 바레인(2026 `bahrain` 은 세팡 개최)은 이을 2026 항목이 없어서 가이드·서킷
+/// 정보·SVG 를 `bahrain-2027`/`portugal-2027`/`turkey-2027` 로 직접 넣었다.
+/// 트랙 외곽선만 아직 없다(그 GP 첫 세션 뒤 collector `npm run track-outlines`).
 const Map<String, String> _circuitDataKeyByRaceId = {
   'saudi-arabia-2027': 'saudi-arabia',
   'australia-2027': 'australia-2026',

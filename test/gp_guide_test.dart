@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmk_app/data/circuit_info.dart';
@@ -111,18 +113,34 @@ void main() {
       );
     });
 
-    test('새 서킷은 가이드가 없다', () {
+    test('2027 에 새로 들어온 서킷은 자기 id 로 가이드·서킷 정보를 갖는다', () {
       for (final id in ['bahrain-2027', 'portugal-2027', 'turkey-2027']) {
-        expect(getGpGuide(id), isNull, reason: id);
-        expect(getCircuitInfo(id), isNull, reason: id);
+        final guide = getGpGuide(id);
+        expect(guide, isNotNull, reason: id);
+        // 타이어는 피렐리 발표 뒤 원격 tyres.json 이 채운다.
+        expect(guide!.tyres, isNull, reason: id);
+        expect(guide.lapRecord, isNotNull, reason: id);
+        expect(guide.recentWinners, isNotEmpty, reason: id);
+        expect(guide.watchPoints.length, greaterThanOrEqualTo(3), reason: id);
+        final info = getCircuitInfo(id);
+        expect(info?.laps, isNotNull, reason: id);
+        expect(
+          File('assets/circuits/$id.svg').existsSync(),
+          isTrue,
+          reason: '$id 서킷 SVG',
+        );
       }
+      // 사키르 데이터가 2026 세팡 개최분('bahrain')과 섞이지 않는다.
+      expect(getCircuitInfo('bahrain-2027')!.lengthKm, 5.412);
+      expect(getCircuitInfo('bahrain')!.lengthKm, 5.543);
     });
 
-    testWidgets('가이드가 없는 새 서킷도 상세 화면이 그려진다', (tester) async {
+    testWidgets('새 서킷 상세 화면에 관전 가이드가 그려진다', (tester) async {
       await _pumpDetail(tester, _race('portugal-2027'));
 
       expect(find.text('포르투갈 그랑프리'), findsWidgets);
       expect(find.text('세션 일정'), findsOneWidget);
+      expect(find.text('관전 가이드'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

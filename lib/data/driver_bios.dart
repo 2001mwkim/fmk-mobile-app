@@ -184,6 +184,14 @@ const Map<String, DriverBio> driverBiosByCode = {
     number: 77,
     debutYear: 2013,
   ),
+  // 2027 하스 풀타임. 데뷔는 2026(대체 출전 네 경기), 번호 50 은 생일(5월 5일)
+  // 에서 — 1순위 5번은 보르톨레토가 쓰고 있다.
+  'CAM': DriverBio(
+    birthDate: '2005-05-05',
+    birthPlaceKo: '헤시피, 브라질',
+    number: 50,
+    debutYear: 2026,
+  ),
   'TSU': DriverBio(
     birthDate: '2000-05-11',
     birthPlaceKo: '사가미하라, 일본',

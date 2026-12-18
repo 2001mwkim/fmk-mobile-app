@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-/// 2026 시즌 드라이버 코드(TLA) 기준 매핑 모음.
+/// 2027 시즌 드라이버 코드(TLA) 기준 매핑 모음(지난 시즌 드라이버 포함).
 ///
 /// 라이브 UI(순위 패널/홈 카드)와 Android 홈 위젯이 함께 쓴다.
 /// 시즌 라인업·이적이 생기면 이 파일만 갱신하면 된다.
@@ -32,6 +32,8 @@ const Map<String, String> driverNameKoByCode = {
   'BOT': '발테리 보타스',
   'PER': '세르히오 페레즈',
   'LIN': '아비드 린드블라드',
+  // 2027 하스 — 오콘 자리에 풀타임 승격(2026 막판 네 경기는 대체 출전).
+  'CAM': '하파엘 카마라',
 };
 
 /// 드라이버 코드 → 영문 이름(위젯 MY DRIVER 표기용 — 한글 이름은 위젯의
@@ -61,6 +63,16 @@ const Map<String, String> driverNameEnByCode = {
   'BOT': 'Valtteri Bottas',
   'PER': 'Sergio Pérez',
   'LIN': 'Arvid Lindblad',
+  'CAM': 'Rafael Câmara',
+};
+
+/// 2027 그리드에 없는 드라이버. 지난 시즌 결과·순위·라이브 기록에 이름과 팀
+/// 컬러가 나와야 해서 위 맵에서는 지우지 않고, **새로 고르는 목록**(MY PICKS
+/// 선택기의 '순위에 없는 드라이버' 덧붙임)에서만 뺀다. 순위 데이터에 있는 동안
+/// (개막전 전까지 2026 최종 순위)은 순위 행으로 그대로 보인다.
+const Set<String> formerDriverCodes = {
+  'TSU', // 2026 레드불 대체 출전 세 경기
+  'OCO', // 2026 을 끝으로 하스를 떠남, 2027 시트 없음
 };
 
 /// 한글 이름 → 드라이버 코드(역방향). 순위 데이터(driverKo)와 MY DRIVER
@@ -104,6 +116,7 @@ const Map<String, int> _driverAccent = {
   'BOT': 0xFFD4AF37, // 캐딜락(2026) — team_colors.dart 와 동일
   'PER': 0xFFD4AF37,
   'LIN': 0xFF6CC3FF, // 레이싱 불스
+  'CAM': 0xFFF4F4F4, // 하스
 };
 
 /// 드라이버 코드의 팀 컬러 액센트. 매핑에 없으면 muted 회색.
@@ -120,7 +133,6 @@ const Map<String, String> reserveDriverNameKoByCode = {
   'ARO': '폴 아론',
   'BEG': '디노 베가노비치',
   'BRO': '루크 브라우닝',
-  'CAM': '하파엘 카마라',
   'CRA': '잭 크로퍼드',
   'FOR': '레오나르도 포르나롤리',
   'HER': '콜턴 허타',

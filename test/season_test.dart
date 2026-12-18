@@ -96,10 +96,10 @@ void main() {
     expect(resolveLiveRace('italy-2026', null)?.id, 'italy-2026');
   });
 
-  test('같은 서킷은 지난 시즌 서킷 데이터를 이어 쓰고 새 서킷은 비어 있다', () {
+  test('같은 서킷은 지난 시즌 서킷 데이터를 이어 쓰고 새 서킷은 자기 id 를 쓴다', () {
     expect(circuitDataKey('italy-2027'), 'italy-2026');
     expect(circuitDataKey('saudi-arabia-2027'), 'saudi-arabia');
-    // 사키르는 2026 에 열리지 않아(세팡 개최) 데이터가 없다.
+    // 사키르는 2026 에 열리지 않아(세팡 개최) 이을 항목이 없다 — 자기 id 로 넣었다.
     expect(circuitDataKey('bahrain-2027'), 'bahrain-2027');
     expect(circuitDataKey('portugal-2027'), 'portugal-2027');
   });

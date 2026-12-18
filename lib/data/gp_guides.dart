@@ -366,6 +366,56 @@ const Map<String, GpGuide> gpGuideByRaceId = {
       '두 개의 긴 스트레이트 뒤 헤어핀이 메인 추월 포인트',
     ],
   ),
+  // ── 2027 에 새로 들어온 서킷 3곳 ──
+  // 타이어는 비워 둔다(피렐리 발표 뒤 원격 `tyres.json` 이 채운다). 랩 레코드·
+  // 우승자는 F1DB v2026.23.0 기준 — 이 서킷들은 한동안 열리지 않아 '최근 우승자'
+  // 가 2023~2025 가 아니라 마지막으로 열린 세 대회다.
+  // 사키르: 2026 바레인 GP 는 세팡에서 열렸으므로(위 'bahrain') 우승자 목록은
+  // 사키르에서 열린 대회만 센다. 랩 레코드는 현행 그랑프리 레이아웃 공식 기록.
+  'bahrain-2027': GpGuide(
+    lapRecord: GpLapRecord(time: '1:31.447', driverKo: '페드로 데 라 로사', year: 2005),
+    recentWinners: [
+      GpWinner(year: 2025, driverKo: '오스카 피아스트리', teamKo: '맥라렌'),
+      GpWinner(year: 2024, driverKo: '막스 베르스타펜', teamKo: '레드불 레이싱'),
+      GpWinner(year: 2023, driverKo: '막스 베르스타펜', teamKo: '레드불 레이싱'),
+    ],
+    traits: GpTraits(downforce: 3, tyreStress: 4, overtaking: 2),
+    watchPoints: [
+      '2년 만에 사키르로 돌아온 시즌 개막전 — 사막의 야간 레이스로 새 시즌이 시작된다',
+      '거친 아스팔트와 연속 트랙션 구간이 뒷타이어를 갉아먹는다. 2스톱이 기본값',
+      '1번 코너 브레이킹과 4번 코너까지 이어지는 맞불 구간이 추월의 중심',
+      '모래바람이 노면에 쌓이면 그립이 랩마다 달라진다',
+    ],
+  ),
+  'portugal-2027': GpGuide(
+    lapRecord: GpLapRecord(time: '1:18.750', driverKo: '루이스 해밀턴', year: 2020),
+    recentWinners: [
+      GpWinner(year: 2021, driverKo: '루이스 해밀턴', teamKo: '메르세데스'),
+      GpWinner(year: 2020, driverKo: '루이스 해밀턴', teamKo: '메르세데스'),
+    ],
+    traits: GpTraits(downforce: 3, tyreStress: 3, overtaking: 3),
+    watchPoints: [
+      '6년 만에 돌아온 포르티망 — 현역 절반 가까이가 F1 머신으로는 처음 달린다',
+      '롤러코스터라 불리는 고저차. 언덕 너머가 안 보이는 블라인드 코너가 이어진다',
+      '매끄러운 노면에 대서양 바람이 겹쳐 타이어 온도를 올리기 어렵다',
+      '긴 내리막 메인 스트레이트 끝 1번 코너가 사실상 유일한 추월 지점',
+    ],
+  ),
+  'turkey-2027': GpGuide(
+    lapRecord: GpLapRecord(time: '1:24.770', driverKo: '후안 파블로 몬토야', year: 2005),
+    recentWinners: [
+      GpWinner(year: 2021, driverKo: '발테리 보타스', teamKo: '메르세데스'),
+      GpWinner(year: 2020, driverKo: '루이스 해밀턴', teamKo: '메르세데스'),
+      GpWinner(year: 2011, driverKo: '제바스티안 페텔', teamKo: '레드불 레이싱'),
+    ],
+    traits: GpTraits(downforce: 4, tyreStress: 5, overtaking: 2),
+    watchPoints: [
+      '네 번의 에이펙스를 한 번에 도는 8번 코너 — 5G 가 수 초간 이어지는 명물 좌코너',
+      '반시계 방향 서킷이라 드라이버 목과 오른쪽 앞타이어에 부하가 몰린다',
+      '백스트레이트 끝 12번 헤어핀에서 마지막 세 코너까지 추월과 재추월이 이어진다',
+      '2020년 해밀턴이 일곱 번째 타이틀을 확정한 곳. 6년 만의 복귀',
+    ],
+  ),
 };
 
 /// 같은 서킷의 이후 시즌 그랑프리는 [circuitDataKey] 로 위 항목을 이어 쓴다.

@@ -192,6 +192,8 @@ final Map<String, DriverProfile> driverProfilesByCode = {
       author: 'Steffen Prößdorf',
     ),
   ),
+  // 사진은 아직 없다(라이선스가 확인된 2027 사진이 나오면 추가) — 화면은 사진 없이 그린다.
+  'CAM': DriverProfile(code: 'CAM', nationalityKo: '브라질'),
   'BOR': DriverProfile(
     code: 'BOR',
     nationalityKo: '브라질',
