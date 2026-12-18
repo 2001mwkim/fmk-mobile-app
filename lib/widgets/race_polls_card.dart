@@ -29,7 +29,17 @@ class RacePollsCard extends StatefulWidget {
     required this.race,
     this.repository,
     this.standingsRepository,
+    this.autoStart = false,
+    this.unavailable,
   });
+
+  /// 집계를 받자마자 아직 안 낸 예측을 차례로 묻는다 — 홈 예측 카드에서 '예측하기'를
+  /// 누르고 들어온 사람이 버튼을 한 번 더 누르지 않게.
+  final bool autoStart;
+
+  /// 서버가 GP 를 모르거나 실패했을 때 카드 대신 보여 줄 위젯. null 이면 숨는다
+  /// (GP 상세). 시트처럼 빈 화면이 되면 안 되는 자리에서 넘긴다.
+  final Widget? unavailable;
 
   final Race race;
 
@@ -48,6 +58,7 @@ class _RacePollsCardState extends State<RacePollsCard> {
       widget.repository ?? PollsRepository();
 
   RacePoll? _poll;
+  bool _loaded = false;
   final Map<PollKind, String?> _mine = {};
 
   /// 예측 랭킹의 내 기록(점수·순위). 투표한 적 없는 기기는 요청하지 않아 null.
@@ -86,11 +97,32 @@ class _RacePollsCardState extends State<RacePollsCard> {
     if (!mounted) return;
     setState(() {
       _poll = poll;
+      _loaded = true;
       _mine.addAll(mine);
     });
+    if (poll == null) return;
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _voteRemaining(_pendingKinds(poll));
+      });
+    }
     // 카드가 실제로 뜰 때만 내 순위를 묻는다(서버가 GP 를 모르면 요청 0).
-    if (poll != null) await _loadMe();
+    await _loadMe();
   }
+
+  /// 마감이 빠른 순서(스프린트 → 예선 → 레이스).
+  static const List<PollKind> _pickOrder = [
+    PollKind.sprint,
+    PollKind.pole,
+    PollKind.winner,
+    PollKind.podium,
+  ];
+
+  /// 열려 있는데 아직 안 낸 예측.
+  List<PollKind> _pendingKinds(RacePoll poll) => [
+    for (final kind in _pickOrder)
+      if ((poll.tallyFor(kind)?.open ?? false) && _mine[kind] == null) kind,
+  ];
 
   Future<void> _loadMe() async {
     final me = await _repository.fetchMe(onlyIfParticipant: true);
@@ -232,7 +264,9 @@ class _RacePollsCardState extends State<RacePollsCard> {
   @override
   Widget build(BuildContext context) {
     final poll = _poll;
-    if (poll == null) return const SizedBox.shrink();
+    if (poll == null) {
+      return (_loaded ? widget.unavailable : null) ?? const SizedBox.shrink();
+    }
     final showPole = poll.pole.open || poll.pole.total > 0;
     final showWinner = poll.winner.open || poll.winner.total > 0;
     final showRating = poll.rating.open || poll.rating.total > 0;
@@ -259,18 +293,10 @@ class _RacePollsCardState extends State<RacePollsCard> {
       if (showPodium)
         _pickTile(PollKind.podium, Icons.looks_3_rounded, poll.podium),
     ];
-    // 마감이 빠른 순서(스프린트 → 예선 → 레이스)로 묻는다.
-    final order = [
-      PollKind.sprint,
-      PollKind.pole,
-      PollKind.winner,
-      PollKind.podium,
-    ];
-    final pending = [
-      for (final kind in order)
-        if ((poll.tallyFor(kind)?.open ?? false) && _mine[kind] == null) kind,
-    ];
-    final anyOpen = order.any((kind) => poll.tallyFor(kind)?.open ?? false);
+    final pending = _pendingKinds(poll);
+    final anyOpen = _pickOrder.any(
+      (kind) => poll.tallyFor(kind)?.open ?? false,
+    );
     final allVoted = pending.isEmpty && anyOpen;
 
     return AppCard(

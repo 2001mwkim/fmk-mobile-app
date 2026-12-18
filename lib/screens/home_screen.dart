@@ -9,6 +9,7 @@ import '../data/season.dart';
 import '../models/live_session.dart';
 import '../models/race.dart';
 import '../models/race_session.dart';
+import '../services/polls_repository.dart';
 import '../services/standings_repository.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
@@ -18,6 +19,7 @@ import '../widgets/flag_icon.dart';
 import '../widgets/glass.dart';
 import '../widgets/hero_card.dart';
 import '../widgets/home_live_top_three_card.dart';
+import '../widgets/home_prediction_card.dart';
 import '../widgets/home_quick_actions_card.dart';
 import '../widgets/home_standings_card.dart';
 import '../widgets/live_session_builder.dart';
@@ -30,7 +32,11 @@ class HomeScreen extends StatelessWidget {
     this.onOpenStandings,
     this.onOpenLiveCenter,
     this.standingsRepository,
+    this.pollsRepository,
   });
+
+  /// 예측 카드용 — 테스트 주입 지점.
+  final PollsRepository? pollsRepository;
 
   final DateTime? nowOverride;
   final LiveSessionSnapshot? liveSnapshotOverride;
@@ -55,6 +61,7 @@ class HomeScreen extends StatelessWidget {
               onOpenStandings: onOpenStandings,
               onOpenLiveCenter: onOpenLiveCenter,
               standingsRepository: standingsRepository,
+              pollsRepository: pollsRepository,
             ),
     );
   }
@@ -67,8 +74,10 @@ class _SeasonHomeContent extends StatelessWidget {
     this.onOpenStandings,
     this.onOpenLiveCenter,
     this.standingsRepository,
+    this.pollsRepository,
   });
 
+  final PollsRepository? pollsRepository;
   final DateTime? nowOverride;
   final LiveSessionSnapshot? liveSnapshotOverride;
   final VoidCallback? onOpenStandings;
@@ -134,6 +143,13 @@ class _SeasonHomeContent extends StatelessWidget {
                 children: [
                   // 시즌 끝~다음 개막 전에만 뜨는 연말 리캡 진입점(그 밖엔 빈 위젯).
                   HomeSeasonRecapCard(now: now),
+                  // 낼 예측이 있거나 채점 결과가 나왔을 때만 뜬다(그 밖엔 빈 위젯).
+                  // 히어로 아래에 두면 첫 화면 밖으로 밀려 보이지 않아서 위에 둔다.
+                  HomePredictionCard(
+                    race: nextRace,
+                    now: now,
+                    repository: pollsRepository,
+                  ),
                   if (nextRace == null)
                     _SeasonEndedCard(now: now)
                   else

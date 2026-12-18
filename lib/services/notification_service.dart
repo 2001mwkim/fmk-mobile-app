@@ -45,13 +45,33 @@ const int defaultNotificationLeadMinutes = 30;
 /// 결과 알림은 세션 예상 종료 후 이만큼 뒤에 보낸다(공식 결과 집계 여유).
 const Duration resultReminderDelay = Duration(minutes: 5);
 
+/// 예측 마감 알림은 마감(세션 시작) 이만큼 전에 보낸다. 세션 시작 알림의 시점 설정과
+/// 무관하게 고정 — 5분 전이면 고를 시간이 없다.
+const Duration predictionReminderLead = Duration(hours: 1);
+
+/// 한 세션 시작에 마감되는 예측 종류(collector `pollWindowsFor` 와 같은 규칙).
+/// 값은 [PollKind.wire] 문자열과 화면 표기.
+const Map<String, List<(String, String)>> predictionKindsBySession = {
+  'sprint': [('sprint', '스프린트 우승')],
+  'qualifying': [('pole', '폴')],
+  'race': [('winner', '우승'), ('podium', '포디움')],
+};
+
+/// 이미 낸 예측의 키(`<raceId>:<kind>`).
+String predictionVoteKey(String raceId, String kind) => '$raceId:$kind';
+
 class NotificationPreferences {
   const NotificationPreferences({
     this.categories = const <SessionCategory>{},
     this.leadMinutes = defaultNotificationLeadMinutes,
     this.resultReminders = false,
+    this.predictionReminders = false,
     this.mutedRaceIds = const <String>{},
   });
+
+  /// 아직 내지 않은 예측이 있으면 마감 1시간 전에 알린다(2026-12). 세션 카테고리와
+  /// 따로 켠다 — 세션 알림은 안 받아도 예측 마감만 챙기고 싶은 사람이 있다.
+  final bool predictionReminders;
 
   /// 알림을 켠 세션 카테고리 집합.
   final Set<SessionCategory> categories;
@@ -70,6 +90,9 @@ class NotificationPreferences {
 
   bool get hasAnyEnabled => categories.isNotEmpty;
 
+  /// 예약할 알림이 하나라도 있을 수 있는 설정인지.
+  bool get schedulesAnything => hasAnyEnabled || predictionReminders;
+
   bool contains(SessionCategory category) => categories.contains(category);
 
   bool isRaceMuted(String raceId) => mutedRaceIds.contains(raceId);
@@ -78,9 +101,11 @@ class NotificationPreferences {
     Set<SessionCategory>? categories,
     int? leadMinutes,
     bool? resultReminders,
+    bool? predictionReminders,
     Set<String>? mutedRaceIds,
   }) {
     return NotificationPreferences(
+      predictionReminders: predictionReminders ?? this.predictionReminders,
       categories: categories ?? this.categories,
       leadMinutes: leadMinutes ?? this.leadMinutes,
       resultReminders: resultReminders ?? this.resultReminders,
@@ -111,8 +136,8 @@ class NotificationPreferences {
   }
 }
 
-/// 세션 알림 종류: 시작 전 알림 / 종료 후 결과 알림.
-enum SessionNotificationKind { reminder, result }
+/// 세션 알림 종류: 시작 전 알림 / 종료 후 결과 알림 / 예측 마감 알림.
+enum SessionNotificationKind { reminder, result, prediction }
 
 class ScheduledSessionNotification {
   const ScheduledSessionNotification({
@@ -146,8 +171,9 @@ class SessionNotificationPlanner {
     required Iterable<Race> races,
     required NotificationPreferences preferences,
     required DateTime now,
+    Set<String> votedPredictions = const <String>{},
   }) {
-    if (!preferences.hasAnyEnabled) return const [];
+    if (!preferences.schedulesAnything) return const [];
 
     final nowKst = tz.TZDateTime.from(now, _location);
     final candidates = <_RaceNotificationCandidate>[];
@@ -159,6 +185,7 @@ class SessionNotificationPlanner {
         race: race,
         preferences: preferences,
         nowKst: nowKst,
+        votedPredictions: votedPredictions,
       );
       if (notifications.isEmpty) continue;
 
@@ -186,6 +213,7 @@ class SessionNotificationPlanner {
       for (var index = 0; index < race.sessions.length; index++) {
         ids.add(notificationIdFor(race, index));
         ids.add(resultNotificationIdFor(race, index));
+        ids.add(predictionNotificationIdFor(race, index));
       }
     }
     return ids;
@@ -200,20 +228,57 @@ class SessionNotificationPlanner {
     return 270000 + race.round * 10 + sessionIndex;
   }
 
+  /// 예측 마감 알림 id(28xxxx 대역).
+  int predictionNotificationIdFor(Race race, int sessionIndex) {
+    return 280000 + race.round * 10 + sessionIndex;
+  }
+
   List<ScheduledSessionNotification> _buildRaceNotifications({
     required Race race,
     required NotificationPreferences preferences,
     required tz.TZDateTime nowKst,
+    required Set<String> votedPredictions,
   }) {
     final notifications = <ScheduledSessionNotification>[];
 
     for (var index = 0; index < race.sessions.length; index++) {
       final session = race.sessions[index];
       final category = sessionCategoryOf(session.id);
-      if (category == null || !preferences.contains(category)) continue;
+      if (category == null) continue;
 
       final sessionStart = _sessionStartAt(race, session);
       if (sessionStart == null) continue;
+
+      if (preferences.predictionReminders) {
+        // 이미 낸 예측은 빼고, 남은 것이 있을 때만 알린다.
+        final pending = <String>[
+          for (final (kind, label)
+              in predictionKindsBySession[session.id] ??
+                  const <(String, String)>[])
+            if (!votedPredictions.contains(predictionVoteKey(race.id, kind)))
+              label,
+        ];
+        final remindAt = sessionStart.subtract(predictionReminderLead);
+        if (pending.isNotEmpty && remindAt.isAfter(nowKst)) {
+          notifications.add(
+            ScheduledSessionNotification(
+              id: predictionNotificationIdFor(race, index),
+              raceId: race.id,
+              sessionId: session.id,
+              category: category,
+              kind: SessionNotificationKind.prediction,
+              title: '비아 포뮬러 예측 마감 알림',
+              // 표시가 늦어져도 틀린 말이 되지 않게 "1시간 뒤"가 아니라 마감 시각을 쓴다.
+              body:
+                  '${race.nameKo} ${pending.join('·')} 예측 마감: '
+                  '${_formatSessionStart(sessionStart)}',
+              scheduledAt: remindAt,
+            ),
+          );
+        }
+      }
+
+      if (!preferences.contains(category)) continue;
 
       final reminderAt = sessionStart.subtract(preferences.leadTime);
       if (reminderAt.isAfter(nowKst)) {

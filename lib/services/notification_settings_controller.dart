@@ -16,6 +16,28 @@ const String _legacyRaceOnlyKey = 'notification_race_only_30m';
 const String _leadMinutesKey = 'notification_lead_minutes';
 const String _resultRemindersKey = 'notification_result_reminders';
 const String _mutedRacesKey = 'notification_muted_races';
+// 2026-12: 예측 마감 알림.
+const String _predictionRemindersKey = 'notification_prediction_reminders';
+
+/// 이 기기에서 이미 낸 예측(`<raceId>:<kind>`). 투표 저장 키
+/// (`poll_vote_<raceId>_<kind>` — `polls_repository.dart`)에서 읽는다.
+Future<Set<String>> loadVotedPredictions() async {
+  final prefs = await SharedPreferences.getInstance();
+  const prefix = 'poll_vote_';
+  final voted = <String>{};
+  for (final key in prefs.getKeys()) {
+    if (!key.startsWith(prefix)) continue;
+    final split = key.lastIndexOf('_');
+    if (split <= prefix.length) continue;
+    voted.add(
+      predictionVoteKey(
+        key.substring(prefix.length, split),
+        key.substring(split + 1),
+      ),
+    );
+  }
+  return voted;
+}
 
 abstract class NotificationSettingsStore {
   Future<NotificationPreferences> load();
@@ -35,6 +57,7 @@ class SharedPreferencesNotificationSettingsStore
           ? storedLead!
           : defaultNotificationLeadMinutes,
       resultReminders: prefs.getBool(_resultRemindersKey) ?? false,
+      predictionReminders: prefs.getBool(_predictionRemindersKey) ?? false,
       mutedRaceIds: (prefs.getStringList(_mutedRacesKey) ?? const []).toSet(),
     );
 
@@ -73,6 +96,10 @@ class SharedPreferencesNotificationSettingsStore
     }
     await prefs.setInt(_leadMinutesKey, preferences.leadMinutes);
     await prefs.setBool(_resultRemindersKey, preferences.resultReminders);
+    await prefs.setBool(
+      _predictionRemindersKey,
+      preferences.predictionReminders,
+    );
     await prefs.setStringList(
       _mutedRacesKey,
       preferences.mutedRaceIds.toList()..sort(),
@@ -102,7 +129,9 @@ class NotificationSettingsController {
     SessionNotificationPlanner? planner,
     Iterable<Race>? races,
     DateTime Function()? now,
-  }) : _store = store ?? const SharedPreferencesNotificationSettingsStore(),
+    Future<Set<String>> Function()? votedPredictions,
+  }) : _votedPredictions = votedPredictions ?? loadVotedPredictions,
+       _store = store ?? const SharedPreferencesNotificationSettingsStore(),
        _scheduler = scheduler ?? FlutterSessionNotificationScheduler(),
        _planner = planner ?? SessionNotificationPlanner(),
        _races = races ?? race_data.races,
@@ -113,6 +142,7 @@ class NotificationSettingsController {
   final SessionNotificationPlanner _planner;
   final Iterable<Race> _races;
   final DateTime Function() _now;
+  final Future<Set<String>> Function() _votedPredictions;
 
   Future<NotificationPreferences> load() => _store.load();
 
@@ -131,14 +161,19 @@ class NotificationSettingsController {
     NotificationPreferences next,
   ) async {
     final current = await _store.load();
-    final enabling = next.categories.difference(current.categories).isNotEmpty;
+    final enabling =
+        next.categories.difference(current.categories).isNotEmpty ||
+        (next.predictionReminders && !current.predictionReminders);
 
     // 켤 때만 권한을 확인한다(끄기만 할 땐 불필요). 거부되면 전부 끈다.
     if (enabling) {
       final granted = await _scheduler.requestPermission();
       if (!granted) {
         // 카테고리만 끄고 시점·결과 알림·GP 끄기 선택은 남긴다.
-        final disabled = next.copyWith(categories: const {});
+        final disabled = next.copyWith(
+          categories: const {},
+          predictionReminders: false,
+        );
         await _store.save(disabled);
         await _cancelAll();
         return NotificationSettingsUpdateResult(
@@ -178,12 +213,15 @@ class NotificationSettingsController {
 
   Future<int> _reschedule(NotificationPreferences preferences) async {
     await _cancelAll();
-    if (!preferences.hasAnyEnabled) return 0;
+    if (!preferences.schedulesAnything) return 0;
 
     final notifications = _planner.buildSchedule(
       races: _races,
       preferences: preferences,
       now: _now(),
+      votedPredictions: preferences.predictionReminders
+          ? await _votedPredictions()
+          : const <String>{},
     );
     await _scheduler.schedule(notifications);
     return notifications.length;

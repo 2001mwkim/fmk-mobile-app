@@ -68,6 +68,10 @@ class PollsRepository {
 
   bool get isEnabled => baseUrl != null && baseUrl!.isNotEmpty;
 
+  /// 이 기기의 예측이 저장될 때 불린다 — 예측 마감 알림이 방금 낸 예측을 빼고
+  /// 다시 예약되게 `main.dart` 가 건다(저장소가 알림 계층을 직접 알지 않게).
+  static void Function()? onMyVoteSaved;
+
   /// 캐시는 화면마다 새로 만드는 저장소끼리 공유하려고 static 이다 — 테스트 격리용.
   @visibleForTesting
   static void clearCache() {
@@ -292,6 +296,7 @@ class PollsRepository {
   Future<void> _saveMyVote(String raceId, PollKind kind, String value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_myVoteKey(raceId, kind), value);
+    if (kind != PollKind.rating) onMyVoteSaved?.call();
   }
 
   /// 이 기기가 식별자를 가진 적이 있는지(= 투표해 봤는지).

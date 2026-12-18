@@ -15,6 +15,7 @@ import 'services/fmk_live_activity_bridge.dart';
 import 'services/live_activity_service.dart';
 import 'services/live_session_controller.dart';
 import 'services/notification_settings_controller.dart';
+import 'services/polls_repository.dart';
 
 /// 릴리스(AOT product) 빌드 여부 — 릴리스 기본값 상수 선택용.
 const bool _kIsReleaseBuild = bool.fromEnvironment('dart.vm.product');
@@ -155,5 +156,9 @@ Future<void> _bootstrap() async {
   );
   unawaited(_registerWidgetBackgroundRefresh());
   unawaited(notificationSettingsController.refreshScheduledNotifications());
+  // 예측을 내면 그 예측의 마감 알림을 지운다.
+  PollsRepository.onMyVoteSaved = () => unawaited(
+    notificationSettingsController.refreshScheduledNotifications(),
+  );
   runApp(const FmkApp());
 }

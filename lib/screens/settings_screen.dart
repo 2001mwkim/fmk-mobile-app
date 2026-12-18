@@ -444,7 +444,7 @@ class _NotificationCardState extends State<_NotificationCard> {
       _showSnackBar(context, '알림 권한이 꺼져 있어 알림을 켤 수 없습니다.');
     } else if (!announce) {
       return;
-    } else if (result.preferences.hasAnyEnabled) {
+    } else if (result.preferences.schedulesAnything) {
       _showSnackBar(context, '알림 예약을 업데이트했습니다.');
     } else {
       _showSnackBar(context, '예약된 세션 알림을 취소했습니다.');
@@ -553,7 +553,16 @@ class _NotificationCardState extends State<_NotificationCard> {
               onChanged: (value) =>
                   _apply(_preferences.copyWith(resultReminders: value)),
             ),
-            if (_preferences.hasAnyEnabled) ...[
+            const _RowDivider(),
+            _NotificationToggleRow(
+              title: '예측 마감 알림',
+              description: '아직 내지 않은 예측이 있으면 마감 1시간 전에 알려요.',
+              value: _preferences.predictionReminders,
+              enabled: enabled,
+              onChanged: (value) =>
+                  _apply(_preferences.copyWith(predictionReminders: value)),
+            ),
+            if (_preferences.schedulesAnything) ...[
               const _RowDivider(),
               _GrandPrixMuteList(
                 preferences: _preferences,
