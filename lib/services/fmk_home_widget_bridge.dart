@@ -201,12 +201,35 @@ class FmkHomeWidgetBridge {
   /// 같은 키로 워치 쪽 App Group 에 저장해 FmkPayloadStore.swift 를 공유한다.
   static const MethodChannel _watchChannel = MethodChannel('fmk/watch');
 
+  ///
+  /// Android 도 같은 채널을 쓴다(2026-12, Wear OS): 네이티브 `FmkWearSync.kt` 가
+  /// 위젯 SharedPreferences 전체를 Wearable Data Layer 로 워치에 넘긴다.
   static Future<void> _syncWatch() async {
-    if (!_isIOS) return;
+    if (!_isIOS && !_isAndroid) return;
     try {
       await _watchChannel.invokeMethod<void>('sync');
     } on MissingPluginException {
-      // 네이티브 미설치(테스트 등) — 무시.
+      // 네이티브 미설치(테스트, WorkManager 백그라운드 isolate 등) — 무시.
+    } catch (_) {
+      // 워치 동기화 실패가 위젯 갱신을 막으면 안 된다.
+    }
+  }
+
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Wear OS 워치에 비아 포뮬러 워치 앱이 깔려 있는지(Android 전용).
+  ///
+  /// 워치가 쓰는 부가 데이터(시즌 일정 사본·드라이버 이름표·최근 결과)는 원래
+  /// iOS 에서만 저장했다. 그중 최근 결과는 Vercel `/api/race-results` 요청이라
+  /// **워치가 있는 기기에서만** 켠다 — 모든 Android 사용자에게 켜면 워치도 없는데
+  /// 요청만 늘어난다(외부 비용 제약).
+  static Future<bool> _hasWearWatch() async {
+    if (!_isAndroid) return false;
+    try {
+      return await _watchChannel.invokeMethod<bool>('hasWatch') ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -278,8 +301,13 @@ class FmkHomeWidgetBridge {
       }
     }
 
+    // 워치용 부가 데이터를 쓸지 — iOS 는 항상(애플워치·위젯), Android 는 Wear OS
+    // 워치 앱이 있을 때만.
+    final wear = await _hasWearWatch();
+    final watchExtras = _isIOS || wear;
+
     await _ensureStandings();
-    if (_isIOS) await _ensureLatestResult();
+    if (watchExtras) await _ensureLatestResult();
     final payload = buildFmkHomeWidgetPayload(now: now);
 
     try {
@@ -287,7 +315,15 @@ class FmkHomeWidgetBridge {
       await _savePayload(payload);
       await _saveStandingsPayload(_standings);
       await _saveMyPicksPayload(_standings);
-      if (_isIOS) await _saveIOSExtras();
+      if (wear) {
+        // iOS 는 위에서 먼저 저장했다. 워치는 이 사본으로 폰 앱을 안 열어도
+        // 다음 그랑프리로 넘어간다.
+        await HomeWidget.saveWidgetData<String>(
+          'scheduleCalendarV1',
+          buildFmkWidgetScheduleCalendar(),
+        );
+      }
+      if (watchExtras) await _saveIOSExtras();
       // 일정 위젯(Android) · iOS 홈 위젯(일정/라이브/결과 자동 전환).
       await HomeWidget.updateWidget(
         qualifiedAndroidName: fmkHomeWidgetProviderQualifiedName,

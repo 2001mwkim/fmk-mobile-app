@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">비아 포뮬러</string>
+    <string name="tile_schedule">다음 세션</string>
+    <string name="tile_schedule_desc">다음 세션까지 남은 날짜와 시각</string>
+    <string name="tile_standings">드라이버 순위</string>
+    <string name="tile_standings_desc">챔피언십 Top 3 와 MY DRIVER</string>
+    <string name="complication_schedule">일정 · 라이브</string>
+    <string name="complication_standings">드라이버 순위</string>
+    <string name="complication_my_driver">MY DRIVER</string>
+</resources>

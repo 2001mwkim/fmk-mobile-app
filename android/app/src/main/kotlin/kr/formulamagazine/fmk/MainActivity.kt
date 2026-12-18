@@ -44,6 +44,19 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        // Wear OS 워치 동기화 채널(iOS 의 FmkWatchSync.swift 와 같은 이름).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fmk/watch")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "sync" -> {
+                        FmkWearSync.sync(applicationContext)
+                        result.success(null)
+                    }
+                    "hasWatch" -> FmkWearSync.hasWatch(applicationContext) { result.success(it) }
+                    else -> result.notImplemented()
+                }
+            }
+
         // 라이브 액티비티(Now Bar) 제어 채널. Dart(LiveActivityBridge)가
         // 라이브 세션 시작/종료에 맞춰 포그라운드 서비스를 켜고 끈다.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LIVE_ACTIVITY_CHANNEL)

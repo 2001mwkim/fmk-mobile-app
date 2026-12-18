@@ -83,6 +83,8 @@ flutter {
 }
 
 dependencies {
+    // Wear OS 워치 앱으로 위젯 데이터를 넘기는 Data Layer(FmkWearSync.kt).
+    implementation("com.google.android.gms:play-services-wearable:20.0.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")

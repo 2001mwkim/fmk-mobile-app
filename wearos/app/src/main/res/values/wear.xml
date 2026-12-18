@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@array/android_wear_capabilities">
+    <!-- 폰 앱이 "비아 포뮬러 워치 앱이 깔린 워치가 있는지" 확인할 때 찾는 이름.
+         폰 쪽 android/.../FmkWearSync.kt 의 CAPABILITY 와 같은 값이어야 한다. -->
+    <string-array name="android_wear_capabilities">
+        <item>fmk_wear_app</item>
+    </string-array>
+</resources>

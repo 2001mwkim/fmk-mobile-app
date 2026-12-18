@@ -1,0 +1,130 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 워치 전용 앱. 폰 앱과 applicationId 가 같아 Play 에서 한 앱으로 묶인다. -->
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <!-- 라이브 페이지·일정 컴플리케이션이 세션 창에서 live.json 을 직접 받는다. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/FmkWearTheme">
+
+        <uses-library
+            android:name="com.google.android.wearable"
+            android:required="true" />
+
+        <!-- 일정·순위·MY PICKS 는 폰 앱이 넘겨줘야 한다(원본이 폰의 Dart 코드에 있다).
+             그래서 단독 실행 앱이 아니다 — Play 가 폰 앱 설치를 함께 안내한다. -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="false" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/FmkWearSplash">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 폰이 올린 데이터(DataItem /fmk/payload)가 바뀌면 깨어나 저장한다. -->
+        <service
+            android:name=".FmkWearListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/fmk"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
+        <!-- 타일 -->
+        <service
+            android:name=".FmkScheduleTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_fmk_flag"
+            android:label="@string/tile_schedule"
+            android:description="@string/tile_schedule_desc"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tile_preview_schedule" />
+        </service>
+        <service
+            android:name=".FmkStandingsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_fmk_trophy"
+            android:label="@string/tile_standings"
+            android:description="@string/tile_standings_desc"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/tile_preview_standings" />
+        </service>
+
+        <!-- 컴플리케이션. 일정만 주기 갱신(10분 — D-day 넘어감 + 세션 중 선두),
+             나머지 둘은 폰 데이터가 바뀔 때만 다시 그린다(주기 0). -->
+        <service
+            android:name=".FmkScheduleComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_fmk_flag"
+            android:label="@string/complication_schedule"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="600" />
+        </service>
+        <service
+            android:name=".FmkStandingsComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_fmk_trophy"
+            android:label="@string/complication_standings"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+        <service
+            android:name=".FmkMyDriverComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_fmk_star"
+            android:label="@string/complication_my_driver"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+    </application>
+</manifest>
