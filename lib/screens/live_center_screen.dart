@@ -515,7 +515,9 @@ class _OfflineCenter extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      maxLines: 1,
+                      // 뒤쪽이 세션 이름('… · 프리 프랙티스 1')이라 잘리면 어떤
+                      // 세션인지 알 수 없다 — 길면 두 줄로 내린다.
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppType.subhead.copyWith(
                         color: AppColors.white,
@@ -1158,6 +1160,9 @@ int _tireScaleLaps(Iterable<LiveDriverPosition> drivers) {
   return maximum;
 }
 
+/// 타이밍 표가 따르는 시스템 글자 배율의 상한(근거는 [_TimingCardState.build]).
+const double _timingBoardMaxTextScale = 1.3;
+
 class _TimingCard extends StatefulWidget {
   const _TimingCard({required this.snapshot});
 
@@ -1192,6 +1197,38 @@ class _TimingCardState extends State<_TimingCard> {
       _BoardTab.sector => 'SECTOR TIME',
       _BoardTab.tire => null,
     };
+    // 타이밍 표는 한 행에 순위·TLA·랩타임 둘·갭이 들어가는 밀도 높은 데이터 UI 라
+    // 시스템 글자 배율을 1.3 까지만 따른다(그 이상이면 한 행에 다 들어가지 않아
+    // 숫자가 잘린다). 본문·설명 글은 제한하지 않는다 — 이 카드 안쪽만이다.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _timingBoardMaxTextScale,
+      child: _buildCard(
+        context,
+        snapshot: snapshot,
+        drivers: drivers,
+        topThree: topThree,
+        remaining: remaining,
+        raceLike: raceLike,
+        qualifyingPrefix: qualifyingPrefix,
+        overallBestLapMilliseconds: overallBestLapMilliseconds,
+        tireScaleLaps: tireScaleLaps,
+        headerLabel: headerLabel,
+      ),
+    );
+  }
+
+  Widget _buildCard(
+    BuildContext context, {
+    required LiveSessionSnapshot snapshot,
+    required List<LiveDriverPosition> drivers,
+    required List<LiveDriverPosition> topThree,
+    required List<LiveDriverPosition> remaining,
+    required bool raceLike,
+    required String? qualifyingPrefix,
+    required int? overallBestLapMilliseconds,
+    required int tireScaleLaps,
+    required String? headerLabel,
+  }) {
     return AppCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -1209,8 +1246,16 @@ class _TimingCardState extends State<_TimingCard> {
                   style: AppType.headline.copyWith(color: AppColors.white),
                 ),
                 const SizedBox(width: 10),
-                _TimingSessionMetric(snapshot: snapshot),
-                const Spacer(),
+                // 칩이 남는 폭을 쓰고, 큰 글씨에서 모자라면 칩만 줄어든다(예전엔
+                // 칩 + Spacer 라 1.5배에서 'INTERVAL' 이 카드 밖으로 넘쳤다).
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _TimingSessionMetric(snapshot: snapshot),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 if (headerLabel != null)
                   Text(
                     headerLabel,
@@ -1435,7 +1480,7 @@ class _DriverRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (tab == _BoardTab.tire) return _tireRow();
+    if (tab == _BoardTab.tire) return _tireRow(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1445,9 +1490,12 @@ class _DriverRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 25,
+            // 순위·TLA 칸은 글자 크기를 따라 넓힌다('NOR' 이 'NO/R' 로 꺾였다).
+            width: AppType.scaledWidth(context, 25),
             child: Text(
               '${driver.position}',
+              maxLines: 1,
+              softWrap: false,
               style: AppType.body.copyWith(
                 color: AppColors.slate300,
                 fontWeight: FontWeight.w700,
@@ -1465,9 +1513,11 @@ class _DriverRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           SizedBox(
-            width: 44,
+            width: AppType.scaledWidth(context, 44),
             child: Text(
               driver.code,
+              maxLines: 1,
+              softWrap: false,
               style: AppType.body.copyWith(
                 color: AppColors.white,
                 fontWeight: FontWeight.w700,
@@ -1607,7 +1657,7 @@ class _DriverRow extends StatelessWidget {
   }
 
   /// TIRE 탭: 드라이버별 실제 주행 랩을 공통 축에 그린 스틴트 타임라인.
-  Widget _tireRow() {
+  Widget _tireRow(BuildContext context) {
     final stints = driver.stints
         .where((stint) => (stint.laps ?? 0) > 0)
         .toList();
@@ -1622,9 +1672,11 @@ class _DriverRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 18,
+            width: AppType.scaledWidth(context, 18),
             child: Text(
               '${driver.position}',
+              maxLines: 1,
+              softWrap: false,
               style: AppType.subhead.copyWith(
                 color: AppColors.nameMuted,
                 fontWeight: FontWeight.w700,
@@ -1642,10 +1694,11 @@ class _DriverRow extends StatelessWidget {
           ),
           const SizedBox(width: 7),
           SizedBox(
-            width: 38,
+            width: AppType.scaledWidth(context, 38),
             child: Text(
               driver.code,
               maxLines: 1,
+              softWrap: false,
               style: AppType.subhead.copyWith(
                 color: AppColors.white,
                 fontWeight: FontWeight.w700,
@@ -1659,7 +1712,7 @@ class _DriverRow extends StatelessWidget {
             const SizedBox(width: 20, height: 20),
           const SizedBox(width: 6),
           SizedBox(
-            width: 42,
+            width: AppType.scaledWidth(context, 42),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

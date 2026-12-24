@@ -51,6 +51,9 @@ class _PredictionLeaderboardScreenState
   String? _raceId;
   PredictionLeaderboard? _raceBoard;
 
+  /// GP별 순위표를 못 받았다(오프라인·서버 오류) — 끝없이 도는 표시 대신 다시 시도를 띄운다.
+  bool _raceBoardFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -89,10 +92,14 @@ class _PredictionLeaderboardScreenState
       _byRace = true;
       _raceId = raceId;
       _raceBoard = null;
+      _raceBoardFailed = false;
     });
     final board = await _repository.fetchLeaderboard(raceId: raceId);
     if (!mounted || _raceId != raceId) return;
-    setState(() => _raceBoard = board);
+    setState(() {
+      _raceBoard = board;
+      _raceBoardFailed = board == null;
+    });
   }
 
   void _setScope(bool byRace) {
@@ -145,7 +152,7 @@ class _PredictionLeaderboardScreenState
           if (me.bestStreak >= 2)
             ShareRow(
               position: '',
-              title: '최고 연속 득점',
+              title: '최고 연속 적중',
               subtitle: '점수를 얻은 GP 가 이어진 수',
               value: '${me.bestStreak} GP',
               accent: accent,
@@ -277,7 +284,7 @@ class _PredictionLeaderboardScreenState
                 ),
                 Text(
                   raceBoard == null
-                      ? '불러오는 중'
+                      ? (_raceBoardFailed ? '불러오지 못했어요' : '불러오는 중')
                       : '${_grouped(raceBoard.participants)}명 참여',
                   style: AppType.caption.copyWith(
                     color: AppColors.textMuted,
@@ -298,7 +305,9 @@ class _PredictionLeaderboardScreenState
         ],
       ),
       const SizedBox(height: AppSpacing.xs),
-      if (raceBoard == null)
+      if (raceBoard == null && _raceBoardFailed)
+        _LoadFailed(onRetry: () => _showRace(raceId))
+      else if (raceBoard == null)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 32),
           child: Center(child: CircularProgressIndicator()),
@@ -314,6 +323,13 @@ class _PredictionLeaderboardScreenState
 /// 순위표에서 내 줄 찾기 — 응답에 기기 식별자가 없어 닉네임·순위·점수로 맞춘다
 /// (닉네임이 겹쳐도 셋이 모두 같은 다른 사람일 가능성은 무시할 만하다).
 /// GP별 순위표([raceId])에서는 그 GP 의 내 순위·점수와 견준다.
+/// 역배 보너스 — collector `polls-leaderboard.ts` 의 `UNDERDOG_*` 와 같은 값.
+const int _underdogShare = 10;
+const int _underdogMinVoters = 20;
+const int _underdogWinner = 10;
+const int _underdogPole = 5;
+const int _underdogSprint = 4;
+
 bool _isMine(LeaderboardRow row, MyPrediction? me, [String? raceId]) {
   if (me == null || me.nickname != row.nickname) return false;
   if (raceId == null) return me.rank == row.rank && me.points == row.points;
@@ -575,7 +591,7 @@ class _MyCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Text(
               '${_grouped(me.points)}점 · 적중 ${me.hits}회'
-              '${me.streak >= 2 ? ' · ${me.streak}연속 득점 중' : ''}',
+              '${me.streak >= 2 ? ' · ${me.streak}연속 적중 중' : ''}',
               style: AppType.subhead.copyWith(
                 color: AppColors.textMuted,
                 fontFeatures: AppType.tabular,
@@ -993,6 +1009,29 @@ class _RulesCard extends StatelessWidget {
               ),
             ),
           ],
+          if (season >= _extraPicksSince) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              '역배 보너스',
+              style: AppType.caption.copyWith(
+                color: AppColors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              // 숫자는 collector `UNDERDOG_*` 상수와 함께 고칠 것.
+              '고른 사람이 $_underdogShare%가 안 되는 드라이버로 정확히 맞히면 '
+              '우승 +$_underdogWinner점, 폴 +$_underdogPole점, '
+              '스프린트 우승 +$_underdogSprint점을 더 받아요 '
+              '(그 예측에 $_underdogMinVoters명 이상 참여했을 때)',
+              key: const ValueKey('ranking-rule-underdog'),
+              style: AppType.caption.copyWith(
+                color: AppColors.textMuted,
+                fontFeatures: AppType.tabular,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
           Container(
             width: double.infinity,
@@ -1014,7 +1053,7 @@ class _RulesCard extends StatelessWidget {
             '표에 없는 순위와 미완주는 0점',
             '공식 결과가 확정된 뒤에 채점',
             '동점이면 정확히 맞힌 횟수가 많은 쪽이 앞서요',
-            '레이스가 끝난 GP에서 1점이라도 얻으면 연속 득점이 이어져요',
+            '레이스가 끝난 GP에서 하나라도 정확히 맞히면 연속 적중이 이어져요',
           ])
             Padding(
               padding: const EdgeInsets.only(top: 2),
@@ -1203,6 +1242,14 @@ class _BoardCardState extends State<_BoardCard> {
         }
       }
     }
+    // 순위표(상위 100명)에 내 줄이 없으면 내 앞뒤 순위를 아래에 붙인다 —
+    // 그러지 않으면 대부분의 참가자는 자기 자리를 숫자 하나로만 본다.
+    // 시즌 순위표에서만(GP별 순위의 주변은 서버가 주지 않는다).
+    final around = widget.board.raceId == null &&
+            me != null &&
+            !top.any((row) => _isMine(row, me))
+        ? me.around
+        : const <LeaderboardRow>[];
     return AppCard(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
@@ -1219,6 +1266,15 @@ class _BoardCardState extends State<_BoardCard> {
             Icon(Icons.more_vert_rounded, size: 16, color: AppColors.textMuted),
             _BoardRow(row: mineBelow, isMine: true),
           ],
+          if (around.isNotEmpty) ...[
+            Icon(Icons.more_vert_rounded, size: 16, color: AppColors.textMuted),
+            for (final row in around)
+              _BoardRow(
+                key: row.isMe ? const ValueKey('ranking-around-me') : null,
+                row: row,
+                isMine: row.isMe,
+              ),
+          ],
           if (canExpand)
             _ExpandToggle(
               key: const ValueKey('ranking-top-toggle'),
@@ -1233,7 +1289,7 @@ class _BoardCardState extends State<_BoardCard> {
 }
 
 class _BoardRow extends StatelessWidget {
-  const _BoardRow({required this.row, required this.isMine});
+  const _BoardRow({super.key, required this.row, required this.isMine});
 
   final LeaderboardRow row;
   final bool isMine;
@@ -1246,9 +1302,12 @@ class _BoardRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 36,
+            // 세 자리 순위('100')가 큰 글씨에서도 한 줄에 들어가게 넓힌다.
+            width: AppType.scaledWidth(context, 36),
             child: Text(
               '${row.rank}',
+              maxLines: 1,
+              softWrap: false,
               style: AppType.subhead.copyWith(
                 color: row.rank <= 3 ? AppColors.white : AppColors.textMuted,
                 fontWeight: FontWeight.w700,
@@ -1262,7 +1321,9 @@ class _BoardRow extends StatelessWidget {
                 Flexible(
                   child: Text(
                     row.nickname,
-                    maxLines: 1,
+                    // 닉네임 끝의 '#4821' 이 사람을 구분하는 부분이라 큰 글씨에선
+                    // 자르지 않고 두 줄로 내린다.
+                    maxLines: AppType.nameMaxLines(context),
                     overflow: TextOverflow.ellipsis,
                     style: AppType.subhead.copyWith(
                       color: nameColor,
@@ -1392,13 +1453,17 @@ class _HistoryStat extends StatelessWidget {
             style: AppType.caption.copyWith(color: AppColors.textMuted),
           ),
           const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.headline.copyWith(
-              color: AppColors.white,
-              fontFeatures: AppType.tabular,
+          // 총점 같은 숫자는 말줄임으로 자르지 않고 칸에 맞춰 줄인다.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: AppType.headline.copyWith(
+                color: AppColors.white,
+                fontFeatures: AppType.tabular,
+              ),
             ),
           ),
         ],
@@ -1460,7 +1525,7 @@ class _MyRaceRow extends StatelessWidget {
             Expanded(
               child: Text(
                 _raceName(picks.raceId),
-                maxLines: 1,
+                maxLines: AppType.nameMaxLines(context),
                 overflow: TextOverflow.ellipsis,
                 style: AppType.subhead.copyWith(
                   color: AppColors.white,
@@ -1531,7 +1596,8 @@ class _PickResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final points = pick.points;
-    final hit = points == fullPoints;
+    // 역배 보너스는 점수에 이미 들어 있어, 빼고 봐야 만점(정확히 맞힘)인지 알 수 있다.
+    final hit = points != null && points - pick.bonus == fullPoints;
     final codes = pick.codes;
     final name = [
       for (final code in codes) driverNameKo(code, code).split(' ').last,
@@ -1558,12 +1624,15 @@ class _PickResultTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label,
+                  pick.bonus > 0 ? '$label · 역배 +${pick.bonus}' : label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppType.caption.copyWith(color: AppColors.textMuted),
                 ),
                 Text(
                   name,
-                  maxLines: 1,
+                  // 포디움 예측은 세 명이라 큰 글씨에서 마지막 이름이 잘린다.
+                  maxLines: AppType.nameMaxLines(context),
                   overflow: TextOverflow.ellipsis,
                   style: AppType.subhead.copyWith(color: AppColors.white),
                 ),

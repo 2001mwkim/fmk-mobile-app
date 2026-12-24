@@ -268,7 +268,7 @@ class _StandingRow extends StatelessWidget {
                   children: [
                     Text(
                       data.title,
-                      maxLines: 1,
+                      maxLines: AppType.nameMaxLines(context),
                       overflow: TextOverflow.ellipsis,
                       style: AppType.body.copyWith(
                         color: AppColors.white,
@@ -287,16 +287,23 @@ class _StandingRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 36,
-                child: _PositionChange(change: data.positionChange),
-              ),
+              // 변동 표시가 없는 행(시즌 최종 순위 등)은 큰 글씨일 때 빈 칸을 이름에
+              // 돌려준다 — 포인트 칸은 오른쪽 고정이라 행끼리 어긋나지 않는다.
+              if (data.positionChange != null ||
+                  AppType.nameMaxLines(context) == 1) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 36,
+                  child: _PositionChange(change: data.positionChange),
+                ),
+              ],
               const SizedBox(width: 8),
               SizedBox(
                 // 'PTS' 를 12pt 로 올리면서 세 자리 포인트가 들어가게 넓혔다.
                 width: 92,
-                child: Align(
+                // 포인트는 자르지 않는다 — 아주 큰 글씨에서 칸을 넘으면 줄여서 보인다.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
                   child: _PointsLabel(points: data.points),
                 ),
@@ -329,12 +336,19 @@ class _RankBadge extends StatelessWidget {
       height: 28,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: spec.background, shape: BoxShape.circle),
-      child: Text(
-        '$position',
-        style: AppType.subhead.copyWith(
-          color: spec.foreground,
-          fontWeight: FontWeight.w700,
-          fontFeatures: AppType.tabular,
+      // 두 자리 순위가 큰 글씨에서 원 밖으로 나가지 않게 원 안에서만 줄인다.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Text(
+            '$position',
+            style: AppType.subhead.copyWith(
+              color: spec.foreground,
+              fontWeight: FontWeight.w700,
+              fontFeatures: AppType.tabular,
+            ),
+          ),
         ),
       ),
     );

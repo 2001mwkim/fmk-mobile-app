@@ -8,7 +8,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'screens/calendar_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/live_center_screen.dart';
+import 'data/races.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/race_detail_screen.dart';
+import 'services/notification_service.dart';
+import 'widgets/home_prediction_card.dart';
 import 'widgets/home_season_recap_card.dart';
 import 'widgets/season_recap_intro_sheet.dart';
 import 'screens/settings_screen.dart';
@@ -84,6 +88,9 @@ class _MainShellState extends State<MainShell> {
   // 홈의 TOP 3 카드가 순위 탭(인덱스 2)으로 점프할 수 있게 콜백을 연결한다.
   late final List<Widget?> _screens;
 
+  /// 강제 업데이트 팝업이 떠 있는 동안 true — 알림 탭이 팝업을 닫지 못하게 한다.
+  bool _mandatoryUpdateShowing = false;
+
   @override
   void initState() {
     super.initState();
@@ -99,6 +106,11 @@ class _MainShellState extends State<MainShell> {
     _bindWidgetLaunch();
     LiveActivityBridge.openLiveRequested.addListener(_openLiveFromNowBar);
     _openLiveFromNowBar();
+    notificationTapRequested.addListener(_openFromNotification);
+    // 알림 탭으로 시작됐다면 첫 화면이 그려진 뒤에 이동한다.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _openFromNotification(),
+    );
     // 테마 전환 리마운트 직후라면 설정 화면을 즉시(무애니메이션) 복원한다 —
     // 사용자는 설정에서 테마를 바꿨는데 홈으로 튕기면 어색하다.
     if (appThemeController.consumeReopenSettings()) {
@@ -168,6 +180,7 @@ class _MainShellState extends State<MainShell> {
       if (gate.isSkipped(info, verdict)) return false;
 
       final mandatory = verdict == AppUpdateVerdict.mandatory;
+      _mandatoryUpdateShowing = mandatory;
       final open = await showDialog<bool>(
         context: context,
         barrierDismissible: !mandatory,
@@ -236,6 +249,7 @@ class _MainShellState extends State<MainShell> {
     // beforeSend(_isBenignStreamCancel) 에서 걸러낸다.
     _widgetClickSub?.cancel();
     LiveActivityBridge.openLiveRequested.removeListener(_openLiveFromNowBar);
+    notificationTapRequested.removeListener(_openFromNotification);
     super.dispose();
   }
 
@@ -255,6 +269,36 @@ class _MainShellState extends State<MainShell> {
     if (!mounted || !LiveActivityBridge.consumeOpenLive()) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     _onTabSelected(3);
+  }
+
+  /// 알림 탭 → 그 알림이 말한 화면.
+  /// 세션 시작 알림은 라이브, 결과 알림은 그 그랑프리 상세, 예측 마감 알림은
+  /// 예측 시트(안 낸 것부터 바로 묻는다). 전에는 앱만 열려서 사용자가 직접 찾아가야 했다.
+  void _openFromNotification() {
+    final tap = notificationTapRequested.value;
+    if (!mounted || tap == null) return;
+    notificationTapRequested.value = null;
+    // 닫을 수 없는 강제 업데이트 팝업이 떠 있으면 그대로 둔다(아래 popUntil 이 닫아 버린다).
+    if (_mandatoryUpdateShowing) return;
+    final race = getRaceById(tap.raceId);
+    final navigator = Navigator.of(context);
+    navigator.popUntil((route) => route.isFirst);
+    switch (tap.kind) {
+      case SessionNotificationKind.reminder:
+        _onTabSelected(3);
+      case SessionNotificationKind.result:
+        _onTabSelected(0);
+        if (race != null) {
+          navigator.push(
+            MaterialPageRoute<void>(
+              builder: (_) => RaceDetailScreen(race: race),
+            ),
+          );
+        }
+      case SessionNotificationKind.prediction:
+        _onTabSelected(0);
+        if (race != null) showPredictionSheet(context, race, autoStart: true);
+    }
   }
 
   void _handleWidgetUri(Uri? uri) {

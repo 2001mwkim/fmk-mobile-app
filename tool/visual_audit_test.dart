@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmk_app/data/live_session_mock.dart';
@@ -14,12 +16,29 @@ import 'package:fmk_app/screens/home_screen.dart';
 import 'package:fmk_app/screens/live_center_screen.dart';
 import 'package:fmk_app/screens/race_detail_screen.dart';
 import 'package:fmk_app/screens/news_screen.dart';
+import 'package:fmk_app/screens/prediction_leaderboard_screen.dart';
 import 'package:fmk_app/screens/settings_screen.dart';
 import 'package:fmk_app/screens/standings_screen.dart';
 import 'package:fmk_app/screens/visit_screen.dart';
 import 'package:fmk_app/services/news_repository.dart';
+import 'package:fmk_app/services/polls_repository.dart';
 import 'package:fmk_app/theme/app_theme.dart';
+import 'package:fmk_app/widgets/home_prediction_card.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// 시스템 '큰 글씨' 점검용 배율. `--dart-define=UI_AUDIT_TEXT_SCALE=1.3` 처럼 주면
+/// 모든 캡처에 그 배율을 쓴다(캡처별 기본 배율보다 우선). 기본 1.0 은 "지정 안 함"
+/// 이라 기존 캡처가 그대로 나온다.
+final double _auditTextScale =
+    double.tryParse(const String.fromEnvironment('UI_AUDIT_TEXT_SCALE')) ??
+    1.0;
+
+/// 캡처 중 모은 레이아웃 문제. 넘침이 하나 나왔다고 멈추면 화면마다 다시 돌려야
+/// 해서, 실패시키지 않고 끝까지 찍은 뒤 `layout_issues.txt` 한 파일로 남긴다.
+final List<String> _issues = <String>[];
+String _currentCapture = '';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +60,20 @@ void main() {
 
     final output =
         Platform.environment['UI_AUDIT_OUTPUT'] ?? 'docs/ui-audit/after';
+
+    // RenderFlex 넘침은 예외가 아니라 FlutterError 로 보고된다. 테스트 바인딩의
+    // 기본 처리기는 첫 건에서 테스트를 실패시키므로, 넘침만 가로채 기록하고
+    // 나머지는 원래 처리기로 넘긴다(끝나면 되돌려야 바인딩 검사에 걸리지 않는다).
+    final previousOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      final message = details.exceptionAsString();
+      if (!message.contains('overflowed')) {
+        previousOnError?.call(details);
+        return;
+      }
+      _issues.add('[$_currentCapture] OVERFLOW ${_overflowSummary(details)}');
+    };
+    addTearDown(() => FlutterError.onError = previousOnError);
     final longestRace = races.reduce(
       (a, b) => a.nameKo.length >= b.nameKo.length ? a : b,
     );
@@ -213,7 +246,190 @@ void main() {
       height: 2000,
       child: const StandingsScreen(),
     );
+
+    // 예측 랭킹·홈 예측 카드 — 서버 응답이 있어야 그려져서 가짜 collector 를 붙인다.
+    // ignore: invalid_use_of_visible_for_testing_member
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'polls_device_id': _auditDeviceId,
+    });
+    // ignore: invalid_use_of_visible_for_testing_member
+    PollsRepository.clearCache();
+    await _capture(
+      tester,
+      output: output,
+      name: 'prediction_leaderboard_390_tall',
+      width: 390,
+      height: 2600,
+      asyncSettle: true,
+      child: PredictionLeaderboardScreen(repository: _auditPollsRepository()),
+    );
+    final sprintRace = races.firstWhere(
+      (race) => !race.isCancelled && race.sessions.any((s) => s.id == 'sprint'),
+    );
+    // ignore: invalid_use_of_visible_for_testing_member
+    PollsRepository.clearCache();
+    await _capture(
+      tester,
+      output: output,
+      name: 'home_prediction_card_390',
+      width: 390,
+      height: 600,
+      asyncSettle: true,
+      child: Scaffold(
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            HomePredictionCard(
+              race: sprintRace,
+              now: getSessionDate(
+                sprintRace,
+                sprintRace.sessions.first,
+              ).subtract(const Duration(days: 2, hours: 3)),
+              repository: _auditPollsRepository(),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    FlutterError.onError = previousOnError;
+    await tester.runAsync(() async {
+      final file = File('$output/layout_issues.txt');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(
+        'textScale=${_auditTextScale == 1.0 ? '(캡처별 기본)' : _auditTextScale}\n'
+        '${_issues.isEmpty ? '(문제 없음)' : _issues.join('\n')}\n',
+      );
+    });
   });
+}
+
+/// 넘침 한 건을 "얼마나·어느 쪽 + 넘친 위젯이 만들어진 소스 위치" 한 줄로 줄인다.
+String _overflowSummary(FlutterErrorDetails details) {
+  final headline = details.exceptionAsString().split('\n').first.trim();
+  // 생성 위치는 위젯 인스펙터의 변환기를 거친 전체 문자열에만 들어 있다.
+  final text = details.toString();
+  // "The relevant error-causing widget was: Row Row:file:///…/x.dart:12:34"
+  final creator = RegExp(
+    r'(\w+):file:///\S*?/(lib|tool|test)/(\S+)',
+  ).firstMatch(text);
+  final where = creator == null
+      ? '(위치 불명)'
+      : '${creator.group(1)} ${creator.group(2)}/${creator.group(3)}';
+  return '$headline <- $where';
+}
+
+/// 말줄임표로 잘린 글자(RenderParagraph.didExceedMaxLines)를 모은다. 넘침과 달리
+/// 오류가 나지 않아 눈으로만 찾게 되는데, 숫자·버튼 라벨이 잘렸는지 목록으로 본다.
+void _collectTruncatedText(WidgetTester tester) {
+  final seen = <String>{};
+  for (final object in tester.allRenderObjects) {
+    if (object is! RenderParagraph || !object.hasSize) continue;
+    if (!object.didExceedMaxLines) continue;
+    final text = object.text.toPlainText().replaceAll('\n', ' ');
+    if (!seen.add(text)) continue;
+    final origin = object.localToGlobal(Offset.zero);
+    _issues.add(
+      '[$_currentCapture] TRUNCATED "$text" '
+      '@(${origin.dx.round()},${origin.dy.round()}) '
+      '${object.size.width.round()}x${object.size.height.round()}',
+    );
+  }
+}
+
+const _auditDeviceId = '3f2b8c1e-9a4d-4c6b-8e2f-1a2b3c4d5e6f';
+
+/// 예측 화면 캡처용 가짜 collector. 닉네임·점수는 실제로 나올 수 있는 가장 긴 꼴
+/// (서버가 만드는 "형용사 명사 #0000", 네 자리 점수)로 채운다.
+PollsRepository _auditPollsRepository() {
+  final live = races.where((r) => !r.isCancelled).toList();
+  final sprint = live.firstWhere((r) => r.sessions.any((s) => s.id == 'sprint'));
+  http.Response json(Object body) => http.Response.bytes(
+    utf8.encode(jsonEncode(body)),
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
+  Map<String, dynamic> tally(Map<String, int> counts, int total) => {
+    'open': true,
+    'total': total,
+    'counts': counts,
+  };
+  const nicknames = [
+    '침착한 에이펙스 #0007',
+    '과감한 언더컷 #4821',
+    '끈질긴 슬립스트림 #1930',
+    '번개같은 피트스톱 #0412',
+    '노련한 타이어 관리 #7755',
+    '용감한 브레이킹 #3301',
+  ];
+  return PollsRepository(
+    baseUrl: 'https://live.example',
+    client: MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/polls/leaderboard.json') {
+        return json({
+          'season': 2027,
+          'seasons': [2026, 2027],
+          'participants': 12345,
+          'scoredRaces': [live[0].id, live[1].id],
+          'top': [
+            for (var i = 0; i < nicknames.length; i++)
+              {
+                'rank': i + 1,
+                'nickname': nicknames[i],
+                'points': 1280 - i * 137,
+                'hits': 24 - i * 3,
+                'streak': 6 - i,
+              },
+          ],
+        });
+      }
+      if (path == '/polls/me') {
+        return json({
+          'ok': true,
+          'season': 2027,
+          'seasons': [2026, 2027],
+          'nickname': nicknames[1],
+          'claimCode': 'K7QM-2XHD',
+          'transferCode': 'AB2C-DE3F-GH4J',
+          'rank': 2,
+          'participants': 12345,
+          'points': 1143,
+          'hits': 21,
+          'streak': 3,
+          'bestStreak': 4,
+          'races': [
+            {
+              'raceId': live[1].id,
+              'points': 33,
+              'rank': 2,
+              'sprint': {'pick': 'NOR', 'points': 8},
+              'podium': {'pick': 'VER,NOR,LEC', 'points': 25},
+            },
+            {
+              'raceId': live[0].id,
+              'points': 31,
+              'rank': 128,
+              'winner': {'pick': 'VER', 'points': 25},
+              'pole': {'pick': 'NOR', 'points': 6},
+            },
+          ],
+        });
+      }
+      return json({
+        'raceId': sprint.id,
+        'winner': tally({'VER': 6, 'NOR': 4}, 10),
+        'pole': tally({'NOR': 7, 'PIA': 3}, 10),
+        'podium': tally({'VER': 2, 'NOR': 2, 'LEC': 1, 'PIA': 1}, 2),
+        'sprint': tally({'NOR': 1}, 1),
+        'rating': {
+          'open': false,
+          'total': 0,
+          'histogram': [0, 0, 0, 0, 0],
+        },
+      });
+    }),
+  );
 }
 
 Future<void> _loadAuditFonts() async {
@@ -249,9 +465,13 @@ Future<void> _capture(
   required Widget child,
   double textScale = 1,
   double height = 844,
+  bool asyncSettle = false,
 }) async {
   final key = GlobalKey();
   tester.view.physicalSize = Size(width, height);
+  _currentCapture = name;
+  // 배율을 지정해 돌리면 캡처별 기본 배율(예: home_360_text130 의 1.3)보다 우선한다.
+  if (_auditTextScale != 1.0) textScale = _auditTextScale;
 
   await tester.pumpWidget(
     RepaintBoundary(
@@ -269,11 +489,18 @@ Future<void> _capture(
       ),
     ),
   );
+  // 가짜 HTTP 응답·prefs 를 기다려야 내용이 뜨는 화면(예측 랭킹)용.
+  if (asyncSettle) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  }
   // 네트워크/컨트롤러의 첫 비동기 갱신이 같은 프레임에 겹치지 않게 한 뒤 캡처한다.
   await tester.pump(const Duration(milliseconds: 100));
   // 진입 애니메이션(순위 막대 등)이 끝난 모습을 찍는다.
   await tester.pump(const Duration(seconds: 1));
 
+  _collectTruncatedText(tester);
   await expectLater(find.byKey(key), matchesGoldenFile('../$output/$name.png'));
 }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/races.dart' as race_data;
@@ -201,7 +203,17 @@ class NotificationSettingsController {
     );
   }
 
-  Future<int> refreshScheduledNotifications() async {
+  /// 앞선 다시 예약이 끝난 뒤에 돈다. 겹쳐 돌면 먼저 시작한 쪽이 예전 상태로 만든
+  /// 알림을 나중에 걸어, 이미 낸 예측의 마감 알림이 살아남는다.
+  Future<void> _refreshQueue = Future<void>.value();
+
+  Future<int> refreshScheduledNotifications() {
+    final run = _refreshQueue.then((_) => _refreshNow());
+    _refreshQueue = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  Future<int> _refreshNow() async {
     final preferences = await _store.load();
     try {
       return await _reschedule(preferences);
@@ -209,6 +221,22 @@ class NotificationSettingsController {
       // Keep preferences so a later refresh can retry after authorization.
       return 0;
     }
+  }
+
+  Timer? _voteDebounce;
+
+  /// 이 기기의 예측이 바뀌었다 — 방금 낸 예측의 마감 알림을 뺀다.
+  ///
+  /// 홈 카드는 폴·우승·포디움을 몇 초 간격으로 잇달아 보내고, 다시 예약은 알림
+  /// 수백 개를 지웠다 거는 일이라 2초 모아서 한 번만 돈다. 예측 마감 알림을 꺼 둔
+  /// 사람은 달라질 알림이 없으니 아무것도 하지 않는다.
+  void onPredictionVotesChanged() {
+    _voteDebounce?.cancel();
+    _voteDebounce = Timer(const Duration(seconds: 2), () async {
+      final preferences = await _store.load();
+      if (!preferences.predictionReminders) return;
+      await refreshScheduledNotifications();
+    });
   }
 
   Future<int> _reschedule(NotificationPreferences preferences) async {

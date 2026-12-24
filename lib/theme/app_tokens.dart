@@ -68,6 +68,18 @@ abstract final class AppType {
   /// 시간·갭·포인트처럼 갱신되거나 세로로 비교하는 숫자에 붙인다.
   /// 비례폭 숫자는 값이 바뀔 때마다 글자 폭이 달라져 좌우로 흔들린다.
   static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
+
+  /// 글자를 담는 고정 폭 칸(순위·TLA·연도·라벨 열)의 폭을 시스템 글자 크기에
+  /// 맞춰 키운다. 폭을 그대로 두면 '큰 글씨' 설정에서 'NOR' 이 'NO/R' 로,
+  /// '2025' 가 '202/5' 로 꺾인다(2026-12 큰 글씨 점검). 배율 1.0 에선 원래 값.
+  static double scaledWidth(BuildContext context, double width) =>
+      MediaQuery.textScalerOf(context).scale(width);
+
+  /// 한 줄 말줄임으로 두던 이름(드라이버·그랑프리·닉네임)의 줄 수. 시스템 글자가
+  /// 커지면 옆의 숫자 칸은 그대로라 이름만 '키미 …' 로 잘린다 — 그때만 두 줄을
+  /// 허용한다. 기본 크기에선 1 이라 기존 행 높이가 그대로다.
+  static int nameMaxLines(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(100) > 110 ? 2 : 1;
 }
 
 abstract final class AppRadius {

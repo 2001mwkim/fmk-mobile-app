@@ -289,23 +289,33 @@ class _DriverRow extends StatelessWidget {
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 12),
-            // 이름과 코드를 따로 둬서 이름만 줄임표로 잘린다.
-            Flexible(
-              child: Text(
-                driver.driverKo,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppType.body.copyWith(color: AppColors.white),
+            // 이름과 코드를 따로 둬서 이름만 줄임표로 잘린다. 둘을 한 Expanded 에
+            // 묶는 이유: 이름(Flexible)과 Spacer 가 남는 폭을 반씩 나누면 큰
+            // 글씨에서 빈 자리가 있는데도 이름이 '키미 …' 로 잘린다.
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      driver.driverKo,
+                      maxLines: AppType.nameMaxLines(context),
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.body.copyWith(color: AppColors.white),
+                    ),
+                  ),
+                  if (code != null) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      code,
+                      style: AppType.subhead.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (code != null) ...[
-              const SizedBox(width: 6),
-              Text(
-                code,
-                style: AppType.subhead.copyWith(color: AppColors.textMuted),
-              ),
-            ],
-            const Spacer(),
+            const SizedBox(width: 8),
             Text(
               '${driver.position}위',
               style: AppType.subhead.copyWith(
@@ -394,9 +404,12 @@ class _TeamRoundRow extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(
-              width: 36,
+              // 'R23' 이 'R2/3' 으로 꺾이지 않게 글자 크기를 따라 넓힌다.
+              width: AppType.scaledWidth(context, 36),
               child: Text(
                 'R${round.race.round}',
+                maxLines: 1,
+                softWrap: false,
                 style: AppType.subhead.copyWith(
                   color: AppColors.textMuted,
                   fontFeatures: AppType.tabular,
@@ -414,7 +427,7 @@ class _TeamRoundRow extends StatelessWidget {
                       Expanded(
                         child: Text(
                           round.race.nameKo,
-                          maxLines: 1,
+                          maxLines: AppType.nameMaxLines(context),
                           overflow: TextOverflow.ellipsis,
                           style: AppType.body.copyWith(color: AppColors.white),
                         ),
@@ -424,7 +437,8 @@ class _TeamRoundRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     finishes,
-                    maxLines: 1,
+                    // 순위(숫자)가 들어 있어 자르지 않고 내려 쓴다.
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.subhead.copyWith(
                       color: AppColors.textMuted,

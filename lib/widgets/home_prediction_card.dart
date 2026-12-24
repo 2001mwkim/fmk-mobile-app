@@ -93,6 +93,44 @@ Race? _latestStartedRace(DateTime now) {
   return latest;
 }
 
+/// 예측 시트 — 홈 카드와 '예측 마감' 알림 탭이 같이 쓴다.
+/// [autoStart] 면 안 낸 예측을 마감이 빠른 것부터 바로 묻는다.
+Future<void> showPredictionSheet(
+  BuildContext context,
+  Race race, {
+  PollsRepository? repository,
+  bool autoStart = false,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.background,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md + MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: SingleChildScrollView(
+          child: RacePollsCard(
+            race: race,
+            repository: repository,
+            autoStart: autoStart,
+            unavailable: AppCard(
+              child: Text(
+                '지금은 투표를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.',
+                style: AppType.body.copyWith(color: AppColors.textMuted),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// 홈의 예측 카드(2026-12) — 팬 투표가 GP 상세 안쪽에만 있어 참여가 묻히던 문제.
 ///
 /// 늘 떠 있는 배너가 아니라 **할 일이 있을 때만** 나타난다: 열린 예측이 있으면
@@ -136,7 +174,16 @@ class _HomePredictionCardState extends State<HomePredictionCard> {
   @override
   void initState() {
     super.initState();
+    // GP 상세에서 낸 표·기록 이전도 바로 반영한다. 홈은 IndexedStack 에 살아 있어
+    // 다른 화면에 다녀와도 initState 가 다시 돌지 않는다.
+    PollsRepository.myVotesRevision.addListener(_loadMine);
     _load();
+  }
+
+  @override
+  void dispose() {
+    PollsRepository.myVotesRevision.removeListener(_loadMine);
+    super.dispose();
   }
 
   @override
@@ -146,6 +193,12 @@ class _HomePredictionCardState extends State<HomePredictionCard> {
   }
 
   Future<void> _load() async {
+    await _loadMine();
+    await _loadResult();
+  }
+
+  /// 기기에 저장된 표만 다시 읽는다(서버 요청 없음).
+  Future<void> _loadMine() async {
     final race = widget.race;
     final mine = <PollKind, String>{};
     if (race != null && isPredictionVisible(race, widget.now)) {
@@ -159,7 +212,6 @@ class _HomePredictionCardState extends State<HomePredictionCard> {
       _mine = mine;
       _loaded = true;
     });
-    await _loadResult();
   }
 
   Future<void> _loadResult() async {
@@ -186,33 +238,11 @@ class _HomePredictionCardState extends State<HomePredictionCard> {
   Future<void> _openPicker({required bool autoStart}) async {
     final race = widget.race;
     if (race == null) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.background,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md + MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: SingleChildScrollView(
-            child: RacePollsCard(
-              race: race,
-              repository: _repository,
-              autoStart: autoStart,
-              unavailable: AppCard(
-                child: Text(
-                  '지금은 투표를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.',
-                  style: AppType.body.copyWith(color: AppColors.textMuted),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    await showPredictionSheet(
+      context,
+      race,
+      repository: _repository,
+      autoStart: autoStart,
     );
     if (mounted) await _load();
   }

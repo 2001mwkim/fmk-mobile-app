@@ -499,9 +499,12 @@ class _ResultRow extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(
-              width: 36,
+              // 'R23' 이 'R2/3' 으로 꺾이지 않게 글자 크기를 따라 넓힌다.
+              width: AppType.scaledWidth(context, 36),
               child: Text(
                 'R${form.race.round}',
+                maxLines: 1,
+                softWrap: false,
                 style: AppType.subhead.copyWith(
                   color: AppColors.textMuted,
                   fontFeatures: AppType.tabular,
@@ -513,34 +516,48 @@ class _ResultRow extends StatelessWidget {
             Expanded(
               child: Text(
                 form.race.nameKo,
-                maxLines: 1,
+                maxLines: AppType.nameMaxLines(context),
                 overflow: TextOverflow.ellipsis,
                 style: AppType.body.copyWith(color: AppColors.white),
               ),
             ),
             const SizedBox(width: 10),
+            // 순위·포인트 칸은 폭을 유지하고(그랑프리 이름 자리를 뺏지 않게) 큰
+            // 글씨에서 넘칠 때만 줄인다 — '15 PTS' 가 두 줄로 꺾이거나 잘리면 안 된다.
             SizedBox(
               width: 44,
-              child: Text(
-                classified ? 'P${result.position}' : result.positionLabel,
-                textAlign: TextAlign.right,
-                style: AppType.headline.copyWith(
-                  color: classified ? AppColors.white : AppColors.textMuted,
-                  fontWeight: result.position <= 3 && classified
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  fontFeatures: AppType.tabular,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  classified ? 'P${result.position}' : result.positionLabel,
+                  maxLines: 1,
+                  style: AppType.headline.copyWith(
+                    color: classified ? AppColors.white : AppColors.textMuted,
+                    fontWeight: result.position <= 3 && classified
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    fontFeatures: AppType.tabular,
+                  ),
                 ),
               ),
             ),
             SizedBox(
               width: 56,
-              child: Text(
-                '${formatDetailPoints(result.points)} PTS',
-                textAlign: TextAlign.right,
-                style: AppType.caption.copyWith(
-                  color: AppColors.textMuted,
-                  fontFeatures: AppType.tabular,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                // 줄어들 때도 순위('P3')와 붙어 보이지 않게 왼쪽 틈을 함께 줄인다.
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Text(
+                    '${formatDetailPoints(result.points)} PTS',
+                    maxLines: 1,
+                    style: AppType.caption.copyWith(
+                      color: AppColors.textMuted,
+                      fontFeatures: AppType.tabular,
+                    ),
+                  ),
                 ),
               ),
             ),

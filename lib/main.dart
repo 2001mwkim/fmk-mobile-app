@@ -16,6 +16,8 @@ import 'services/live_activity_service.dart';
 import 'services/live_session_controller.dart';
 import 'services/notification_settings_controller.dart';
 import 'services/polls_repository.dart';
+import 'widgets/prediction_reminder_offer.dart';
+import 'widgets/race_polls_card.dart';
 
 /// 릴리스(AOT product) 빌드 여부 — 릴리스 기본값 상수 선택용.
 const bool _kIsReleaseBuild = bool.fromEnvironment('dart.vm.product');
@@ -157,8 +159,10 @@ Future<void> _bootstrap() async {
   unawaited(_registerWidgetBackgroundRefresh());
   unawaited(notificationSettingsController.refreshScheduledNotifications());
   // 예측을 내면 그 예측의 마감 알림을 지운다.
-  PollsRepository.onMyVoteSaved = () => unawaited(
-    notificationSettingsController.refreshScheduledNotifications(),
+  PollsRepository.myVotesRevision.addListener(
+    notificationSettingsController.onPredictionVotesChanged,
   );
+  // 첫 예측 직후 '예측 마감 알림'을 한 번 권한다.
+  onPredictionVoted = offerPredictionReminder;
   runApp(const FmkApp());
 }

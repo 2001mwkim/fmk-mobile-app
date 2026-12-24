@@ -896,34 +896,39 @@ class _CircuitStatCell extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Flexible(
-              child: Text(
+        // 숫자는 말줄임으로 자르지 않는다 — 큰 글씨에서 '5.278 km' 가 '5.… km'
+        // 로 나왔다. 칸에 안 들어가면 값·단위를 함께 줄여서라도 전부 보여준다.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
                 stat.value,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: AppType.title.copyWith(
                   color: AppColors.white,
                   fontFeatures: AppType.tabular,
                 ),
               ),
-            ),
-            if (stat.unit != null) ...[
-              const SizedBox(width: 3),
-              Text(
-                stat.unit!,
-                style: AppType.caption.copyWith(color: _muted),
-              ),
+              if (stat.unit != null) ...[
+                const SizedBox(width: 3),
+                Text(
+                  stat.unit!,
+                  style: AppType.caption.copyWith(color: _muted),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
         const SizedBox(height: 2),
         Text(
           stat.label,
-          maxLines: 1,
+          // 한 줄에 안 들어가는 라벨('레이스 랩 수')은 자르지 말고 내려 쓴다.
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: AppType.caption.copyWith(color: _muted),
         ),
@@ -1032,21 +1037,24 @@ class _LapRecordRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '랩 레코드',
-              style: AppType.caption.copyWith(color: _muted),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${record.driverKo} · ${record.year}',
-              style: AppType.subhead.copyWith(color: _nameMuted),
-            ),
-          ],
+        // 이름 쪽이 남는 폭을 쓰고(길면 줄바꿈) 기록은 항상 온전히 보인다.
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '랩 레코드',
+                style: AppType.caption.copyWith(color: _muted),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${record.driverKo} · ${record.year}',
+                style: AppType.subhead.copyWith(color: _nameMuted),
+              ),
+            ],
+          ),
         ),
-        const Spacer(),
+        const SizedBox(width: 8),
         Text(
           record.time,
           style: AppType.title.copyWith(
@@ -1354,7 +1362,9 @@ class _TraitGaugeRow extends StatelessWidget {
     return Row(
       children: [
         SizedBox(
-          width: 78,
+          // 라벨 열은 글자 크기를 따라 넓힌다 — 고정 78 이면 큰 글씨에서
+          // '타이어 부/하'처럼 낱말 중간에서 꺾인다.
+          width: AppType.scaledWidth(context, 78),
           child: Text(
             label,
             style: AppType.subhead.copyWith(color: _nameMuted),
@@ -1384,7 +1394,7 @@ class _TraitGaugeRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         SizedBox(
-          width: 76,
+          width: AppType.scaledWidth(context, 76),
           child: Text(
             levelText,
             textAlign: TextAlign.right,
@@ -1456,9 +1466,12 @@ class _RecentWinnerList extends StatelessWidget {
           Row(
             children: [
               SizedBox(
-                width: 42,
+                // 연도 네 자리가 한 줄에 들어가게 글자 크기를 따라 넓힌다.
+                width: AppType.scaledWidth(context, 42),
                 child: Text(
                   '${winners[i].year}',
+                  maxLines: 1,
+                  softWrap: false,
                   style: AppType.subhead.copyWith(
                     color: _muted,
                     fontFeatures: AppType.tabular,

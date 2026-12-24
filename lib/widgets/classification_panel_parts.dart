@@ -93,7 +93,10 @@ class ClassificationColumnHeader extends StatelessWidget {
       child: Row(
         children: [
           // 순위 배지(32)와 같은 폭 — 12pt 'POS'·'DNF' 가 들어가는 최소 폭.
-          SizedBox(width: 32, child: Text('POS', style: style)),
+          SizedBox(
+            width: AppType.scaledWidth(context, 32),
+            child: Text('POS', maxLines: 1, softWrap: false, style: style),
+          ),
           const SizedBox(width: 11),
           Expanded(child: Text('DRIVER', style: style)),
           Text(timeLabel, style: style),
@@ -156,8 +159,9 @@ class ClassificationRow extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 32,
-            height: 22,
+            // 배지도 글자와 함께 커져야 큰 글씨에서 'DNF'·두 자리 순위가 잘리지 않는다.
+            width: AppType.scaledWidth(context, 32),
+            height: AppType.scaledWidth(context, 22),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: podium.background,
@@ -188,9 +192,11 @@ class ClassificationRow extends StatelessWidget {
           const SizedBox(width: 10),
           if (code != null) ...[
             SizedBox(
-              width: 38,
+              width: AppType.scaledWidth(context, 38),
               child: Text(
                 code!,
+                maxLines: 1,
+                softWrap: false,
                 style: AppType.subhead.copyWith(
                   color: isTopThree ? AppColors.metallic : AppColors.slate300,
                   fontWeight: FontWeight.w700,

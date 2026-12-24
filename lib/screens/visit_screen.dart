@@ -150,7 +150,8 @@ class _VisitGuideCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             guide.description,
-            maxLines: 1,
+            // 설명 문장은 큰 글씨에서 한 줄에 안 들어간다 — 자르지 않고 내려 쓴다.
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: AppType.subhead.copyWith(color: _descMuted),
           ),

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,9 +68,12 @@ class PollsRepository {
 
   bool get isEnabled => baseUrl != null && baseUrl!.isNotEmpty;
 
-  /// 이 기기의 예측이 저장될 때 불린다 — 예측 마감 알림이 방금 낸 예측을 빼고
-  /// 다시 예약되게 `main.dart` 가 건다(저장소가 알림 계층을 직접 알지 않게).
-  static void Function()? onMyVoteSaved;
+  /// 이 기기에 저장된 '내 예측'이 바뀔 때마다 올라간다(투표·기록 이전·서버 기록 반영).
+  ///
+  /// 듣는 쪽이 둘이라 콜백 하나가 아니라 notifier 다: `main.dart` 는 방금 낸 예측의
+  /// 마감 알림을 지우고, 홈 예측 카드는 GP 상세에서 낸 표를 바로 반영한다
+  /// (홈은 IndexedStack 에 살아 있어 돌아와도 다시 만들어지지 않는다).
+  static final ValueNotifier<int> myVotesRevision = ValueNotifier<int>(0);
 
   /// 캐시는 화면마다 새로 만드는 저장소끼리 공유하려고 static 이다 — 테스트 격리용.
   @visibleForTesting
@@ -270,6 +273,10 @@ class PollsRepository {
             return const TransferResult.failed(TransferError.failed);
           }
           _meCache.clear();
+          // 이 기기에서 그 전에 낸 표는 서버에서 버려진다 — 기기에 남은 '내 예측'도
+          // 지워야 카드가 없는 표를 보여 주지 않는다. 이어받은 기록의 표는
+          // 화면이 `rememberServerPicks` 로 다시 채운다.
+          await _clearMyVotes();
           return TransferResult.ok(nickname);
         case 400 || 404:
           return const TransferResult.failed(TransferError.notFound);
@@ -296,7 +303,39 @@ class PollsRepository {
   Future<void> _saveMyVote(String raceId, PollKind kind, String value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_myVoteKey(raceId, kind), value);
-    if (kind != PollKind.rating) onMyVoteSaved?.call();
+    if (kind != PollKind.rating) myVotesRevision.value++;
+  }
+
+  /// 서버 기록에 있는 이 GP 의 예측을 기기에 적어 둔다(투표는 보내지 않는다).
+  ///
+  /// 기록을 이전받은 기기는 저장된 표가 없어, 그대로 두면 홈 카드가 '예측하기'를
+  /// 계속 띄우고 마감 알림도 온다. 기기에 이미 있는 값은 덮지 않는다 — 방금 낸
+  /// 표가 5분 캐시된 예전 서버 기록에 밀리면 안 된다.
+  Future<void> rememberServerPicks(
+    String raceId,
+    Map<PollKind, String> picks,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    var changed = false;
+    for (final MapEntry(key: kind, value: pick) in picks.entries) {
+      final key = _myVoteKey(raceId, kind);
+      if (prefs.getString(key) != null) continue;
+      await prefs.setString(key, pick);
+      changed = true;
+    }
+    if (changed) myVotesRevision.value++;
+  }
+
+  Future<void> _clearMyVotes() async {
+    final prefs = await SharedPreferences.getInstance();
+    final keys = [
+      for (final key in prefs.getKeys())
+        if (key.startsWith('poll_vote_')) key,
+    ];
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
+    if (keys.isNotEmpty) myVotesRevision.value++;
   }
 
   /// 이 기기가 식별자를 가진 적이 있는지(= 투표해 봤는지).

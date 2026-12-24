@@ -53,14 +53,14 @@ Map<String, dynamic> _board({int season = 2027, String? raceId}) => {
       'nickname': '침착한 에이펙스 #0007',
       'points': raceId == null ? 120 : 43,
       'hits': 3,
-      'streak': 2,
+      'hitStreak': 2,
     },
     {
       'rank': 2,
       'nickname': '과감한 언더컷 #4821',
       'points': raceId == null ? 90 : 33,
       'hits': 2,
-      'streak': 1,
+      'hitStreak': 1,
     },
   ],
 };
@@ -76,8 +76,8 @@ Map<String, dynamic> _me({int season = 2027}) => {
   'participants': 50,
   'points': 90,
   'hits': 2,
-  'streak': 3,
-  'bestStreak': 4,
+  'hitStreak': 3,
+  'bestHitStreak': 4,
   'races': [
     {
       'raceId': _second.id,
@@ -241,7 +241,7 @@ void main() {
     expect(find.text('2027 시즌'), findsOneWidget);
     expect(find.text('2026 최종'), findsOneWidget);
     expect(find.byKey(const ValueKey('ranking-rule-podium')), findsOneWidget);
-    expect(find.textContaining('3연속 득점 중'), findsOneWidget);
+    expect(find.textContaining('3연속 적중 중'), findsOneWidget);
     expect(find.text('2연속'), findsOneWidget);
     expect(find.text('4 GP'), findsOneWidget);
     expect(find.text('GP 2위'), findsOneWidget);

@@ -139,6 +139,43 @@ class NotificationPreferences {
 /// 세션 알림 종류: 시작 전 알림 / 종료 후 결과 알림 / 예측 마감 알림.
 enum SessionNotificationKind { reminder, result, prediction }
 
+/// 사용자가 탭한 알림. 앱(`app.dart`)이 종류에 맞는 화면으로 보낸다.
+class NotificationTap {
+  const NotificationTap({
+    required this.raceId,
+    required this.sessionId,
+    required this.kind,
+  });
+
+  final String raceId;
+  final String sessionId;
+  final SessionNotificationKind kind;
+}
+
+/// 알림 payload: `<raceId>:<sessionId>:<kind>`.
+String notificationPayload(ScheduledSessionNotification notification) =>
+    '${notification.raceId}:${notification.sessionId}:${notification.kind.name}';
+
+/// payload 를 푼다. 0.3.1 까지 예약된 알림은 kind 가 없는 두 칸짜리라
+/// 세션 시작 알림으로 본다(그때 가장 많이 예약된 종류). 모르는 형식은 null.
+NotificationTap? parseNotificationPayload(String? payload) {
+  if (payload == null || payload.isEmpty) return null;
+  final parts = payload.split(':');
+  if (parts.length < 2 || parts[0].isEmpty) return null;
+  var kind = SessionNotificationKind.reminder;
+  if (parts.length >= 3) {
+    for (final candidate in SessionNotificationKind.values) {
+      if (candidate.name == parts[2]) kind = candidate;
+    }
+  }
+  return NotificationTap(raceId: parts[0], sessionId: parts[1], kind: kind);
+}
+
+/// 알림 탭 요청. 앱이 듣고 처리한 뒤 null 로 되돌린다
+/// (Now Bar 의 `LiveActivityBridge.openLiveRequested` 와 같은 방식).
+final ValueNotifier<NotificationTap?> notificationTapRequested =
+    ValueNotifier<NotificationTap?>(null);
+
 class ScheduledSessionNotification {
   const ScheduledSessionNotification({
     required this.id,
@@ -414,8 +451,28 @@ class FlutterSessionNotificationScheduler
         ),
       );
 
-      await _plugin.initialize(settings: initializationSettings);
+      await _plugin.initialize(
+        settings: initializationSettings,
+        // 앱이 떠 있을 때(백그라운드 포함) 알림을 탭한 경우.
+        onDidReceiveNotificationResponse: (response) {
+          final tap = parseNotificationPayload(response.payload);
+          if (tap != null) notificationTapRequested.value = tap;
+        },
+      );
       _initialized = true;
+      // 꺼져 있던 앱이 알림 탭으로 시작된 경우 — 위 콜백으로는 오지 않는다.
+      try {
+        final launch = await _plugin.getNotificationAppLaunchDetails();
+        if (launch?.didNotificationLaunchApp ?? false) {
+          final tap = parseNotificationPayload(
+            launch!.notificationResponse?.payload,
+          );
+          if (tap != null) notificationTapRequested.value = tap;
+        }
+      } catch (error) {
+        // 화면 이동만 못 할 뿐이라 알림 기능은 그대로 둔다.
+        debugPrint('알림 실행 정보 조회 실패(무시): $error');
+      }
     } catch (error) {
       // 아이콘 리소스 누락 등으로 초기화가 실패해도 앱을 죽이지 않는다.
       // (plugin.initialize 의 PlatformException 이 unawaited 경로에서 fatal 로
@@ -502,7 +559,7 @@ class FlutterSessionNotificationScheduler
           scheduledDate: notification.scheduledAt,
           notificationDetails: details,
           androidScheduleMode: androidScheduleMode,
-          payload: '${notification.raceId}:${notification.sessionId}',
+          payload: notificationPayload(notification),
         );
       } on PlatformException catch (error) {
         // Authorization can change after checkPermissions completes.

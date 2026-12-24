@@ -233,7 +233,8 @@ class _TopThreeRow extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 22,
+            // 순위·TLA 칸은 글자 크기를 따라 넓힌다(큰 글씨에서 'NO/R' 로 꺾였다).
+            width: AppType.scaledWidth(context, 22),
             child: Text(
               '${driver.position}',
               style: numberStyle.copyWith(color: AppColors.textMuted),
@@ -249,9 +250,11 @@ class _TopThreeRow extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           SizedBox(
-            width: 44,
+            width: AppType.scaledWidth(context, 44),
             child: Text(
               driver.code,
+              maxLines: 1,
+              softWrap: false,
               style: AppType.body.copyWith(
                 color: AppColors.white,
                 fontWeight: FontWeight.w600,

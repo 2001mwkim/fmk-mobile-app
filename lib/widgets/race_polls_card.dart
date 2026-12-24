@@ -15,6 +15,11 @@ import '../theme/app_tokens.dart';
 import 'app_card.dart';
 import 'my_picks_card.dart';
 
+/// 예측을 낸 직후 불린다 — `main.dart` 가 '예측 마감 알림' 권유
+/// (`offerPredictionReminder`)를 건다. 카드가 알림 계층을 직접 알지 않게 하고,
+/// 테스트·단독 사용에서는 null 이라 아무 일도 없다.
+Future<void> Function(BuildContext context)? onPredictionVoted;
+
 /// GP 상세의 '팬 투표' 카드 — 우승·폴 예측과 레이스 평점.
 ///
 /// Box Box 의 레이스 평점, Sofascore 승부 예측처럼 계정 없이 가볍게 참여하는
@@ -101,13 +106,15 @@ class _RacePollsCardState extends State<RacePollsCard> {
       _mine.addAll(mine);
     });
     if (poll == null) return;
-    if (widget.autoStart) {
+    // 카드가 실제로 뜰 때만 내 순위를 묻는다(서버가 GP 를 모르면 요청 0).
+    // 바로 고르기보다 먼저 끝내야 한다 — 기록을 이전받은 기기는 서버 기록을
+    // 읽기 전엔 이미 낸 예측을 '안 낸 것'으로 보고 다시 묻는다.
+    await _loadMe();
+    if (widget.autoStart && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _voteRemaining(_pendingKinds(poll));
       });
     }
-    // 카드가 실제로 뜰 때만 내 순위를 묻는다(서버가 GP 를 모르면 요청 0).
-    await _loadMe();
   }
 
   /// 마감이 빠른 순서(스프린트 → 예선 → 레이스).
@@ -127,15 +134,24 @@ class _RacePollsCardState extends State<RacePollsCard> {
   Future<void> _loadMe() async {
     final me = await _repository.fetchMe(onlyIfParticipant: true);
     if (!mounted || me == null) return;
+    // 기록을 이전받은 기기는 이 기기에 저장된 표가 없다 — 서버 기록으로 채운다.
+    final picks = me.picksFor(widget.race.id);
+    final fromServer = <PollKind, String>{
+      PollKind.winner: ?picks?.winner?.pick,
+      PollKind.pole: ?picks?.pole?.pick,
+      PollKind.podium: ?picks?.podium?.pick,
+      PollKind.sprint: ?picks?.sprint?.pick,
+    };
     setState(() {
       _me = me;
-      // 기록을 이전받은 기기는 이 기기에 저장된 표가 없다 — 서버 기록으로 채운다.
-      final picks = me.picksFor(widget.race.id);
-      _mine[PollKind.winner] ??= picks?.winner?.pick;
-      _mine[PollKind.pole] ??= picks?.pole?.pick;
-      _mine[PollKind.podium] ??= picks?.podium?.pick;
-      _mine[PollKind.sprint] ??= picks?.sprint?.pick;
+      for (final MapEntry(key: kind, value: pick) in fromServer.entries) {
+        _mine[kind] ??= pick;
+      }
     });
+    // 기기에도 적어 둬야 홈 카드와 마감 알림이 '이미 낸 예측'으로 본다.
+    if (fromServer.isNotEmpty) {
+      await _repository.rememberServerPicks(widget.race.id, fromServer);
+    }
   }
 
   void _openRanking() {
@@ -237,9 +253,17 @@ class _RacePollsCardState extends State<RacePollsCard> {
 
   /// CTA — 아직 안 고른 예측을 차례로 묻는다. 시트를 닫으면 거기서 멈춘다.
   Future<void> _voteRemaining(List<PollKind> kinds) async {
+    var voted = false;
     for (final kind in kinds) {
-      if (!await _pickDriver(kind) || !mounted) return;
+      if (!await _pickDriver(kind) || !mounted) break;
+      voted = true;
     }
+    // 차례로 묻는 중간이 아니라 다 끝난 뒤에 한 번만 권한다.
+    if (voted) _afterPrediction();
+  }
+
+  void _afterPrediction() {
+    if (mounted) onPredictionVoted?.call(context);
   }
 
   Widget _pickTile(PollKind kind, IconData icon, PickTally tally) {
@@ -257,7 +281,9 @@ class _RacePollsCardState extends State<RacePollsCard> {
         _ => picks?.winner,
       }?.points,
       busy: _voting,
-      onPick: () => _pickDriver(kind),
+      onPick: () async {
+        if (await _pickDriver(kind)) _afterPrediction();
+      },
     );
   }
 
