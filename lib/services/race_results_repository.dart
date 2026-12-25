@@ -8,7 +8,7 @@ import '../data/races.dart';
 import '../data/season.dart';
 import '../models/race_result.dart';
 import 'error_reporting.dart';
-import 'news_repository.dart' show kNewsApiBaseUrl;
+import 'api_origin.dart';
 
 /// 결과 요청 타임아웃(순위/뉴스와 동일 — 화면 응답성 우선).
 const Duration kRaceResultsFetchTimeout = Duration(seconds: 8);

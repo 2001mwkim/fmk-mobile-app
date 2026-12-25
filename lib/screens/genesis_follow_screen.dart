@@ -9,7 +9,7 @@ import '../widgets/app_card.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/flag_icon.dart';
 import '../widgets/genesis_follow_card.dart' show genesisDdayLabel;
-import 'news_screen.dart' show NewsCard;
+import '../widgets/news_card.dart';
 
 void openGenesisFollowScreen(
   BuildContext context, {

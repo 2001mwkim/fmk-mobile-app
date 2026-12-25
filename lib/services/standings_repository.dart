@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/driver_team_assignments.dart';
 import '../models/standing.dart';
 import 'error_reporting.dart';
-import 'news_repository.dart' show kNewsApiBaseUrl;
+import 'api_origin.dart';
 
 /// 순위 요청 타임아웃(뉴스와 동일 — 화면 응답성 우선).
 const Duration kStandingsFetchTimeout = Duration(seconds: 8);

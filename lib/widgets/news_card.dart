@@ -2,163 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/news_item.dart';
-import '../services/news_repository.dart';
-import '../services/error_reporting.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
-import '../widgets/app_card.dart';
+import 'app_card.dart';
 
-/// 소식 탭 — AI 가 정리한 해외 F1 주요 소식(한국어 브리핑) 화면.
+/// 한국어 브리핑 소식 카드 — 출처·발행 시각, 제목, 2~3줄 브리핑, 원문 링크.
 ///
-/// 데이터는 [NewsRepository] 계층에서 받아 렌더링만 한다(하드코딩 금지).
-/// 기본값은 실서버 [HttpNewsRepository](`/api/news?limit=20&lang=ko`,
-/// origin 은 kNewsApiBaseUrl 한 곳에서 관리). 서버 실패 시 오류를 알리고
-/// 마지막 실제 기사를 유지한다 — 샘플 데이터로 자동 폴백하지 않는다.
-/// 정책: 앱은 직접 크롤링하지 않고 서버 JSON 만 렌더링,
-/// 원문 전문 없이 2~3줄 브리핑 + 출처/원문 링크만 제공.
-class NewsScreen extends StatefulWidget {
-  const NewsScreen({super.key, this.repository, this.nowOverride});
-
-  /// 테스트/개발용 주입 지점(예: [SampleNewsRepository]).
-  final NewsRepository? repository;
-  final DateTime? nowOverride;
-
-  @override
-  State<NewsScreen> createState() => _NewsScreenState();
-}
-
-class _NewsScreenState extends State<NewsScreen> {
-  late final NewsRepository _repository =
-      widget.repository ?? const HttpNewsRepository(baseUrl: kNewsApiBaseUrl);
-  NewsFeed? _feed;
-  bool _loading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load({bool force = false}) async {
-    if (_loading) return;
-    setState(() => _loading = true);
-    NewsFeed feed;
-    try {
-      final repository = _repository;
-      feed = repository is HttpNewsRepository
-          ? await repository.fetchFeed(force: force)
-          : NewsFeed(await repository.fetchLatest());
-    } catch (error, stack) {
-      reportSilentFailure('news_screen', error, stack);
-      feed = NewsFeed(
-        _feed?.items ?? const [],
-        updatedAt: _feed?.updatedAt,
-        failed: true,
-      );
-    }
-    if (!mounted) return;
-    setState(() {
-      _feed = feed;
-      _loading = false;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = _feed?.items ?? const <NewsItem>[];
-    final now = widget.nowOverride ?? DateTime.now();
-    return Scaffold(
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => _load(force: true),
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: AppLayout.pagePadding(context),
-            children: [
-              const _NewsHeader(),
-              const SizedBox(height: 14),
-              if (_feed?.failed == true)
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        items.isEmpty
-                            ? '소식을 불러오지 못했어요'
-                            : '새 소식을 가져오지 못해 저장된 기사를 보여드려요',
-                        style: AppType.body.copyWith(color: AppColors.white),
-                      ),
-                      TextButton(
-                        onPressed: _loading ? null : () => _load(force: true),
-                        child: const Text('다시 시도'),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_feed?.updatedAt case final updatedAt?)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    '마지막 확인 · ${newsRelativeTimeKo(updatedAt, now)}',
-                    style: AppType.caption.copyWith(color: AppColors.textMuted),
-                  ),
-                ),
-              if (_loading)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.red),
-                  ),
-                ),
-              if (!_loading && items.isEmpty && _feed?.failed != true)
-                const _NewsEmptyCard(),
-              for (final item in items) ...[
-                NewsCard(item: item, now: now),
-                const SizedBox(height: 12),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NewsHeader extends StatelessWidget {
-  const _NewsHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'F1 NEWS BRIEFING',
-            style: AppType.caption.copyWith(
-              color: AppColors.muted,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.6,
-            ),
-          ),
-          SizedBox(height: 4),
-          Text(
-            '소식',
-            style: AppType.largeTitle.copyWith(color: AppColors.white),
-          ),
-          SizedBox(height: 8),
-          Text(
-            '해외 F1 주요 소식을 한국어 브리핑으로 빠르게 확인하세요.',
-            style: AppType.subhead.copyWith(color: AppColors.heroSub),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 소식 카드. 제네시스 팔로우 화면도 같은 카드를 쓴다.
+/// 원래 소식 탭(F1 뉴스)의 카드였다. 그 탭은 2026-07 에 라이브 센터로 바뀌었고
+/// F1 뉴스 수집도 2026-12 에 없앴다 — 지금은 제네시스 팔로우 화면의 팀 소식이 쓴다.
+/// 정책은 그대로다: 원문 전문 없이 브리핑과 출처·원문 링크만 보여준다.
 class NewsCard extends StatelessWidget {
   const NewsCard({super.key, required this.item, required this.now});
 
@@ -313,38 +165,6 @@ class _NewsThumbnail extends StatelessWidget {
             color: AppColors.muted,
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _NewsEmptyCard extends StatelessWidget {
-  const _NewsEmptyCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: AppRadius.cardBorder,
-      ),
-      child: Column(
-        children: [
-          Text(
-            '표시할 소식이 없습니다',
-            style: AppType.body.copyWith(
-              color: AppColors.nameMuted,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: 4),
-          Text(
-            '새 브리핑이 도착하면 이곳에 표시됩니다.',
-            style: AppType.caption.copyWith(color: AppColors.muted),
-          ),
-        ],
       ),
     );
   }

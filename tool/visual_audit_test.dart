@@ -15,12 +15,10 @@ import 'package:fmk_app/services/race_results_repository.dart';
 import 'package:fmk_app/screens/home_screen.dart';
 import 'package:fmk_app/screens/live_center_screen.dart';
 import 'package:fmk_app/screens/race_detail_screen.dart';
-import 'package:fmk_app/screens/news_screen.dart';
 import 'package:fmk_app/screens/prediction_leaderboard_screen.dart';
 import 'package:fmk_app/screens/settings_screen.dart';
 import 'package:fmk_app/screens/standings_screen.dart';
 import 'package:fmk_app/screens/visit_screen.dart';
-import 'package:fmk_app/services/news_repository.dart';
 import 'package:fmk_app/services/polls_repository.dart';
 import 'package:fmk_app/theme/app_theme.dart';
 import 'package:fmk_app/widgets/home_prediction_card.dart';
@@ -32,8 +30,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 모든 캡처에 그 배율을 쓴다(캡처별 기본 배율보다 우선). 기본 1.0 은 "지정 안 함"
 /// 이라 기존 캡처가 그대로 나온다.
 final double _auditTextScale =
-    double.tryParse(const String.fromEnvironment('UI_AUDIT_TEXT_SCALE')) ??
-    1.0;
+    double.tryParse(const String.fromEnvironment('UI_AUDIT_TEXT_SCALE')) ?? 1.0;
 
 /// 캡처 중 모은 레이아웃 문제. 넘침이 하나 나왔다고 멈추면 화면마다 다시 돌려야
 /// 해서, 실패시키지 않고 끝까지 찍은 뒤 `layout_issues.txt` 한 파일로 남긴다.
@@ -198,14 +195,6 @@ void main() {
     await _capture(
       tester,
       output: output,
-      name: 'news_390',
-      width: 390,
-      height: 1600,
-      child: const NewsScreen(repository: SampleNewsRepository()),
-    );
-    await _capture(
-      tester,
-      output: output,
       name: 'visit_390',
       width: 390,
       height: 1400,
@@ -343,7 +332,9 @@ const _auditDeviceId = '3f2b8c1e-9a4d-4c6b-8e2f-1a2b3c4d5e6f';
 /// (서버가 만드는 "형용사 명사 #0000", 네 자리 점수)로 채운다.
 PollsRepository _auditPollsRepository() {
   final live = races.where((r) => !r.isCancelled).toList();
-  final sprint = live.firstWhere((r) => r.sessions.any((s) => s.id == 'sprint'));
+  final sprint = live.firstWhere(
+    (r) => r.sessions.any((s) => s.id == 'sprint'),
+  );
   http.Response json(Object body) => http.Response.bytes(
     utf8.encode(jsonEncode(body)),
     200,
