@@ -406,6 +406,10 @@ class AppColors {
   static const Color flagRed = Color(0xFFEF4444);
   static const Color warningAmber = Color(0xFFF59E0B);
 
+  /// 제네시스 마그마 레이싱 팀 색(마그마 오렌지). 팔로우 카드의 세로 줄·차량 번호에만
+  /// 쓴다 — F1 팀 컬러와 같은 '팀 식별' 용도라 테마와 무관하게 고정.
+  static const Color genesisMagma = Color(0xFFF2542D);
+
   /// 타이밍 보드 '세션 전체 최고 기록' 의미색(퍼플) — F1 중계 관례색.
   static const Color timingPurple = Color(0xFFC084FC);
 

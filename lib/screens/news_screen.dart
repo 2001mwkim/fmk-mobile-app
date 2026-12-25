@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/news_item.dart';
+import '../services/genesis_follow_controller.dart';
 import '../services/news_repository.dart';
 import '../services/error_reporting.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/app_card.dart';
+import '../widgets/app_ui.dart';
 
 /// 소식 탭 — AI 가 정리한 해외 F1 주요 소식(한국어 브리핑) 화면.
 ///
@@ -17,11 +19,19 @@ import '../widgets/app_card.dart';
 /// 정책: 앱은 직접 크롤링하지 않고 서버 JSON 만 렌더링,
 /// 원문 전문 없이 2~3줄 브리핑 + 출처/원문 링크만 제공.
 class NewsScreen extends StatefulWidget {
-  const NewsScreen({super.key, this.repository, this.nowOverride});
+  const NewsScreen({
+    super.key,
+    this.repository,
+    this.nowOverride,
+    this.followController,
+  });
 
   /// 테스트/개발용 주입 지점(예: [SampleNewsRepository]).
   final NewsRepository? repository;
   final DateTime? nowOverride;
+
+  /// 테스트 주입 지점(기본은 앱 전역 [genesisFollowController]).
+  final GenesisFollowController? followController;
 
   @override
   State<NewsScreen> createState() => _NewsScreenState();
@@ -33,10 +43,29 @@ class _NewsScreenState extends State<NewsScreen> {
   NewsFeed? _feed;
   bool _loading = false;
 
+  /// 제네시스 팔로우를 켠 사람에게만 주제 전환이 보인다. F1 피드(최신 20건)에
+  /// 섞지 않는 이유: 한 달에 몇 건인 팀 소식이 F1 기사에 밀려 사라진다.
+  bool _genesisTopic = false;
+
+  GenesisFollowController get _follow =>
+      widget.followController ?? genesisFollowController;
+
   @override
   void initState() {
     super.initState();
+    _follow.addListener(_onFollowChanged);
+    _follow.load();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _follow.removeListener(_onFollowChanged);
+    super.dispose();
+  }
+
+  void _onFollowChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load({bool force = false}) async {
@@ -65,19 +94,35 @@ class _NewsScreenState extends State<NewsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _feed?.items ?? const <NewsItem>[];
+    final following = _follow.following;
+    final genesis = following && _genesisTopic;
+    final items = genesis
+        ? _follow.data?.news ?? const <NewsItem>[]
+        : _feed?.items ?? const <NewsItem>[];
+    final failed = genesis ? _follow.lastFetchFailed : _feed?.failed == true;
     final now = widget.nowOverride ?? DateTime.now();
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => _load(force: true),
+          onRefresh: () =>
+              genesis ? _follow.refresh(force: true) : _load(force: true),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: AppLayout.pagePadding(context),
             children: [
               const _NewsHeader(),
               const SizedBox(height: 14),
-              if (_feed?.failed == true)
+              if (following) ...[
+                AppSegmentedControl<bool>(
+                  key: const ValueKey('news-topic-switch'),
+                  values: const [false, true],
+                  selected: genesis,
+                  labelFor: (value) => value ? '제네시스' : 'F1',
+                  onChanged: (value) => setState(() => _genesisTopic = value),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (failed)
                 AppCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,31 +134,38 @@ class _NewsScreenState extends State<NewsScreen> {
                         style: AppType.body.copyWith(color: AppColors.white),
                       ),
                       TextButton(
-                        onPressed: _loading ? null : () => _load(force: true),
+                        onPressed: _loading
+                            ? null
+                            : () => genesis
+                                  ? _follow.refresh(force: true)
+                                  : _load(force: true),
                         child: const Text('다시 시도'),
                       ),
                     ],
                   ),
                 ),
-              if (_feed?.updatedAt case final updatedAt?)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    '마지막 확인 · ${newsRelativeTimeKo(updatedAt, now)}',
-                    style: AppType.caption.copyWith(color: AppColors.textMuted),
+              if (!genesis)
+                if (_feed?.updatedAt case final updatedAt?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      '마지막 확인 · ${newsRelativeTimeKo(updatedAt, now)}',
+                      style: AppType.caption.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ),
-                ),
-              if (_loading)
+              if (_loading && !genesis)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 20),
                   child: Center(
                     child: CircularProgressIndicator(color: AppColors.red),
                   ),
                 ),
-              if (!_loading && items.isEmpty && _feed?.failed != true)
+              if ((genesis || !_loading) && items.isEmpty && !failed)
                 const _NewsEmptyCard(),
               for (final item in items) ...[
-                _NewsCard(item: item, now: now),
+                NewsCard(item: item, now: now),
                 const SizedBox(height: 12),
               ],
             ],
@@ -158,8 +210,9 @@ class _NewsHeader extends StatelessWidget {
   }
 }
 
-class _NewsCard extends StatelessWidget {
-  const _NewsCard({required this.item, required this.now});
+/// 소식 카드. 제네시스 팔로우 화면도 같은 카드를 쓴다.
+class NewsCard extends StatelessWidget {
+  const NewsCard({super.key, required this.item, required this.now});
 
   final NewsItem item;
   final DateTime now;

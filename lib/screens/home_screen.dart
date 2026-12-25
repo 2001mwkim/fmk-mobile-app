@@ -18,6 +18,7 @@ import '../widgets/app_card.dart';
 import '../widgets/flag_icon.dart';
 import '../widgets/glass.dart';
 import '../widgets/hero_card.dart';
+import '../widgets/genesis_follow_card.dart';
 import '../widgets/home_live_top_three_card.dart';
 import '../widgets/home_prediction_card.dart';
 import '../widgets/home_quick_actions_card.dart';
@@ -185,6 +186,8 @@ class _SeasonHomeContent extends StatelessWidget {
                     repository: standingsRepository,
                     onOpenStandings: onOpenStandings,
                   ),
+                  // 설정 › 팔로우를 켠 사람에게만 보인다(그 밖엔 빈 위젯, 요청 0건).
+                  HomeGenesisCard(now: nowOverride),
                   // 빠른 설정: 알림 + 위젯(메인 기능) 진입점.
                   const SizedBox(height: 28),
                   const HomeQuickActionsCard(),

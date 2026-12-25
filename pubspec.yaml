@@ -95,6 +95,8 @@ flutter:
     - assets/icon/app_icon.png
     # 라이브 트랙맵 외곽선(F1 좌표계). 생성: fmk-f1-calendar `npm run track-outlines`
     - assets/track_outlines.json
+    # 제네시스 팔로우 초기값(WEC 일정·라인업). 원본: fmk-f1-calendar data/wec.json
+    - assets/genesis_follow.json
 
   fonts:
     - family: Pretendard

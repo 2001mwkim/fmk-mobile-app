@@ -13,6 +13,7 @@ import '../widgets/app_card.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/home_season_recap_card.dart';
+import '../widgets/genesis_follow_card.dart';
 import '../widgets/my_picks_card.dart';
 import '../services/live_activity_service.dart';
 import '../services/live_session_controller.dart';
@@ -67,6 +68,10 @@ class SettingsScreen extends StatelessWidget {
               SizedBox(height: 20),
               _Section(title: '시즌 리캡', child: _SeasonRecapEntryCard()),
             ],
+            // F1 밖의 팀을 따라가는 선택 기능(기본 꺼짐). 켠 사람에게만 홈 카드와
+            // 소식 탭의 '제네시스' 칸이 생긴다.
+            const SizedBox(height: 20),
+            const _Section(title: '팔로우', child: GenesisFollowSettingCard()),
             const SizedBox(height: 20),
             const _Section(title: '테마', child: _AppThemeCard()),
             const SizedBox(height: 20),
