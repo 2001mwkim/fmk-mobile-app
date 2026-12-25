@@ -68,8 +68,7 @@ class SettingsScreen extends StatelessWidget {
               SizedBox(height: 20),
               _Section(title: '시즌 리캡', child: _SeasonRecapEntryCard()),
             ],
-            // F1 밖의 팀을 따라가는 선택 기능(기본 꺼짐). 켠 사람에게만 홈 카드와
-            // 소식 탭의 '제네시스' 칸이 생긴다.
+            // F1 밖의 팀을 따라가는 선택 기능(기본 꺼짐). 켠 사람에게만 홈 카드가 생긴다.
             const SizedBox(height: 20),
             const _Section(title: '팔로우', child: GenesisFollowSettingCard()),
             const SizedBox(height: 20),

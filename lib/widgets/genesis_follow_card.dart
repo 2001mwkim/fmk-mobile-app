@@ -7,7 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import 'app_card.dart';
 
-/// 설정 › 팔로우의 스위치. 켜면 홈에 카드가, 소식 탭에 '제네시스' 칸이 생긴다.
+/// 설정 › 팔로우의 스위치. 켜면 홈에 카드가 생기고 거기서 팔로우 화면으로 간다.
 class GenesisFollowSettingCard extends StatefulWidget {
   const GenesisFollowSettingCard({super.key, this.controller});
 
@@ -46,7 +46,7 @@ class _GenesisFollowSettingCardState extends State<GenesisFollowSettingCard> {
                   key: const ValueKey('follow-genesis-switch'),
                   contentPadding: EdgeInsets.zero,
                   title: const Text('제네시스 마그마 레이싱'),
-                  subtitle: const Text('WEC 일정과 결과, 팀 소식을 홈과 소식 탭에서 볼 수 있어요.'),
+                  subtitle: const Text('홈에 카드가 생기고 WEC 일정과 결과, 팀 소식을 볼 수 있어요.'),
                   value: following,
                   onChanged: _controller.isLoaded
                       ? _controller.setFollowing

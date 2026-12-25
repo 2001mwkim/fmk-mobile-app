@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fmk_app/models/genesis_follow.dart';
 import 'package:fmk_app/screens/genesis_follow_screen.dart';
-import 'package:fmk_app/screens/news_screen.dart';
 import 'package:fmk_app/services/genesis_follow_controller.dart';
-import 'package:fmk_app/services/news_repository.dart';
 import 'package:fmk_app/theme/app_theme.dart';
 import 'package:fmk_app/widgets/genesis_follow_card.dart';
 import 'package:http/http.dart' as http;
@@ -238,41 +236,6 @@ void main() {
       expect(find.text('일정·소식 보기'), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(followGenesisPrefsKey), isTrue);
-    });
-
-    testWidgets('소식 탭: 팔로우한 사람에게만 주제 전환이 보인다', (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final off = controllerWith(
-        MockClient((_) async => http.Response('', 500)),
-      );
-      await tester.pumpWidget(
-        app(
-          NewsScreen(
-            repository: const SampleNewsRepository(),
-            followController: off,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('news-topic-switch')), findsNothing);
-
-      final on = await following(tester);
-      await tester.pumpWidget(
-        app(
-          NewsScreen(
-            key: UniqueKey(),
-            repository: const SampleNewsRepository(),
-            followController: on,
-            nowOverride: DateTime.utc(2027, 3, 30),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('news-topic-switch')), findsOneWidget);
-      expect(find.text('제네시스, 2027 드라이버 확정'), findsNothing);
-      await tester.tap(find.text('제네시스'));
-      await tester.pumpAndSettle();
-      expect(find.text('제네시스, 2027 드라이버 확정'), findsOneWidget);
     });
   });
 }
