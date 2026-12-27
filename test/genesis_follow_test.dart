@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmk_app/data/wec_circuits.dart';
 import 'package:fmk_app/models/genesis_follow.dart';
 import 'package:fmk_app/screens/wec_hub_screen.dart';
 import 'package:fmk_app/services/genesis_follow_controller.dart';
@@ -406,6 +407,22 @@ void main() {
       expect(find.byType(WecTeamScreen), findsOneWidget);
       // 제네시스 화면에만 소식이 붙는다.
       await tester.scrollUntilVisible(find.text('제네시스 마그마 레이싱 소식'), 300);
+    });
+
+    test('서킷 정보: 번들 일정의 모든 라운드에 있고, 지도 파일이 실제로 있다(르망만 지도 없음)', () {
+      final data = GenesisFollowData.tryParse(jsonDecode(bundled))!;
+      final withoutMap = <String>[];
+      for (final round in data.rounds) {
+        final info = wecCircuitInfo(round.id);
+        expect(info, isNotNull, reason: round.id);
+        final asset = info!.assetPath;
+        if (asset == null) {
+          withoutMap.add(round.id);
+        } else {
+          expect(File(asset).existsSync(), isTrue, reason: asset);
+        }
+      }
+      expect(withoutMap, ['wec-2027-le-mans']);
     });
 
     testWidgets('다가올 라운드 상세: 서킷 정보와 지난 우승', (tester) async {

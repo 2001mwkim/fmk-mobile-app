@@ -1,9 +1,11 @@
 /// WEC 라운드 상세에 쓰는 서킷 정보(번들, 네트워크 없음).
 ///
 /// 키는 라운드 id 에서 `wec-<연도>-` 를 뗀 꼬리(`wec-2027-spa` → `spa`)라 시즌이 바뀌어도
-/// 그대로 쓴다. 지도는 F1 과 겹치는 서킷만 기존 `assets/circuits/*.svg` 를 다시 쓴다 —
-/// 이몰라·르망·후지는 F1 2026~27 일정에 없어 지도가 없다(화면은 지도 칸을 숨긴다).
-/// 길이·코너 수는 FIA WEC 가 쓰는 레이아웃 기준이다.
+/// 그대로 쓴다. 지도는 F1 과 겹치는 서킷이면 기존 `assets/circuits/*.svg` 를 다시 쓰고,
+/// 이몰라·후지는 F1DB(CC BY 4.0)의 `white-outline/imola-3`·`fuji-2` 를 `wec-*.svg` 로
+/// 넣었다(2026-12-27 — 다른 F1 지도와 같은 출처·같은 형식). **르망만 지도가 없다**:
+/// F1DB 에 있는 건 1967 프랑스 GP 의 부가티 서킷(4.4km)이고 24시가 쓰는 사르트 서킷
+/// (13.6km)이 아니다 — 화면은 지도 칸을 숨긴다. 길이·코너 수는 F1DB 와 대조했다.
 class WecCircuitInfo {
   const WecCircuitInfo({
     required this.placeKo,
@@ -42,6 +44,7 @@ const Map<String, WecCircuitInfo> _wecCircuits = {
     lengthKm: '4.909',
     turns: 19,
     raceLength: '6시간',
+    svgKey: 'wec-imola',
   ),
   'silverstone': WecCircuitInfo(
     placeKo: '실버스톤, 영국',
@@ -82,6 +85,7 @@ const Map<String, WecCircuitInfo> _wecCircuits = {
     lengthKm: '4.563',
     turns: 16,
     raceLength: '6시간',
+    svgKey: 'wec-fuji',
   ),
   'bahrain': WecCircuitInfo(
     placeKo: '사키르, 바레인',

@@ -326,7 +326,7 @@ void main() {
       height: 900,
       child: WecRoundScreen(
         data: wec.data!,
-        round: wec.data!.rounds[3],
+        round: wec.data!.rounds[_wecAuditRound],
         controller: wec,
         nowOverride: DateTime.utc(2027, 3, 30),
       ),
@@ -613,3 +613,10 @@ class _FileRaceResultsRepository extends HttpRaceResultsRepository {
     return parseSeasonRaceResultsJson(file.readAsStringSync());
   }
 }
+
+/// 라운드 상세 캡처에 쓸 라운드(0부터). 다른 서킷 지도를 보려면
+/// `--dart-define=WEC_AUDIT_ROUND=1`(이몰라) 처럼 준다.
+const int _wecAuditRound = int.fromEnvironment(
+  'WEC_AUDIT_ROUND',
+  defaultValue: 3,
+);
