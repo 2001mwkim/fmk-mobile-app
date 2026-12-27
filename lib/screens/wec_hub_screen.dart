@@ -4,6 +4,7 @@ import '../data/wec_circuits.dart';
 import '../data/wec_manufacturers.dart';
 import '../models/display_time.dart';
 import '../models/genesis_follow.dart';
+import '../models/wec_result_ko.dart';
 import '../services/genesis_follow_controller.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
@@ -36,6 +37,7 @@ class WecHubScreen extends StatefulWidget {
     this.nowOverride,
     this.tab = WecHubTab.home,
     this.onOpenTab,
+    this.promptForTeam = false,
   });
 
   final GenesisFollowController? controller;
@@ -44,6 +46,10 @@ class WecHubScreen extends StatefulWidget {
 
   /// 홈의 카드가 다른 하단 탭(일정·순위)으로 보낼 때 부른다.
   final ValueChanged<WecHubTab>? onOpenTab;
+
+  /// 홈 탭에서: MY WEC TEAM 을 고른 적 없는 사람에게 처음 한 번 선택 시트를 띄운다
+  /// (앱 셸만 켠다 — 화면 단위 테스트·캡처에선 시트가 끼어들지 않게 기본 꺼짐).
+  final bool promptForTeam;
 
   @override
   State<WecHubScreen> createState() => _WecHubScreenState();
@@ -59,6 +65,29 @@ class _WecHubScreenState extends State<WecHubScreen> {
   void initState() {
     super.initState();
     _controller.load();
+    if (widget.promptForTeam && widget.tab == WecHubTab.home) {
+      _controller.addListener(_maybePromptTeam);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptTeam());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_maybePromptTeam);
+    super.dispose();
+  }
+
+  bool _teamPromptStarted = false;
+
+  /// 데이터가 준비되면 한 번만: 처음 온 사람에게 MY WEC TEAM 을 묻는다.
+  Future<void> _maybePromptTeam() async {
+    final data = _controller.data;
+    if (_teamPromptStarted || data == null || !mounted) return;
+    _teamPromptStarted = true;
+    _controller.removeListener(_maybePromptTeam);
+    if (data.selectableManufacturers.length < 2) return;
+    if (!await _controller.takeTeamPrompt() || !mounted) return;
+    await _pickTeam(data, firstTime: true);
   }
 
   static String _tabTitle(WecHubTab tab) => switch (tab) {
@@ -238,6 +267,68 @@ class _WecHubScreenState extends State<WecHubScreen> {
           ),
         ),
       ],
+      // 개막 전(이번 시즌 결과가 아직 없음)엔 지난 시즌 챔피언을 그 자리에.
+      if (last == null &&
+          standings != null &&
+          standings.season != data.season &&
+          standings.crews.isNotEmpty &&
+          standings.manufacturers.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        _MyTeamColor(
+          color: wecManufacturerColor(
+            standings.manufacturers.first.manufacturerId,
+          ),
+          child: AppCard(
+            key: const ValueKey('wec-home-champions'),
+            onTap: () => widget.onOpenTab?.call(WecHubTab.standings),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _FollowBar(highlighted: true),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${standings.season} 챔피언',
+                          style: AppType.caption.copyWith(
+                            color: AppColors.textMuted,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: AppType.tabular,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          standings.crews.first.drivers
+                              .map((d) => d.shortName)
+                              .join(' · '),
+                          maxLines: AppType.nameMaxLines(context),
+                          overflow: TextOverflow.ellipsis,
+                          style: AppType.headline.copyWith(
+                            color: AppColors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '드라이버 ${wecPointsLabel(standings.crews.first.points)}pt'
+                          ' · 제조사 ${standings.manufacturers.first.name} '
+                          '${wecPointsLabel(standings.manufacturers.first.points)}pt',
+                          style: AppType.caption.copyWith(
+                            color: AppColors.nameMuted,
+                            fontFeatures: AppType.tabular,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: AppColors.textMuted),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
       if (standings != null && standings.manufacturers.isNotEmpty) ...[
         const SizedBox(height: 28),
         _HomeSectionHeader(
@@ -281,7 +372,10 @@ class _WecHubScreenState extends State<WecHubScreen> {
   }
 
   /// MY WEC TEAM 선택 — 이번 시즌 엔트리에 차가 있는 제조사 중에서.
-  Future<void> _pickTeam(GenesisFollowData data) async {
+  Future<void> _pickTeam(
+    GenesisFollowData data, {
+    bool firstTime = false,
+  }) async {
     final current = _controller.myTeamId;
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -295,9 +389,23 @@ class _WecHubScreenState extends State<WecHubScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                'MY WEC TEAM',
-                style: AppType.headline.copyWith(color: AppColors.white),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    firstTime ? '응원할 팀을 골라 주세요' : 'MY WEC TEAM',
+                    style: AppType.headline.copyWith(color: AppColors.white),
+                  ),
+                  if (firstTime) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '고른 팀의 순위와 성적을 먼저 보여드려요. 나중에 홈에서 바꿀 수 있어요.',
+                      style: AppType.subhead.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             for (final m in data.selectableManufacturers)
@@ -324,7 +432,8 @@ class _WecHubScreenState extends State<WecHubScreen> {
         ),
       ),
     );
-    if (picked != null && picked != current) {
+    // 처음 묻는 자리에선 지금 팀(제네시스)을 그대로 골라도 '고름'으로 저장한다.
+    if (picked != null && (picked != current || firstTime)) {
       await _controller.setMyTeam(picked);
     }
   }
@@ -402,6 +511,7 @@ class _WecHubScreenState extends State<WecHubScreen> {
                           : crew.drivers.map((d) => d.shortName).join(' · '),
                       subtitle: crew.entrant,
                       points: crew.points,
+                      gap: standings.crews.first.points - crew.points,
                       highlighted:
                           followed != null && crew.manufacturerId == followed,
                     ),
@@ -416,6 +526,7 @@ class _WecHubScreenState extends State<WecHubScreen> {
                       position: row.position,
                       title: row.name,
                       points: row.points,
+                      gap: standings.manufacturers.first.points - row.points,
                       highlighted:
                           followed != null && row.manufacturerId == followed,
                       onTap: _teamOpener(data, row.manufacturerId),
@@ -896,6 +1007,14 @@ class _RoundRow extends StatelessWidget {
   final List<WecCarResult> teamResults;
   final VoidCallback onTap;
 
+  /// WEC 배점: 6시간 25점, 8~10시간(바레인 8시간·카타르 1812km) 38점, 르망 50점.
+  static String? _longRaceLabel(WecRound round) =>
+      switch (wecCircuitInfo(round.id)?.raceLength) {
+        '24시간' => '포인트 2배',
+        '8시간' || '1812km' => '포인트 1.5배',
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     final over = round.isOver(now);
@@ -939,7 +1058,8 @@ class _RoundRow extends StatelessWidget {
                       Flexible(
                         child: Text(
                           round.nameKo,
-                          maxLines: 1,
+                          // 큰 글씨에선 칩에 밀려 잘리므로 두 줄까지.
+                          maxLines: AppType.nameMaxLines(context),
                           overflow: TextOverflow.ellipsis,
                           style: AppType.body.copyWith(
                             color: titleColor,
@@ -947,6 +1067,12 @@ class _RoundRow extends StatelessWidget {
                           ),
                         ),
                       ),
+                      // 긴 레이스는 포인트가 더 걸린다(르망 2배, 8~10시간 1.5배) — 이름에
+                      // 이미 있는 길이 대신 그걸 칩으로 적어 큰 레이스가 눈에 띄게 한다.
+                      if (_longRaceLabel(round) case final label?) ...[
+                        const SizedBox(width: 8),
+                        AppChip(label: label),
+                      ],
                       if (isNext) ...[
                         const SizedBox(width: 8),
                         AppChip(label: genesisDdayLabel(round.daysUntil(now))),
@@ -1019,8 +1145,12 @@ class _StandingRow extends StatelessWidget {
     required this.points,
     required this.highlighted,
     this.subtitle = '',
+    this.gap,
     this.onTap,
   });
+
+  /// 1위와의 포인트 차. 1위거나 모르면 null — 포인트 아래에 '-43' 으로 적는다.
+  final num? gap;
 
   final int position;
   final String title;
@@ -1086,16 +1216,28 @@ class _StandingRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Align(
-              alignment: Alignment.topRight,
-              child: Text(
-                wecPointsLabel(points),
-                style: AppType.body.copyWith(
-                  color: AppColors.white,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: AppType.tabular,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  wecPointsLabel(points),
+                  style: AppType.body.copyWith(
+                    color: AppColors.white,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: AppType.tabular,
+                  ),
                 ),
-              ),
+                if (gap != null && gap! > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '-${wecPointsLabel(gap!)}',
+                    style: AppType.caption.copyWith(
+                      color: AppColors.textMuted,
+                      fontFeatures: AppType.tabular,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),
@@ -1288,11 +1430,11 @@ class _ClassifiedRow extends StatelessWidget {
                     style: AppType.caption.copyWith(color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 2),
-                  // 1위는 총 시간, 그 뒤는 격차나 리타이어 사유(출처의 영문 표기 그대로).
+                  // 1위는 총 시간, 그 뒤는 격차나 리타이어 사유(한국어로 옮긴 것).
                   Text(
                     [
                       if (car.laps != null) '${car.laps}랩',
-                      car.time,
+                      wecResultTimeKo(car.time),
                     ].where((s) => s.isNotEmpty).join(' · '),
                     style: AppType.caption.copyWith(
                       color: AppColors.nameMuted,

@@ -376,6 +376,7 @@ class _MainShellState extends State<MainShell> {
       _enduranceScreens[_enduranceIndex] ??= WecHubScreen(
         key: ValueKey(WecHubTab.values[_enduranceIndex]),
         tab: WecHubTab.values[_enduranceIndex],
+        promptForTeam: true,
         onOpenTab: (tab) => _onEnduranceTabSelected(tab.index),
       );
     }
