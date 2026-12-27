@@ -57,8 +57,12 @@ class WecHubScreen extends StatefulWidget {
   State<WecHubScreen> createState() => _WecHubScreenState();
 }
 
-class _WecHubScreenState extends State<WecHubScreen> {
+class _WecHubScreenState extends State<WecHubScreen>
+    with WidgetsBindingObserver {
   bool _driverStandings = false;
+
+  /// 직전에 이 탭이 보이고 있었는지(처음엔 모름).
+  bool? _wasVisible;
 
   GenesisFollowController get _controller =>
       widget.controller ?? genesisFollowController;
@@ -66,6 +70,7 @@ class _WecHubScreenState extends State<WecHubScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller.load();
     if (widget.promptForTeam && widget.tab == WecHubTab.home) {
       _controller.addListener(_maybePromptTeam);
@@ -75,13 +80,28 @@ class _WecHubScreenState extends State<WecHubScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_maybePromptTeam);
     super.dispose();
+  }
+
+  /// 앱으로 돌아왔을 때 보이는 탭이면 6시간 캐시를 다시 확인한다.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _wasVisible == true) {
+      unawaited(_controller.refresh());
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // 탭 화면은 앱 셸의 IndexedStack 에 프로세스가 끝날 때까지 살아 있어 initState 의
+    // load() 가 한 번뿐이다 — 다른 탭·종목에서 돌아올 때 캐시 수명을 다시 본다(수명 안이면
+    // 요청 없음, 하루 최대 4건 그대로). 안 하면 앱을 완전히 껐다 켜야 결과가 갱신된다.
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && _wasVisible == false) unawaited(_controller.refresh());
+    _wasVisible = visible;
     // 탭·종목이 바뀌어 이 화면이 다시 보이게 되면(TickerMode) 한 번 더 시도한다.
     if (widget.promptForTeam && widget.tab == WecHubTab.home) {
       TickerMode.valuesOf(context);
@@ -1097,12 +1117,6 @@ class _RoundRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      // 긴 레이스는 포인트가 더 걸린다(르망 2배, 8~10시간 1.5배) — 이름에
-                      // 이미 있는 길이 대신 그걸 칩으로 적어 큰 레이스가 눈에 띄게 한다.
-                      if (_longRaceLabel(round) case final label?) ...[
-                        const SizedBox(width: 8),
-                        AppChip(label: label),
-                      ],
                       if (isNext) ...[
                         const SizedBox(width: 8),
                         AppChip(label: genesisDdayLabel(round.daysUntil(now))),
@@ -1120,6 +1134,18 @@ class _RoundRow extends StatelessWidget {
                       fontFeatures: AppType.tabular,
                     ),
                   ),
+                  // 긴 레이스는 포인트가 더 걸린다(르망 2배, 8~10시간 1.5배). 제목 줄에 칩으로
+                  // 두면 D-day 칩과 겹치는 줄에서 라운드 이름이 잘려서 따로 한 줄로 적는다.
+                  if (_longRaceLabel(round) case final label?) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      label,
+                      style: AppType.caption.copyWith(
+                        color: AppColors.nameMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   // 레이스 시작 시각은 발표된 라운드만(기기 시간대).
                   if (raceStart != null && !over) ...[
                     const SizedBox(height: 3),

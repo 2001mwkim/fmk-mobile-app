@@ -120,6 +120,7 @@ class _MainShellState extends State<MainShell> {
         _deferredWidgetUri = null;
         if (uri != null) _handleWidgetUri(uri);
         _openFromNotification();
+        _openLiveFromNowBar();
       }
     }
   }
@@ -311,7 +312,10 @@ class _MainShellState extends State<MainShell> {
 
   /// Now Bar 카드 탭 → 라이브 탭. 설정 등 위에 쌓인 화면은 닫는다.
   void _openLiveFromNowBar() {
-    if (!mounted || !LiveActivityBridge.consumeOpenLive()) return;
+    // 온보딩·업데이트 팝업이 떠 있으면 요청을 남겨 두고 닫힌 뒤에 처리한다(아래 popUntil 이
+    // 그 화면을 닫아 '완료/나중에'로 기록되고, 강제 업데이트 팝업까지 닫힌다).
+    if (!mounted || _mandatoryUpdateShowing || _startupPromptShowing) return;
+    if (!LiveActivityBridge.consumeOpenLive()) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     _onTabSelected(3);
   }

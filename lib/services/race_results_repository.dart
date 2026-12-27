@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/driver_team_assignments.dart';
 import '../data/races.dart';
 import '../data/season.dart';
+import '../models/race.dart';
 import '../models/race_result.dart';
 import 'error_reporting.dart';
 import 'api_origin.dart';
@@ -108,6 +109,20 @@ abstract class RaceResultsRepository {
   Future<SeasonRaceResults?> fetchSeasonResults({int? season});
 }
 
+/// 결과를 기다리는 그랑프리에만 쓰는 짧은 캐시 수명([awaitingRaceResult]).
+const Duration kRaceResultsAwaitingTtl = Duration(minutes: 30);
+
+/// 레이스가 일정상 끝난 지 3일이 안 됐는지 — 결과가 곧 올라올(또는 막 올라온) 그랑프리.
+bool awaitingRaceResult(Race? race, [DateTime? now]) {
+  if (race == null) return false;
+  final session = race.sessions.where((s) => s.id == 'race').firstOrNull;
+  if (session == null) return false;
+  final sinceEnd = (now ?? DateTime.now()).difference(
+    getSessionEndDate(race, session),
+  );
+  return !sinceEnd.isNegative && sinceEnd < const Duration(days: 3);
+}
+
 /// 실서버 구현(앱 기본값). origin 은 뉴스/순위와 같은 Vercel 도메인
 /// ([kNewsApiBaseUrl] 공용 — `--dart-define=NEWS_API_BASE_URL` 로 재정의).
 class HttpRaceResultsRepository implements RaceResultsRepository {
@@ -173,9 +188,21 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     season ??= known == null ? resultsSeason() : raceSeason(known);
     if (client == null && baseUrl == kNewsApiBaseUrl) {
       final body = await _loadSharedBody(season);
-      return body == null
-          ? null
-          : parseRaceSessionResultsJson(body, raceId: raceId);
+      if (body == null) return null;
+      final parsed = parseRaceSessionResultsJson(body, raceId: raceId);
+      if ((parsed == null || parsed.isEmpty) && awaitingRaceResult(known)) {
+        // 막 끝난 그랑프리인데 저장분에 결과가 없다 — 6시간을 기다리지 않고 30분 수명으로
+        // 다시 본다. 안 그러면 결과가 올라온 뒤에도 '준비 중'이 6시간 남는다(이 화면을 여는
+        // 기기만, 결과가 들어올 때까지 30분에 1건).
+        final fresh = await _loadSharedBody(
+          season,
+          maxAge: kRaceResultsAwaitingTtl,
+        );
+        if (fresh != null && !identical(fresh, body)) {
+          return parseRaceSessionResultsJson(fresh, raceId: raceId);
+        }
+      }
+      return parsed;
     }
     final httpClient = client ?? http.Client();
     try {
@@ -249,20 +276,23 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     }
   }
 
-  Future<String?> _loadSharedBody(int season) async {
+  Future<String?> _loadSharedBody(
+    int season, {
+    Duration maxAge = kRaceResultsCacheTtl,
+  }) async {
     final now = DateTime.now();
     final memoryBody = _memoryBody;
     final memoryAt = _memoryFetchedAt;
     if (memoryBody != null &&
         memoryAt != null &&
         _memorySeason == season &&
-        now.difference(memoryAt) < kRaceResultsCacheTtl) {
+        now.difference(memoryAt) < maxAge) {
       return memoryBody;
     }
 
     final pending = _sharedLoads[season];
     if (pending != null) return pending;
-    final load = _readOrFetchSharedBody(season, now);
+    final load = _readOrFetchSharedBody(season, now, maxAge);
     _sharedLoads[season] = load;
     try {
       return await load;
@@ -271,7 +301,11 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     }
   }
 
-  Future<String?> _readOrFetchSharedBody(int season, DateTime now) async {
+  Future<String?> _readOrFetchSharedBody(
+    int season,
+    DateTime now,
+    Duration maxAge,
+  ) async {
     final preferences = await SharedPreferences.getInstance();
     final bodyKey = '${_cacheBodyKey}_$season';
     final timeKey = '${_cacheTimeKey}_$season';
@@ -280,9 +314,7 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     final diskAt = diskTimeMillis == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(diskTimeMillis);
-    if (diskBody != null &&
-        diskAt != null &&
-        now.difference(diskAt) < kRaceResultsCacheTtl) {
+    if (diskBody != null && diskAt != null && now.difference(diskAt) < maxAge) {
       _memoryBody = diskBody;
       _memoryFetchedAt = diskAt;
       _memorySeason = season;

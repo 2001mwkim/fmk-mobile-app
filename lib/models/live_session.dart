@@ -480,7 +480,7 @@ bool isLiveSnapshotDisplayable(LiveSessionSnapshot snapshot, [DateTime? now]) {
   final endedAt =
       snapshot.endedAt ??
       (snapshot.visibleUntil == null
-          ? scheduledLiveSessionEnd(snapshot)
+          ? scheduledLiveSessionEnd(snapshot, now)
           : null);
   final until = liveEndedResultVisibleUntil(
     raceId: snapshot.raceId,
@@ -499,11 +499,23 @@ bool isLiveSnapshotDisplayable(LiveSessionSnapshot snapshot, [DateTime? now]) {
 /// 이때 races.dart 스케줄에서 해당 세션의 종료 시각을 구해 endedAt 대용으로
 /// 쓴다. 지난 주말의 stale 세션이면 이 시각 기준 노출 기한도 이미 지났으므로
 /// 잘못 노출될 위험이 없다. 레이스/세션 매칭 실패 시 null.
-DateTime? scheduledLiveSessionEnd(LiveSessionSnapshot snapshot) {
+///
+/// **일정상 아직 시작하지 않은 세션이면 null** — 그랑프리 이름엔 연도가 없어서, 시즌이
+/// 넘어간 뒤 collector 가 재시작하면 지난 시즌 마지막 세션이 새 시즌 id 로 온다
+/// (2026-12: 2026 아부다비 레이스가 `abu-dhabi-2027` 로 와서, 일정상 종료인 1년 뒤까지
+/// '최종 결과'로 떴다). 시작도 안 한 세션의 ended 는 가짜다([liveSnapshotMarksRaceEnded]
+/// 와 같은 규칙).
+DateTime? scheduledLiveSessionEnd(
+  LiveSessionSnapshot snapshot, [
+  DateTime? now,
+]) {
   final race = resolveLiveRace(snapshot.raceId, snapshot.raceName);
   if (race == null) return null;
   final session = liveRaceSessionForSnapshot(snapshot, race);
   if (session == null) return null;
+  if ((now ?? DateTime.now()).isBefore(getSessionDate(race, session))) {
+    return null;
+  }
   return getSessionEndDate(race, session);
 }
 

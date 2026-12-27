@@ -557,37 +557,47 @@ class WecTeamScreen extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
-              _SectionTitle('${data.season} 시즌 성적'),
-              AppCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Column(
-                  children: [
-                    for (final (index, round) in data.rounds.indexed) ...[
-                      if (index > 0)
-                        Divider(height: 1, color: AppColors.divider),
-                      _TeamRoundRow(
-                        round: round,
-                        over: round.isOver(now),
-                        results: round.teamResults(
-                          manufacturerId,
-                          isDefaultTeam: isGenesis,
-                        ),
-                        onTap: () => _openWecRound(
-                          context,
-                          data: data,
+              // 이번 시즌 그리드에 없는 제조사(지난 시즌 순위에만 남은 알핀·푸조)는 성적표가
+              // 없다 — 그리면 이번 시즌 일정이 그 팀의 성적처럼 보인다.
+              if (entries.isNotEmpty ||
+                  data.rounds.any(
+                    (r) => r.classification.any(
+                      (c) => c.manufacturerId == manufacturerId,
+                    ),
+                  )) ...[
+                const SizedBox(height: 24),
+                _SectionTitle('${data.season} 시즌 성적'),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    children: [
+                      for (final (index, round) in data.rounds.indexed) ...[
+                        if (index > 0)
+                          Divider(height: 1, color: AppColors.divider),
+                        _TeamRoundRow(
                           round: round,
-                          controller: controller,
-                          now: nowOverride,
+                          over: round.isOver(now),
+                          hasClassification: round.classification.isNotEmpty,
+                          results: round.teamResults(
+                            manufacturerId,
+                            isDefaultTeam: isGenesis,
+                          ),
+                          onTap: () => _openWecRound(
+                            context,
+                            data: data,
+                            round: round,
+                            controller: controller,
+                            now: nowOverride,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+              ],
               // 소식은 제네시스 뉴스룸 글뿐이라 제네시스 화면에만 붙인다.
               if (isGenesis && data.news.isNotEmpty) ...[
                 const SizedBox(height: 24),
@@ -688,10 +698,14 @@ class _TeamRoundRow extends StatelessWidget {
     required this.over,
     required this.results,
     required this.onTap,
+    this.hasClassification = false,
   });
 
   final WecRound round;
   final bool over;
+
+  /// 그 라운드의 전체 결과가 들어와 있는지 — 들어왔는데 이 팀 차가 없으면 불참이다.
+  final bool hasClassification;
   final List<WecCarResult> results;
   final VoidCallback onTap;
 
@@ -700,8 +714,27 @@ class _TeamRoundRow extends StatelessWidget {
     final trailing = results.isNotEmpty
         ? results.map((r) => r.label).join(' · ')
         : over
-        ? '결과 반영 전'
+        ? (hasClassification ? '—' : '결과 반영 전')
         : round.dateLabel;
+    // 세 대 이상(페라리)은 성적 글자가 한 줄을 다 써서 이름이 잘린다 — 이름 아래로 내린다.
+    final below = results.length >= 3;
+    final trailingText = Text(
+      trailing,
+      textAlign: below ? TextAlign.start : TextAlign.end,
+      style: AppType.subhead.copyWith(
+        color: results.isEmpty ? AppColors.textMuted : AppColors.white,
+        fontWeight: results.isEmpty ? null : FontWeight.w600,
+        fontFeatures: AppType.tabular,
+      ),
+    );
+    final name = Text(
+      round.nameKo,
+      maxLines: AppType.nameMaxLines(context),
+      overflow: TextOverflow.ellipsis,
+      style: AppType.body.copyWith(
+        color: results.isEmpty ? AppColors.nameMuted : AppColors.white,
+      ),
+    );
     return InkWell(
       key: ValueKey('wec-team-round-${round.id}'),
       onTap: onTap,
@@ -721,26 +754,23 @@ class _TeamRoundRow extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: Text(
-                round.nameKo,
-                maxLines: AppType.nameMaxLines(context),
-                overflow: TextOverflow.ellipsis,
-                style: AppType.body.copyWith(
-                  color: results.isEmpty
-                      ? AppColors.nameMuted
-                      : AppColors.white,
+              child: below
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [name, const SizedBox(height: 3), trailingText],
+                    )
+                  : name,
+            ),
+            if (!below) ...[
+              const SizedBox(width: 10),
+              // 긴 사유 두 개('완주 미인정' ×2)는 넘칠 때만 줄을 바꾼다.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.5,
                 ),
+                child: trailingText,
               ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              trailing,
-              style: AppType.subhead.copyWith(
-                color: results.isEmpty ? AppColors.textMuted : AppColors.white,
-                fontWeight: results.isEmpty ? null : FontWeight.w600,
-                fontFeatures: AppType.tabular,
-              ),
-            ),
+            ],
           ],
         ),
       ),

@@ -28,7 +28,10 @@ struct FmkWecRound: Decodable {
   /// 주말 첫날까지 남은 날 수(오늘이면 0, 지났으면 음수). 앱의 `WecRound.daysUntil`
   /// 과 같은 규칙 — 서킷 현지 날짜와 기기의 오늘 날짜를 달력 날짜끼리 뺀다.
   func daysUntil(_ now: Date) -> Int {
-    let today = Calendar.current.dateComponents([.year, .month, .day], from: now)
+    // 기기 달력이 불기·일본 연호여도 연도가 서기로 나오게 그레고리력으로 뽑는다.
+    var local = Calendar(identifier: .gregorian)
+    local.timeZone = .current
+    let today = local.dateComponents([.year, .month, .day], from: now)
     var utc = Calendar(identifier: .gregorian)
     utc.timeZone = TimeZone(identifier: "UTC") ?? .current
     var start = DateComponents()
