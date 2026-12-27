@@ -19,7 +19,10 @@ Future<void> _pumpDetail(WidgetTester tester, Race race) async {
   addTearDown(tester.view.reset);
 
   await tester.pumpWidget(
-    MaterialApp(theme: AppTheme.dark(), home: RaceDetailScreen(race: race)),
+    MaterialApp(
+      theme: AppTheme.dark(),
+      home: RaceDetailScreen(race: race),
+    ),
   );
   await tester.pump();
 }
@@ -96,6 +99,29 @@ void main() {
           lessThan(next.recentWinners[i - 1].year),
         );
       }
+    });
+
+    test('끝난 그랑프리는 자기 대회 우승자가 맨 앞에 온다', () {
+      final guide = getGpGuide('italy-2026')!;
+      expect(guide.recentWinners.length, 3);
+      expect(guide.recentWinners.first.year, 2026);
+      expect(
+        guide.recentWinners.first.driverKo,
+        getRaceResults('italy-2026')!.first.driverKo,
+      );
+      // 타이어 같은 나머지 항목은 그대로다.
+      expect(guide.tyres, isNotNull);
+      // 처음 열린 서킷(마드리드)도 2026 우승자 한 줄이 생긴다.
+      expect(getGpGuide('spain-2026')!.recentWinners.single.year, 2026);
+    });
+
+    test('서킷이 바뀐 바레인: 2027 상세에 세팡에서 열린 2026 우승자가 꼬리표와 함께', () {
+      final winners = getGpGuide('bahrain-2027')!.recentWinners;
+      expect(winners.map((w) => w.year), [2026, 2025, 2024]);
+      expect(winners.first.driverKo, getRaceResults('bahrain')!.first.driverKo);
+      expect(winners.first.noteKo, '세팡 개최');
+      expect(winners[1].noteKo, isNull);
+      expect(getGpGuide('bahrain')!.recentWinners.first.noteKo, '세팡 개최');
     });
 
     test('2026 에 취소된 대회는 우승자를 더하지 않고 통산 개최도 그대로다', () {
@@ -179,11 +205,13 @@ void main() {
       expect(find.text('최근 우승자'), findsOneWidget);
     });
 
-    testWidgets('신규 서킷(마드리드)은 우승자·랩 레코드 없이 렌더된다', (tester) async {
+    testWidgets('신규 서킷(마드리드)은 랩 레코드 없이, 우승자는 첫 대회 한 줄만', (tester) async {
       await _pumpDetail(tester, _race('spain-2026'));
 
       expect(find.text('관전 가이드'), findsOneWidget);
-      expect(find.text('최근 우승자'), findsNothing);
+      // 대회가 끝난 뒤라 그 대회(2026) 우승자가 유일한 줄이다.
+      expect(find.text('최근 우승자'), findsOneWidget);
+      expect(find.text('2025'), findsNothing);
       expect(find.text('랩 레코드'), findsNothing);
     });
   });

@@ -57,11 +57,15 @@ class GpWinner {
     required this.year,
     required this.driverKo,
     required this.teamKo,
+    this.noteKo,
   });
 
   final int year;
   final String driverKo;
   final String teamKo;
+
+  /// 그 해 대회가 다른 곳에서 열렸을 때의 꼬리표('세팡 개최'). 보통은 없다.
+  final String? noteKo;
 }
 
 /// 1(낮음/적음) ~ 5(높음/많음). 추월 난이도는 5 가 "매우 어려움".

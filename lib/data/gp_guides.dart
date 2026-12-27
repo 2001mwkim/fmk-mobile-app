@@ -373,7 +373,11 @@ const Map<String, GpGuide> gpGuideByRaceId = {
   // 사키르: 2026 바레인 GP 는 세팡에서 열렸으므로(위 'bahrain') 우승자 목록은
   // 사키르에서 열린 대회만 센다. 랩 레코드는 현행 그랑프리 레이아웃 공식 기록.
   'bahrain-2027': GpGuide(
-    lapRecord: GpLapRecord(time: '1:31.447', driverKo: '페드로 데 라 로사', year: 2005),
+    lapRecord: GpLapRecord(
+      time: '1:31.447',
+      driverKo: '페드로 데 라 로사',
+      year: 2005,
+    ),
     recentWinners: [
       GpWinner(year: 2025, driverKo: '오스카 피아스트리', teamKo: '맥라렌'),
       GpWinner(year: 2024, driverKo: '막스 베르스타펜', teamKo: '레드불 레이싱'),
@@ -402,7 +406,11 @@ const Map<String, GpGuide> gpGuideByRaceId = {
     ],
   ),
   'turkey-2027': GpGuide(
-    lapRecord: GpLapRecord(time: '1:24.770', driverKo: '후안 파블로 몬토야', year: 2005),
+    lapRecord: GpLapRecord(
+      time: '1:24.770',
+      driverKo: '후안 파블로 몬토야',
+      year: 2005,
+    ),
     recentWinners: [
       GpWinner(year: 2021, driverKo: '발테리 보타스', teamKo: '메르세데스'),
       GpWinner(year: 2020, driverKo: '루이스 해밀턴', teamKo: '메르세데스'),
@@ -422,28 +430,66 @@ const Map<String, GpGuide> gpGuideByRaceId = {
 /// 그대로 쓰면 틀리는 두 가지만 고친다: 타이어는 시즌마다 새로 발표되므로 비우고
 /// (원격 `tyres.json` 이 채운다), 최근 우승자 맨 앞에 그 사이 열린 대회의 우승자를
 /// 번들 결과에서 찾아 넣는다. 랩 레코드는 2025 시즌 종료 기준 그대로다.
+///
+/// 자기 항목이 있는 그랑프리도 **번들에 결과가 있으면 그 대회 우승자를 맨 앞에** 넣는다
+/// (2026-12-27 — 끝난 2026 그랑프리 상세가 '2025 까지'로만 보인다는 피드백. 위 표의
+/// `recentWinners` 는 2025 시즌 종료 기준으로 적혀 있다).
 GpGuide? getGpGuide(String raceId) {
   final own = gpGuideByRaceId[raceId];
-  if (own != null) return own;
+  if (own != null) {
+    final winners = [
+      ?_bundledWinner(raceId, noteKo: _relocatedNoteByRaceId[raceId]),
+      // 서킷이 바뀌어 이을 수 없는 그랑프리: 같은 이름의 지난 대회를 꼬리표와 함께.
+      ?_bundledWinner(
+        _previousEditionByRaceId[raceId],
+        noteKo: _relocatedNoteByRaceId[_previousEditionByRaceId[raceId]],
+      ),
+      ...own.recentWinners,
+    ];
+    if (winners.length == own.recentWinners.length) return own;
+    return GpGuide(
+      tyres: own.tyres,
+      lapRecord: own.lapRecord,
+      recentWinners: winners.take(3).toList(growable: false),
+      traits: own.traits,
+      watchPoints: own.watchPoints,
+    );
+  }
   final key = circuitDataKey(raceId);
   final base = gpGuideByRaceId[key];
   if (base == null) return null;
-  final baseRace = getRaceById(key);
-  final winner = getRaceResults(key)
-      ?.where((entry) => entry.position == 1)
-      .firstOrNull;
   return GpGuide(
     lapRecord: base.lapRecord,
     recentWinners: [
-      if (baseRace != null && winner != null)
-        GpWinner(
-          year: raceSeason(baseRace),
-          driverKo: winner.driverKo,
-          teamKo: winner.teamKo,
-        ),
+      ?_bundledWinner(key),
       ...base.recentWinners,
     ].take(3).toList(growable: false),
     traits: base.traits,
     watchPoints: base.watchPoints,
+  );
+}
+
+/// 같은 이름의 지난 대회가 **다른 서킷**에서 열린 그랑프리 → 그 대회 id.
+/// `circuitDataKey` 로는 이을 수 없지만(서킷 정보가 다르다) 우승자는 이어 보여준다.
+const Map<String, String> _previousEditionByRaceId = {
+  'bahrain-2027': 'bahrain',
+};
+
+/// 그랑프리 이름과 다른 곳에서 열린 대회의 꼬리표.
+const Map<String, String> _relocatedNoteByRaceId = {'bahrain': '세팡 개최'};
+
+/// 번들 레이스 결과에서 찾은 그 대회 우승자. 결과가 없으면(취소·아직 안 열림) null.
+GpWinner? _bundledWinner(String? raceId, {String? noteKo}) {
+  if (raceId == null) return null;
+  final race = getRaceById(raceId);
+  final winner = getRaceResults(
+    raceId,
+  )?.where((entry) => entry.position == 1).firstOrNull;
+  if (race == null || winner == null) return null;
+  return GpWinner(
+    year: raceSeason(race),
+    driverKo: winner.driverKo,
+    teamKo: winner.teamKo,
+    noteKo: noteKo,
   );
 }

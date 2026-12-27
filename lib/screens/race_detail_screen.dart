@@ -1500,7 +1500,8 @@ class _RecentWinnerList extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Text(
-                winners[i].teamKo,
+                // 다른 곳에서 열린 해는 꼬리표를 붙인다('레드불 레이싱 · 세팡 개최').
+                [winners[i].teamKo, ?winners[i].noteKo].join(' · '),
                 style: AppType.subhead.copyWith(color: _nameMuted),
               ),
             ],
