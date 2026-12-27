@@ -143,12 +143,27 @@ class WecRoundScreen extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   child: Column(
                     children: [
-                      // F1 과 겹치는 서킷만 지도가 있다.
                       if (mapAsset != null)
                         SizedBox(
                           height: 170,
                           width: double.infinity,
                           child: SvgCircuitMap(assetPath: mapAsset),
+                        ),
+                      // CC BY-SA 지도(르망)는 저작자를 글자로 남긴다.
+                      if (mapAsset != null && info.mapCredit != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              info.mapCredit!,
+                              textAlign: TextAlign.right,
+                              style: AppType.caption.copyWith(
+                                fontSize: 10,
+                                color: AppColors.muted,
+                              ),
+                            ),
+                          ),
                         ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
