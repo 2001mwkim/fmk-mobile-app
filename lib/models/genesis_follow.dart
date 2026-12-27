@@ -173,6 +173,23 @@ class WecCarResult {
       '#$car ${position != null ? '$position위' : (note ?? '완주 실패')}';
 }
 
+/// 같은 대회의 지난 우승(하이퍼카). 서버의 `rounds[].previousWinner`.
+class WecPreviousWinner {
+  const WecPreviousWinner({
+    required this.season,
+    required this.number,
+    this.entrant = '',
+    this.manufacturerId,
+    this.drivers = const [],
+  });
+
+  final int season;
+  final String number;
+  final String entrant;
+  final String? manufacturerId;
+  final List<WecDriver> drivers;
+}
+
 class WecRound {
   const WecRound({
     required this.id,
@@ -185,6 +202,7 @@ class WecRound {
     this.raceStart,
     this.results = const [],
     this.classification = const [],
+    this.previousWinner,
   });
 
   final String id;
@@ -206,6 +224,9 @@ class WecRound {
 
   /// 하이퍼카 전체 결과. 서버가 아직 받지 못했으면 비어 있다.
   final List<WecClassifiedCar> classification;
+
+  /// 지난해 같은 대회의 우승 차. 지난해 열리지 않았거나 옛 서버·번들이면 null.
+  final WecPreviousWinner? previousWinner;
 
   bool get hasResults => results.isNotEmpty;
 
@@ -435,7 +456,20 @@ class GenesisFollowData {
     if (id == null || name == null || number is! int) return null;
     if (start == null || end == null || end.isBefore(start)) return null;
     final raceStart = _string(raw['raceStart']);
+    final previous = raw['previousWinner'];
     return WecRound(
+      previousWinner:
+          previous is Map &&
+              previous['season'] is int &&
+              _string(previous['number']) != null
+          ? WecPreviousWinner(
+              season: previous['season'] as int,
+              number: _string(previous['number'])!,
+              entrant: _string(previous['entrant']) ?? '',
+              manufacturerId: _string(previous['manufacturerId']),
+              drivers: _drivers(previous['drivers']),
+            )
+          : null,
       id: id,
       round: number,
       nameKo: name,

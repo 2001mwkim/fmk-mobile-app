@@ -316,9 +316,32 @@ void main() {
       name: 'wec_round_result_390',
       width: 390,
       height: 1700,
-      child: WecRoundResultScreen(
+      child: WecRoundScreen(data: wec.data!, round: wec.data!.rounds.first),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'wec_round_upcoming_390',
+      width: 390,
+      height: 900,
+      child: WecRoundScreen(
         data: wec.data!,
-        round: wec.data!.rounds.first,
+        round: wec.data!.rounds[3],
+        controller: wec,
+        nowOverride: DateTime.utc(2027, 3, 30),
+      ),
+    );
+    await _capture(
+      tester,
+      output: output,
+      name: 'wec_team_390',
+      width: 390,
+      height: 1900,
+      child: WecTeamScreen(
+        data: wec.data!,
+        manufacturerId: 'toyota',
+        controller: wec,
+        nowOverride: DateTime.utc(2027, 3, 30),
       ),
     );
 

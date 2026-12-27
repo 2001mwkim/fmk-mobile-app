@@ -315,7 +315,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('wec-round-wec-2027-qatar')));
       await tester.pumpAndSettle();
-      expect(find.byType(WecRoundResultScreen), findsOneWidget);
+      expect(find.byType(WecRoundScreen), findsOneWidget);
       expect(find.text('카타르 1812km'), findsOneWidget);
       expect(find.text('#20 BMW M Team WRT'), findsOneWidget);
       expect(find.text('318랩 · 10:01:17.036'), findsOneWidget);
@@ -352,10 +352,77 @@ void main() {
       await pumpHub(tester, controller, tab: WecHubTab.teams);
       // 맨 위 MY TEAM 줄과 엔트리 카드, 두 군데에 나온다.
       expect(find.text('제네시스'), findsNWidgets(2));
-      expect(find.text('피포 데라니 · 마티스 조베르 · 안드레 로테러'), findsOneWidget);
+      // 목록에선 성만, 카드마다 차종과 순위(개막 전이라 지난 시즌).
+      expect(find.text('데라니 · 조베르 · 로테러'), findsOneWidget);
+      expect(find.text('Genesis GMR-001 · 2026 8위 · 14pt'), findsOneWidget);
+      expect(find.text('MY'), findsOneWidget);
       final genesis = tester.getTopLeft(find.text('제네시스').last).dy;
-      final aston = tester.getTopLeft(find.text('애스턴 마틴')).dy;
-      expect(genesis, lessThan(aston));
+      // MY TEAM 뒤는 제조사 순위 순 — 2026 챔피언 토요타가 바로 다음이다.
+      final toyota = tester.getTopLeft(find.text('토요타')).dy;
+      expect(genesis, lessThan(toyota));
+      expect(toyota, lessThan(tester.getTopLeft(find.text('BMW')).dy));
+    });
+
+    testWidgets('팀 카드 → 팀 상세: 순위·라인업·시즌 성적, MY TEAM 으로 설정', (tester) async {
+      final controller = await following(tester);
+      await pumpHub(tester, controller, tab: WecHubTab.teams);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('wec-team-card-bmw')),
+        200,
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('wec-team-card-bmw')),
+      );
+      await tester.pump();
+      await tester.tap(find.text('BMW'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WecTeamScreen), findsOneWidget);
+      expect(find.text('제조사 순위 · 2026 시즌 최종'), findsOneWidget);
+      expect(find.text('2위'), findsOneWidget);
+      expect(find.text('172pt · 1위와 43pt 차'), findsOneWidget);
+      expect(find.text('2027 라인업'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('wec-team-round-wec-2027-qatar')),
+        200,
+      );
+      // 개막전에서 BMW #20 이 우승했다(serverBody).
+      expect(find.text('#20 1위'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView).last, const Offset(0, 2000));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('wec-team-set-mine')));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      expect(controller.myTeamId, 'bmw');
+      expect(find.byKey(const ValueKey('wec-team-set-mine')), findsNothing);
+    });
+
+    testWidgets('순위 탭의 제조사 줄을 누르면 팀 상세', (tester) async {
+      final controller = await following(tester);
+      await pumpHub(tester, controller, tab: WecHubTab.standings);
+      await tester.tap(find.byKey(const ValueKey('wec-manufacturer-Genesis')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WecTeamScreen), findsOneWidget);
+      // 제네시스 화면에만 소식이 붙는다.
+      await tester.scrollUntilVisible(find.text('제네시스 마그마 레이싱 소식'), 300);
+    });
+
+    testWidgets('다가올 라운드 상세: 서킷 정보와 지난 우승', (tester) async {
+      final controller = await following(tester);
+      await pumpHub(tester, controller);
+      await tester.tap(find.byKey(const ValueKey('wec-round-wec-2027-spa')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WecRoundScreen), findsOneWidget);
+      expect(find.text('스파-프랑코샹 서킷 · 스타벨로, 벨기에'), findsOneWidget);
+      expect(find.text('6시간'), findsOneWidget);
+      expect(find.text('7.004km'), findsOneWidget);
+      expect(find.text('19개'), findsOneWidget);
+      expect(find.text('2026 우승'), findsOneWidget);
+      expect(find.text('BMW #20'), findsOneWidget);
+      expect(find.text('라스트 · 프라인스 · 반더린데'), findsOneWidget);
+      // 결과가 없는 라운드엔 결과 표가 없다.
+      expect(find.text('하이퍼카 결과'), findsNothing);
     });
 
     testWidgets('홈 탭: 다음 라운드·MY TEAM·지난 우승·순위 미리보기·소식', (tester) async {
