@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fmk_app/models/genesis_follow.dart';
 import 'package:fmk_app/models/race.dart';
 import 'package:fmk_app/models/race_session.dart';
 import 'package:fmk_app/services/notification_service.dart';
@@ -518,6 +519,107 @@ void main() {
         raceOnly.withCategory(SessionCategory.qualifying, true),
       );
       expect(scheduler.permissionRequests, 1);
+    });
+  });
+
+  group('WEC 레이스 알림', () {
+    WecRound round(int number, DateTime? raceStart) => WecRound(
+      id: 'wec-2027-r$number',
+      round: number,
+      nameKo: '$number라운드',
+      startDate: DateTime.utc(2027, 3, number),
+      endDate: DateTime.utc(2027, 3, number + 2),
+      raceStart: raceStart,
+    );
+    final rounds = [
+      round(1, DateTime.utc(2027, 3, 27, 11)),
+      // 시작 시각이 아직 발표되지 않은 라운드.
+      round(2, null),
+      round(3, DateTime.utc(2027, 4, 25, 11)),
+      round(4, DateTime.utc(2027, 5, 15, 11)),
+    ];
+    const wecOn = NotificationPreferences(wecRaceReminders: true);
+
+    test('시작 시각이 발표된 가까운 두 라운드만, 고른 시점만큼 앞서 건다', () {
+      final planner = SessionNotificationPlanner();
+      final schedule = planner.buildWecSchedule(
+        rounds: rounds,
+        preferences: wecOn.copyWith(leadMinutes: 60),
+        now: DateTime.utc(2027, 3, 1),
+      );
+      expect(schedule.map((n) => n.id), [290001, 290003]);
+      expect(schedule.first.kind, SessionNotificationKind.wec);
+      expect(schedule.first.scheduledAt.toUtc(), DateTime.utc(2027, 3, 27, 10));
+      // 테스트는 표시 시간대가 KST 고정.
+      expect(schedule.first.body, 'WEC 1라운드 레이스 시작: 3월 27일 20:00 (KST)');
+      expect(notificationPayload(schedule.first), 'wec-2027-r1:race:wec');
+      expect(
+        parseNotificationPayload('wec-2027-r1:race:wec')!.kind,
+        SessionNotificationKind.wec,
+      );
+
+      // 지난 라운드는 빠지고 다음 것으로 채운다. 꺼져 있으면 아무것도 없다.
+      final later = planner.buildWecSchedule(
+        rounds: rounds,
+        preferences: wecOn,
+        now: DateTime.utc(2027, 3, 28),
+      );
+      expect(later.map((n) => n.id), [290003, 290004]);
+      expect(
+        planner.buildWecSchedule(
+          rounds: rounds,
+          preferences: const NotificationPreferences(),
+          now: DateTime.utc(2027, 3, 1),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('F1 알림 없이 WEC 알림만 켜도 예약되고, 끄면 대역째 취소된다', () async {
+      final store = _MemoryNotificationSettingsStore();
+      final scheduler = _CountingScheduler();
+      var followed = rounds;
+      final controller = NotificationSettingsController(
+        store: store,
+        scheduler: scheduler,
+        races: [_futureRace()],
+        now: () => DateTime.utc(2027, 3, 1),
+        wecRounds: () async => followed,
+      );
+      final on = await controller.apply(wecOn);
+      expect(scheduler.permissionRequests, 1);
+      expect(on.scheduledCount, 2);
+      expect(scheduler.scheduled.map((n) => n.raceId), [
+        'wec-2027-r1',
+        'wec-2027-r3',
+      ]);
+      expect(scheduler.cancelledIds, contains(290001));
+
+      // 팔로우를 끄면(라운드 없음) 다음 갱신에서 빠진다.
+      followed = const [];
+      expect(await controller.refreshScheduledNotifications(), 0);
+
+      final off = await controller.apply(const NotificationPreferences());
+      expect(off.scheduledCount, 0);
+      expect(scheduler.scheduled, isEmpty);
+    });
+
+    test('권한이 거부되면 WEC 알림도 꺼지고, 저장소가 값을 복원한다', () async {
+      final denied = NotificationSettingsController(
+        store: _MemoryNotificationSettingsStore(),
+        scheduler: _FakeScheduler(permissionGranted: false),
+        races: [_futureRace()],
+        now: () => DateTime.utc(2027, 3, 1),
+        wecRounds: () async => rounds,
+      );
+      final result = await denied.apply(wecOn);
+      expect(result.permissionDenied, isTrue);
+      expect(result.preferences.wecRaceReminders, isFalse);
+
+      SharedPreferences.setMockInitialValues({});
+      const prefsStore = SharedPreferencesNotificationSettingsStore();
+      await prefsStore.save(wecOn);
+      expect((await prefsStore.load()).wecRaceReminders, isTrue);
     });
   });
 }

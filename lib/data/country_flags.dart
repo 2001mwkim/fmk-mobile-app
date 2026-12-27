@@ -9,6 +9,8 @@ const Map<String, String> _countryFlagMap = {
   '미국': '🇺🇸',
   '캐나다': '🇨🇦',
   '모나코': '🇲🇨',
+  // F1 일정엔 없지만 WEC 르망 24시에 쓴다.
+  '프랑스': '🇫🇷',
   '스페인': '🇪🇸',
   '오스트리아': '🇦🇹',
   '영국': '🇬🇧',
@@ -45,6 +47,7 @@ const Map<String, String> _countryCodeMap = {
   '미국': 'us',
   '캐나다': 'ca',
   '모나코': 'mc',
+  '프랑스': 'fr',
   '스페인': 'es',
   '오스트리아': 'at',
   '영국': 'gb',

@@ -17,8 +17,10 @@ import '../models/race_session.dart';
 import '../models/standing.dart';
 import 'live_session_service.dart' show kLiveJsonUrl;
 import 'my_picks_controller.dart';
+import 'genesis_follow_controller.dart';
 import 'race_results_repository.dart';
 import 'standings_repository.dart';
+import 'wec_widget_payload.dart';
 
 /// 일정 위젯 Provider(과거 토글형 홈 위젯 → 일정 전용으로 분리, 클래스명은 유지).
 const String fmkHomeWidgetProviderQualifiedName =
@@ -38,6 +40,13 @@ const String fmkMyDriverWidgetProviderQualifiedName =
 const String fmkMyTeamWidgetProviderQualifiedName =
     'kr.formulamagazine.fmk.FmkMyTeamWidgetProvider';
 
+/// WEC 위젯 2종(일정 · MY WEC TEAM)의 Provider. WEC 팔로우를 켠 기기에서만 내용이
+/// 나오고, 끈 기기에선 '앱에서 켜기' 안내를 그린다.
+const String fmkWecScheduleWidgetProviderQualifiedName =
+    'kr.formulamagazine.fmk.FmkWecScheduleWidgetProvider';
+const String fmkWecTeamWidgetProviderQualifiedName =
+    'kr.formulamagazine.fmk.FmkWecTeamWidgetProvider';
+
 /// iOS App Group — Runner/FmkWidgets 익스텐션 entitlements 와 문자열로
 /// 수동 동기화(ios/Runner/Runner.entitlements, ios/FmkWidgets/*.entitlements).
 const String fmkWidgetAppGroupId = 'group.kr.formulamagazine.fmk';
@@ -49,6 +58,8 @@ const String fmkDriverStandingsWidgetIOSKind = 'FmkDriverStandingsWidget';
 const String fmkTeamStandingsWidgetIOSKind = 'FmkTeamStandingsWidget';
 const String fmkMyDriverWidgetIOSKind = 'FmkMyDriverWidget';
 const String fmkMyTeamWidgetIOSKind = 'FmkMyTeamWidget';
+const String fmkWecScheduleWidgetIOSKind = 'FmkWecScheduleWidget';
+const String fmkWecTeamWidgetIOSKind = 'FmkWecTeamWidget';
 
 /// iOS 전용 분리형 위젯 2종(자동 전환 위젯의 "선택권" 보완 — Android 토글
 /// 대응). 라이브 제거 후 FmkHomeWidget 과 동일해져 위젯 번들에서 등록을 해제했다
@@ -314,6 +325,7 @@ class FmkHomeWidgetBridge {
         qualifiedAndroidName: fmkMyTeamWidgetProviderQualifiedName,
         iOSName: fmkMyTeamWidgetIOSKind,
       );
+      await updateWec(syncWatch: false);
       await _syncWatch();
     } catch (error, stackTrace) {
       debugPrint('Failed to update Fmk home widget: $error');
@@ -350,7 +362,7 @@ class FmkHomeWidgetBridge {
         qualifiedAndroidName: fmkMyTeamWidgetProviderQualifiedName,
         iOSName: fmkMyTeamWidgetIOSKind,
       );
-      if (_isIOS) {}
+      await _redrawWecWidgets();
       await _syncWatch();
     } catch (error, stackTrace) {
       debugPrint('Failed to update widget theme: $error');
@@ -372,6 +384,8 @@ class FmkHomeWidgetBridge {
         fmkConstructorStandingsWidgetProviderQualifiedName,
         fmkMyDriverWidgetProviderQualifiedName,
         fmkMyTeamWidgetProviderQualifiedName,
+        fmkWecScheduleWidgetProviderQualifiedName,
+        fmkWecTeamWidgetProviderQualifiedName,
       ]) {
         await HomeWidget.updateWidget(qualifiedAndroidName: provider);
       }
@@ -379,6 +393,63 @@ class FmkHomeWidgetBridge {
       debugPrint('Failed to update widget transparency: $error');
       debugPrintStack(stackTrace: stackTrace);
     }
+  }
+
+  static String? _wecSignature;
+
+  /// 테스트용: 마지막으로 저장한 WEC 위젯 값의 기억을 지운다.
+  @visibleForTesting
+  static void debugResetWec() => _wecSignature = null;
+
+  /// WEC 위젯(일정 · MY WEC TEAM) 데이터를 저장하고 다시 그린다. 팔로우 여부·
+  /// 일정·순위·MY WEC TEAM 이 바뀔 때마다 `genesisFollowController` 리스너로
+  /// 불리므로, 저장할 값이 그대로면 아무것도 하지 않는다. 새 요청은 만들지 않는다 —
+  /// 컨트롤러가 이미 받아 둔 `/wec.json`(6시간 캐시)만 쓴다.
+  static Future<void> updateWec({
+    GenesisFollowController? controller,
+    bool syncWatch = true,
+  }) async {
+    if (!_supported) return;
+    final follow = controller ?? genesisFollowController;
+    try {
+      if (!follow.isLoaded) await follow.load();
+      final values = buildWecWidgetData(
+        following: follow.following,
+        data: follow.data,
+        teamId: follow.myTeamId,
+        isDefaultTeam: follow.isDefaultTeam,
+      );
+      final signature = jsonEncode(values);
+      if (signature == _wecSignature) return;
+      await _ensureAppGroup();
+      await Future.wait([
+        for (final entry in values.entries)
+          switch (entry.value) {
+            final int value => HomeWidget.saveWidgetData<int>(entry.key, value),
+            final value => HomeWidget.saveWidgetData<String>(
+              entry.key,
+              value.toString(),
+            ),
+          },
+      ]);
+      _wecSignature = signature;
+      await _redrawWecWidgets();
+      if (syncWatch) await _syncWatch();
+    } catch (error, stackTrace) {
+      debugPrint('Failed to update WEC widgets: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
+  static Future<void> _redrawWecWidgets() async {
+    await HomeWidget.updateWidget(
+      qualifiedAndroidName: fmkWecScheduleWidgetProviderQualifiedName,
+      iOSName: fmkWecScheduleWidgetIOSKind,
+    );
+    await HomeWidget.updateWidget(
+      qualifiedAndroidName: fmkWecTeamWidgetProviderQualifiedName,
+      iOSName: fmkWecTeamWidgetIOSKind,
+    );
   }
 
   /// iOS 위젯 전용 보조 데이터. 위젯 익스텐션이 live.json 을 직접 fetch 할 때

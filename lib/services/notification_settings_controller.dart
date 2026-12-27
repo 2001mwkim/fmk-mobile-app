@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/races.dart' as race_data;
+import '../models/genesis_follow.dart' show WecRound;
 import '../models/race.dart';
+import 'genesis_follow_controller.dart';
 import 'notification_service.dart';
 
 // 신형: 카테고리별 on/off 키(notification_cat_<name>).
@@ -20,6 +22,15 @@ const String _resultRemindersKey = 'notification_result_reminders';
 const String _mutedRacesKey = 'notification_muted_races';
 // 2026-12: 예측 마감 알림.
 const String _predictionRemindersKey = 'notification_prediction_reminders';
+// 2026-12: WEC 레이스 시작 알림(WEC 팔로우를 켠 사람만 설정에 보인다).
+const String _wecRaceRemindersKey = 'notification_wec_race_reminders';
+
+/// 알림을 걸 WEC 라운드. 팔로우를 껐으면 빈 목록이라 걸려 있던 알림도 빠진다.
+/// 앱을 막 켠 직후엔 WEC 데이터가 아직 없을 수 있어 준비를 기다린다(6시간 캐시).
+Future<List<WecRound>> loadFollowedWecRounds() async {
+  await genesisFollowController.load();
+  return genesisFollowController.data?.rounds ?? const <WecRound>[];
+}
 
 /// 이 기기에서 이미 낸 예측(`<raceId>:<kind>`). 투표 저장 키
 /// (`poll_vote_<raceId>_<kind>` — `polls_repository.dart`)에서 읽는다.
@@ -60,6 +71,7 @@ class SharedPreferencesNotificationSettingsStore
           : defaultNotificationLeadMinutes,
       resultReminders: prefs.getBool(_resultRemindersKey) ?? false,
       predictionReminders: prefs.getBool(_predictionRemindersKey) ?? false,
+      wecRaceReminders: prefs.getBool(_wecRaceRemindersKey) ?? false,
       mutedRaceIds: (prefs.getStringList(_mutedRacesKey) ?? const []).toSet(),
     );
 
@@ -102,6 +114,7 @@ class SharedPreferencesNotificationSettingsStore
       _predictionRemindersKey,
       preferences.predictionReminders,
     );
+    await prefs.setBool(_wecRaceRemindersKey, preferences.wecRaceReminders);
     await prefs.setStringList(
       _mutedRacesKey,
       preferences.mutedRaceIds.toList()..sort(),
@@ -132,7 +145,9 @@ class NotificationSettingsController {
     Iterable<Race>? races,
     DateTime Function()? now,
     Future<Set<String>> Function()? votedPredictions,
+    Future<List<WecRound>> Function()? wecRounds,
   }) : _votedPredictions = votedPredictions ?? loadVotedPredictions,
+       _wecRounds = wecRounds ?? loadFollowedWecRounds,
        _store = store ?? const SharedPreferencesNotificationSettingsStore(),
        _scheduler = scheduler ?? FlutterSessionNotificationScheduler(),
        _planner = planner ?? SessionNotificationPlanner(),
@@ -145,6 +160,7 @@ class NotificationSettingsController {
   final Iterable<Race> _races;
   final DateTime Function() _now;
   final Future<Set<String>> Function() _votedPredictions;
+  final Future<List<WecRound>> Function() _wecRounds;
 
   Future<NotificationPreferences> load() => _store.load();
 
@@ -165,7 +181,8 @@ class NotificationSettingsController {
     final current = await _store.load();
     final enabling =
         next.categories.difference(current.categories).isNotEmpty ||
-        (next.predictionReminders && !current.predictionReminders);
+        (next.predictionReminders && !current.predictionReminders) ||
+        (next.wecRaceReminders && !current.wecRaceReminders);
 
     // 켤 때만 권한을 확인한다(끄기만 할 땐 불필요). 거부되면 전부 끈다.
     if (enabling) {
@@ -175,6 +192,7 @@ class NotificationSettingsController {
         final disabled = next.copyWith(
           categories: const {},
           predictionReminders: false,
+          wecRaceReminders: false,
         );
         await _store.save(disabled);
         await _cancelAll();
@@ -239,6 +257,28 @@ class NotificationSettingsController {
     });
   }
 
+  /// 마지막으로 예약에 쓴 WEC 일정(라운드 id 와 시작 시각). 같으면 다시 걸지 않는다.
+  String? _wecSignature;
+  Timer? _wecDebounce;
+
+  static String _signatureOf(List<WecRound> rounds) => [
+    for (final r in rounds)
+      if (r.raceStart != null) '${r.id}@${r.raceStart!.toIso8601String()}',
+  ].join(',');
+
+  /// WEC 데이터가 바뀌었다(팔로우 켜고 끄기, 서버에서 시작 시각이 새로 내려옴).
+  /// 컨트롤러가 화면을 그릴 때마다 알리므로, WEC 알림을 켠 사람만 그리고 일정이
+  /// 실제로 달라졌을 때만 다시 예약한다.
+  void onWecDataChanged() {
+    _wecDebounce?.cancel();
+    _wecDebounce = Timer(const Duration(seconds: 2), () async {
+      final preferences = await _store.load();
+      if (!preferences.wecRaceReminders) return;
+      if (_signatureOf(await _wecRounds()) == _wecSignature) return;
+      await refreshScheduledNotifications();
+    });
+  }
+
   Future<int> _reschedule(NotificationPreferences preferences) async {
     await _cancelAll();
     if (!preferences.schedulesAnything) return 0;
@@ -251,6 +291,17 @@ class NotificationSettingsController {
           ? await _votedPredictions()
           : const <String>{},
     );
+    if (preferences.wecRaceReminders) {
+      final rounds = await _wecRounds();
+      _wecSignature = _signatureOf(rounds);
+      notifications.addAll(
+        _planner.buildWecSchedule(
+          rounds: rounds,
+          preferences: preferences,
+          now: _now(),
+        ),
+      );
+    }
     await _scheduler.schedule(notifications);
     return notifications.length;
   }

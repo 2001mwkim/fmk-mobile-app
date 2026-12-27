@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WEC 일정 4×2. 왼쪽: 킥커(WEC · ROUND 1) + 라운드 이름 + 서킷 + 날짜. 오른쪽: D-day 와 레이스 시작 시각(발표 전엔 숨김).
+     MY DRIVER 4×2(widget_fmk_my_driver_wide_content.xml)와 같은 치수라 뷰 구성도 같다. 데이터 키(wec 접두)는 lib/services/wec_widget_payload.dart 와 수동 동기화.
+     직접 inflate 금지 — 래퍼(X.xml / X_shadow_dark.xml)가 글자 그림자 테마를 정한다. -->
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_wec_schedule"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg">
+    <LinearLayout
+        android:id="@+id/grp_wecSched_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="16dp">
+        <ImageView
+            android:id="@+id/iv_wecSched_bar"
+            android:layout_width="4dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="14dp"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/accent_bar" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginEnd="14dp"
+            android:orientation="vertical">
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_wecSched_kicker"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.14"
+                android:maxLines="1"
+                android:text="WEC"
+                android:textColor="@color/fmk_dim"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_wecSched_code"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.03"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_white"
+                android:textSize="28sp" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_wecSched_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_wecSched_sub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_dim"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="end"
+            android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_wecSched_change"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="9sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView
+                    style="@style/FmkWidgetText"
+                    android:id="@+id/tv_wecSched_pos_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.14"
+                    android:maxLines="1"
+                    android:text="RACE"
+                    android:textColor="@color/fmk_dim"
+                    android:textSize="9sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_wecSched_pos"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_white"
+                android:textSize="32sp" />
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_wecSched_pts_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.14"
+                android:maxLines="1"
+                android:text="START"
+                android:textColor="@color/fmk_dim"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+            <TextView
+                style="@style/FmkWidgetText"
+                android:id="@+id/tv_wecSched_pts"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/fmk_white"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/grp_wecSched_empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="16dp"
+        android:visibility="gone">
+        <TextView
+            style="@style/FmkWidgetText"
+            android:id="@+id/tv_wecSched_empty_kicker"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.14"
+            android:maxLines="1"
+            android:text="WEC"
+            android:textColor="@color/fmk_dim"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+        <TextView
+            style="@style/FmkWidgetText"
+            android:id="@+id/tv_wecSched_empty_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:maxLines="2"
+            android:text="탭해서 Via Endurance 를 열면 표시됩니다"
+            android:textColor="@color/fmk_text"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</FrameLayout>

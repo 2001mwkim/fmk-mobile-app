@@ -123,6 +123,30 @@
                 android:resource="@xml/fmk_my_team_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".FmkWecScheduleWidgetProvider"
+            android:exported="true"
+            android:label="비아 포뮬러 WEC 일정">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/fmk_wec_schedule_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".FmkWecTeamWidgetProvider"
+            android:exported="true"
+            android:label="비아 포뮬러 MY WEC TEAM">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/fmk_wec_team_widget_info" />
+        </receiver>
+
         <service
             android:name=".LiveActivityService"
             android:exported="false"

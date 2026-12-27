@@ -17,8 +17,11 @@ import 'widgets/home_season_recap_card.dart';
 import 'widgets/season_recap_intro_sheet.dart';
 import 'screens/settings_screen.dart';
 import 'screens/standings_screen.dart';
+import 'screens/wec_hub_screen.dart';
+import 'services/app_mode_controller.dart';
 import 'services/app_theme_controller.dart';
 import 'services/fmk_home_widget_bridge.dart';
+import 'services/wec_widget_payload.dart';
 import 'services/live_activity_service.dart';
 import 'services/app_update_service.dart';
 import 'services/error_reporting.dart';
@@ -45,11 +48,12 @@ class FmkApp extends StatelessWidget {
         final overlay =
             (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
                 .copyWith(
-          statusBarColor: Colors.transparent,
-          systemNavigationBarColor: AppColors.navSurface,
-          systemNavigationBarIconBrightness:
-              isLight ? Brightness.dark : Brightness.light,
-        );
+                  statusBarColor: Colors.transparent,
+                  systemNavigationBarColor: AppColors.navSurface,
+                  systemNavigationBarIconBrightness: isLight
+                      ? Brightness.dark
+                      : Brightness.light,
+                );
         return MaterialApp(
           key: ValueKey<AppThemeMode>(mode),
           title: '비아 포뮬러',
@@ -81,6 +85,13 @@ class _MainShellState extends State<MainShell> {
   static const String _onboardingKey = 'onboarding_completed_v1';
 
   int _currentIndex = 0;
+
+  // Via Endurance(WEC) 의 하단 탭 — WecHubTab 순서. 종목마다 보던 탭을 따로 기억한다.
+  int _enduranceIndex = 0;
+  final List<Widget?> _enduranceScreens = List<Widget?>.filled(
+    WecHubTab.values.length,
+    null,
+  );
   StreamSubscription<Uri?>? _widgetClickSub;
 
   // 하단 탭과 1:1 인덱스 매핑(BottomNav._items 순서와 함께 수정할 것).
@@ -103,6 +114,7 @@ class _MainShellState extends State<MainShell> {
       null,
       null,
     ];
+    appModeController.addListener(_onModeChanged);
     _bindWidgetLaunch();
     LiveActivityBridge.openLiveRequested.addListener(_openLiveFromNowBar);
     _openLiveFromNowBar();
@@ -248,6 +260,7 @@ class _MainShellState extends State<MainShell> {
     // 있는데(무해), 그건 앱 코드에서 못 잡으므로 main.dart 의 Sentry
     // beforeSend(_isBenignStreamCancel) 에서 걸러낸다.
     _widgetClickSub?.cancel();
+    appModeController.removeListener(_onModeChanged);
     LiveActivityBridge.openLiveRequested.removeListener(_openLiveFromNowBar);
     notificationTapRequested.removeListener(_openFromNotification);
     super.dispose();
@@ -284,6 +297,9 @@ class _MainShellState extends State<MainShell> {
     final navigator = Navigator.of(context);
     navigator.popUntil((route) => route.isFirst);
     switch (tap.kind) {
+      case SessionNotificationKind.wec:
+        // WEC 는 라이브가 없다 — Endurance 의 일정 탭으로.
+        _openEndurance(WecHubTab.schedule);
       case SessionNotificationKind.reminder:
         _onTabSelected(3);
       case SessionNotificationKind.result:
@@ -311,12 +327,37 @@ class _MainShellState extends State<MainShell> {
       ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
       return;
     }
+    // WEC 위젯 → Via Endurance 홈. 아직 Endurance 에 들어온 적 없는 기기의 위젯
+    // ('탭해서 켜기' 안내)도 같은 곳으로 — 들어오는 것이 곧 켜는 것이다.
+    if (fmkWidgetOpensWecFollowSetting(uri) || fmkWidgetOpensWecHub(uri)) {
+      // 닫을 수 없는 강제 업데이트 팝업은 그대로 둔다(popUntil 이 닫아 버린다).
+      if (_mandatoryUpdateShowing) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _openEndurance(WecHubTab.home);
+      return;
+    }
     final index = fmkWidgetTabIndexForUri(uri);
     if (index == null) return;
     _onTabSelected(index);
   }
 
+  void _onModeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 종목을 Endurance 로 바꾸고 그 탭을 연다(알림·위젯 딥링크).
+  void _openEndurance(WecHubTab tab) {
+    unawaited(appModeController.setMode(AppMode.endurance));
+    _onEnduranceTabSelected(tab.index);
+  }
+
+  void _onEnduranceTabSelected(int index) {
+    setState(() => _enduranceIndex = index);
+  }
+
   void _onTabSelected(int index) {
+    // F1 탭으로 보내는 딥링크(라이브 알림·Now Bar·위젯)는 종목도 F1 로 되돌린다.
+    unawaited(appModeController.setMode(AppMode.formula));
     setState(() {
       _screens[index] ??= switch (index) {
         1 => const CalendarScreen(),
@@ -330,19 +371,48 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final endurance = appModeController.mode == AppMode.endurance;
+    if (endurance) {
+      _enduranceScreens[_enduranceIndex] ??= WecHubScreen(
+        key: ValueKey(WecHubTab.values[_enduranceIndex]),
+        tab: WecHubTab.values[_enduranceIndex],
+        onOpenTab: (tab) => _onEnduranceTabSelected(tab.index),
+      );
+    }
     return Scaffold(
       // 탭 바가 떠 있는 유리 캡슐이라 콘텐츠가 그 아래로 흘러 비쳐 보여야 한다.
       extendBody: true,
+      // 종목(F1 / Endurance)마다 탭 묶음이 따로 있다. 안 보는 쪽도 살려 둬서 돌아왔을
+      // 때 스크롤·탭이 그대로다. Endurance 화면은 처음 들어갈 때 만든다.
       body: IndexedStack(
-        index: _currentIndex,
+        index: endurance ? 1 : 0,
         children: [
-          for (final screen in _screens) screen ?? const SizedBox.shrink(),
+          IndexedStack(
+            index: _currentIndex,
+            children: [
+              for (final screen in _screens) screen ?? const SizedBox.shrink(),
+            ],
+          ),
+          if (endurance || _enduranceScreens.any((s) => s != null))
+            IndexedStack(
+              index: _enduranceIndex,
+              children: [
+                for (final screen in _enduranceScreens)
+                  screen ?? const SizedBox.shrink(),
+              ],
+            )
+          else
+            const SizedBox.shrink(),
         ],
       ),
-      bottomNavigationBar: BottomNav(
-        currentIndex: _currentIndex,
-        onTap: _onTabSelected,
-      ),
+      bottomNavigationBar: endurance
+          ? BottomNav(
+              key: const ValueKey('bottom-nav-endurance'),
+              endurance: true,
+              currentIndex: _enduranceIndex,
+              onTap: _onEnduranceTabSelected,
+            )
+          : BottomNav(currentIndex: _currentIndex, onTap: _onTabSelected),
     );
   }
 }
@@ -375,7 +445,9 @@ class _AppUpdateDialog extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [AppColors.heroGradTop, AppColors.card],
           ),
-          border: Border.all(color: AppColors.heroAccent.withValues(alpha: 0.2)),
+          border: Border.all(
+            color: AppColors.heroAccent.withValues(alpha: 0.2),
+          ),
           borderRadius: BorderRadius.circular(22),
           boxShadow: const [
             BoxShadow(

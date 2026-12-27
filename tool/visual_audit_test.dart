@@ -19,6 +19,8 @@ import 'package:fmk_app/screens/prediction_leaderboard_screen.dart';
 import 'package:fmk_app/screens/settings_screen.dart';
 import 'package:fmk_app/screens/standings_screen.dart';
 import 'package:fmk_app/screens/visit_screen.dart';
+import 'package:fmk_app/screens/wec_hub_screen.dart';
+import 'package:fmk_app/services/genesis_follow_controller.dart';
 import 'package:fmk_app/services/polls_repository.dart';
 import 'package:fmk_app/theme/app_theme.dart';
 import 'package:fmk_app/widgets/home_prediction_card.dart';
@@ -281,6 +283,45 @@ void main() {
       ),
     );
 
+    // WEC 허브(설정 › 팔로우) — 번들 사본에 개막전 결과를 얹은 가짜 서버 응답.
+    // ignore: invalid_use_of_visible_for_testing_member
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      followGenesisPrefsKey: true,
+    });
+    final wec = GenesisFollowController(
+      client: MockClient(
+        (_) async => http.Response.bytes(utf8.encode(_auditWecBody()), 200),
+      ),
+      clock: () => DateTime.utc(2027, 3, 30),
+    );
+    await tester.runAsync(wec.load);
+    for (final tab in WecHubTab.values) {
+      await _capture(
+        tester,
+        output: output,
+        name: 'wec_hub_${tab.name}_390',
+        width: 390,
+        height: tab == WecHubTab.schedule ? 1100 : 1400,
+        child: WecHubScreen(
+          key: ValueKey(tab),
+          controller: wec,
+          nowOverride: DateTime.utc(2027, 3, 30),
+          tab: tab,
+        ),
+      );
+    }
+    await _capture(
+      tester,
+      output: output,
+      name: 'wec_round_result_390',
+      width: 390,
+      height: 1700,
+      child: WecRoundResultScreen(
+        data: wec.data!,
+        round: wec.data!.rounds.first,
+      ),
+    );
+
     FlutterError.onError = previousOnError;
     await tester.runAsync(() async {
       final file = File('$output/layout_issues.txt');
@@ -291,6 +332,50 @@ void main() {
       );
     });
   });
+}
+
+/// WEC 허브 캡처용 서버 응답: 번들 사본(엔트리·2026 최종 순위) + 엔트리 순서대로
+/// 만든 개막전 결과 + 소식 한 건.
+String _auditWecBody() {
+  final json =
+      jsonDecode(File('assets/genesis_follow.json').readAsStringSync())
+          as Map<String, dynamic>;
+  final entries = (json['entries'] as List).cast<Map<String, dynamic>>();
+  final round = (json['rounds'] as List).first as Map<String, dynamic>;
+  round['classification'] = [
+    for (final (index, entry) in entries.indexed)
+      {
+        'position': index < 14 ? index + 1 : null,
+        if (index >= 14) 'status': 'DNF',
+        'number': entry['number'],
+        'entrant': entry['entrant'],
+        'car': entry['car'],
+        'manufacturerId': entry['manufacturerId'],
+        'drivers': entry['drivers'],
+        'laps': index < 14 ? 318 - index ~/ 4 : 120,
+        'time': index == 0
+            ? '10:01:17.036'
+            : index < 14
+            ? (index < 4 ? '+${index * 7}.${index}69' : '+${index ~/ 4} Lap')
+            : 'Gearbox',
+      },
+  ];
+  round['results'] = [
+    {'car': '17', 'position': 9},
+    {'car': '19', 'position': 10},
+  ];
+  json['news'] = [
+    {
+      'id': 'news-g1',
+      'sourceName': 'Genesis Newsroom',
+      'originalTitle': 'GENESIS MAGMA RACING CONFIRMS DRIVERS',
+      'titleKo': '제네시스, 2027 드라이버 확정',
+      'originalLink': 'https://newsroom.genesis.com/a/',
+      'publishedAt': '2027-03-20T09:00:00.000Z',
+      'aiBriefKo': '여섯 명이 그대로 남습니다.',
+    },
+  ];
+  return jsonEncode(json);
 }
 
 /// 넘침 한 건을 "얼마나·어느 쪽 + 넘친 위젯이 만들어진 소스 위치" 한 줄로 줄인다.

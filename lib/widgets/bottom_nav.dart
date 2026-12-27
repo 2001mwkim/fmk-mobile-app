@@ -17,13 +17,21 @@ import 'glass.dart';
 /// 탭 구조(홈 / 일정 / 순위 / 라이브)와 (currentIndex, onTap) 시그니처는 유지.
 /// 항목 순서는 app.dart 의 MainShell._screens 인덱스와 1:1 이므로 함께 수정할 것.
 class BottomNav extends StatelessWidget {
-  const BottomNav({super.key, required this.currentIndex, required this.onTap});
+  const BottomNav({
+    super.key,
+    required this.currentIndex,
+    required this.onTap,
+    this.endurance = false,
+  });
+
+  /// Via Endurance(WEC) 탭 묶음을 그린다 — 홈 / 일정 / 순위 / 팀(라이브 없음).
+  final bool endurance;
 
   final int currentIndex;
   final ValueChanged<int> onTap;
 
   // 선택된 탭은 채워진 아이콘 — iOS 탭 바처럼 색이 아니라 형태로도 구분된다.
-  static const List<_NavItem> _items = [
+  static const List<_NavItem> _formulaItems = [
     _NavItem(label: '홈', icon: Icons.home_outlined, activeIcon: Icons.home),
     _NavItem(
       label: '일정',
@@ -41,6 +49,24 @@ class BottomNav extends StatelessWidget {
       activeIcon: Icons.sensors,
     ),
   ];
+
+  // WecHubTab 순서와 1:1(app.dart 의 Endurance 탭 인덱스).
+  static const List<_NavItem> _enduranceItems = [
+    _NavItem(label: '홈', icon: Icons.home_outlined, activeIcon: Icons.home),
+    _NavItem(
+      label: '일정',
+      icon: Icons.calendar_today_outlined,
+      activeIcon: Icons.calendar_today,
+    ),
+    _NavItem(
+      label: '순위',
+      icon: Icons.leaderboard_outlined,
+      activeIcon: Icons.leaderboard,
+    ),
+    _NavItem(label: '팀', icon: Icons.groups_outlined, activeIcon: Icons.groups),
+  ];
+
+  List<_NavItem> get _items => endurance ? _enduranceItems : _formulaItems;
 
   /// 캡슐 높이. 화면 아래 여백 계산(AppLayout.pagePadding)도 이 값을 쓴다.
   static const double barHeight = 62;

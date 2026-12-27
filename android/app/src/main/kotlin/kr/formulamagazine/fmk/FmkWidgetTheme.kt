@@ -116,6 +116,10 @@ internal fun Context.fmkWidgetLayout(data: SharedPreferences, base: Int): Int {
     R.layout.widget_fmk_my_driver_wide -> R.layout.widget_fmk_my_driver_wide_shadow_dark
     R.layout.widget_fmk_my_team -> R.layout.widget_fmk_my_team_shadow_dark
     R.layout.widget_fmk_my_team_wide -> R.layout.widget_fmk_my_team_wide_shadow_dark
+    R.layout.widget_fmk_wec_schedule -> R.layout.widget_fmk_wec_schedule_shadow_dark
+    R.layout.widget_fmk_wec_schedule_wide -> R.layout.widget_fmk_wec_schedule_wide_shadow_dark
+    R.layout.widget_fmk_wec_team -> R.layout.widget_fmk_wec_team_shadow_dark
+    R.layout.widget_fmk_wec_team_wide -> R.layout.widget_fmk_wec_team_wide_shadow_dark
     else -> base
   }
 }

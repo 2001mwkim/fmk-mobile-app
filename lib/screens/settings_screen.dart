@@ -13,12 +13,12 @@ import '../widgets/app_card.dart';
 import '../widgets/app_chip.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/home_season_recap_card.dart';
-import '../widgets/genesis_follow_card.dart';
 import '../widgets/my_picks_card.dart';
 import '../services/live_activity_service.dart';
 import '../services/live_session_controller.dart';
 import '../services/notification_settings_controller.dart';
 import '../services/app_theme_controller.dart';
+import '../services/genesis_follow_controller.dart';
 import '../services/notification_service.dart';
 import '../services/position_debug_service.dart' show kPositionDebugUrl;
 import '../services/widget_theme_controller.dart';
@@ -68,9 +68,6 @@ class SettingsScreen extends StatelessWidget {
               SizedBox(height: 20),
               _Section(title: '시즌 리캡', child: _SeasonRecapEntryCard()),
             ],
-            // F1 밖의 팀을 따라가는 선택 기능(기본 꺼짐). 켠 사람에게만 홈 카드가 생긴다.
-            const SizedBox(height: 20),
-            const _Section(title: '팔로우', child: GenesisFollowSettingCard()),
             const SizedBox(height: 20),
             const _Section(title: '테마', child: _AppThemeCard()),
             const SizedBox(height: 20),
@@ -472,7 +469,8 @@ class _NotificationCardState extends State<_NotificationCard> {
               padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
               child: _CardHeaderRow(
                 title: '알림 설정',
-                description: '세션 시작 $lead분 전에 로컬 알림을 보냅니다. 시각은 ${displayZoneNameKo()} 기준입니다.',
+                description:
+                    '세션 시작 $lead분 전에 로컬 알림을 보냅니다. 시각은 ${displayZoneNameKo()} 기준입니다.',
                 badge: '로컬 알림',
               ),
             ),
@@ -566,7 +564,35 @@ class _NotificationCardState extends State<_NotificationCard> {
               onChanged: (value) =>
                   _apply(_preferences.copyWith(predictionReminders: value)),
             ),
-            if (_preferences.schedulesAnything) ...[
+            // Via Endurance 에 들어와 본 사람(WEC 팔로우)에게만 보인다.
+            AnimatedBuilder(
+              animation: genesisFollowController,
+              builder: (context, _) {
+                if (!genesisFollowController.following) {
+                  return const SizedBox.shrink();
+                }
+                return Column(
+                  children: [
+                    const _RowDivider(),
+                    _NotificationToggleRow(
+                      key: const ValueKey('wec-race-reminder-toggle'),
+                      title: 'WEC 레이스 알림',
+                      description:
+                          'WEC 레이스 시작 전에 알려요(위에서 고른 시점). '
+                          '시작 시각이 발표된 라운드만 예약돼요.',
+                      value: _preferences.wecRaceReminders,
+                      enabled: enabled,
+                      onChanged: (value) => _apply(
+                        _preferences.copyWith(wecRaceReminders: value),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            // 그랑프리별 끄기는 F1 알림에만 해당한다.
+            if (_preferences.hasAnyEnabled ||
+                _preferences.predictionReminders) ...[
               const _RowDivider(),
               _GrandPrixMuteList(
                 preferences: _preferences,
@@ -649,6 +675,7 @@ class _GrandPrixMuteList extends StatelessWidget {
 
 class _NotificationToggleRow extends StatelessWidget {
   const _NotificationToggleRow({
+    super.key,
     required this.title,
     required this.description,
     required this.value,
@@ -1007,10 +1034,7 @@ class _DlRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: AppType.caption.copyWith(color: _muted),
-            ),
+            child: Text(label, style: AppType.caption.copyWith(color: _muted)),
           ),
           Flexible(
             child: Text(
