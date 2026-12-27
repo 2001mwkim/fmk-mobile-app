@@ -205,14 +205,15 @@ void main() {
       expect(find.text('최근 우승자'), findsOneWidget);
     });
 
-    testWidgets('신규 서킷(마드리드)은 랩 레코드 없이, 우승자는 첫 대회 한 줄만', (tester) async {
+    testWidgets('신규 서킷(마드리드)은 첫 대회의 우승자·랩 레코드 한 줄씩만', (tester) async {
       await _pumpDetail(tester, _race('spain-2026'));
 
       expect(find.text('관전 가이드'), findsOneWidget);
       // 대회가 끝난 뒤라 그 대회(2026) 우승자가 유일한 줄이다.
       expect(find.text('최근 우승자'), findsOneWidget);
       expect(find.text('2025'), findsNothing);
-      expect(find.text('랩 레코드'), findsNothing);
+      expect(find.text('랩 레코드'), findsOneWidget);
+      expect(find.textContaining('1:35.587'), findsOneWidget);
     });
   });
 }
