@@ -280,6 +280,12 @@ class NotificationSettingsController {
   }
 
   Future<int> _reschedule(NotificationPreferences preferences) async {
+    // WEC 라운드는 **취소 전에** 받아 둔다 — 캐시가 낡은 콜드 스타트에선 이게 실제
+    // 네트워크 요청(최대 8초)이라, 취소한 뒤에 기다리면 그 사이 앱이 죽었을 때 F1
+    // 알림까지 전부 사라진 채 남는다.
+    final wecRounds = preferences.wecRaceReminders
+        ? await _wecRounds()
+        : const <WecRound>[];
     await _cancelAll();
     if (!preferences.schedulesAnything) return 0;
 
@@ -292,7 +298,7 @@ class NotificationSettingsController {
           : const <String>{},
     );
     if (preferences.wecRaceReminders) {
-      final rounds = await _wecRounds();
+      final rounds = wecRounds;
       _wecSignature = _signatureOf(rounds);
       notifications.addAll(
         _planner.buildWecSchedule(

@@ -100,13 +100,11 @@ void main() {
     testWidgets('서버 실패 시 번들 정적 순위를 그대로 보여준다', (tester) async {
       await pump(
         tester,
-        HomeStandingsCard(
-          now: seasonNow,
-          repository: _FakeStandingsRepo(null),
-        ),
+        HomeStandingsCard(now: seasonNow, repository: _FakeStandingsRepo(null)),
       );
 
-      expect(find.text('챔피언십 순위'), findsOneWidget);
+      // 번들 순위는 지난 시즌 최종이다 — 시즌 중이어도 그렇게 적는다(표와 문구가 어긋나지 않게).
+      expect(find.text('2026 최종 순위'), findsOneWidget);
       // 정적 데이터 선두(순위 탭과 같은 출처).
       expect(find.text('키미 안토넬리'), findsOneWidget);
     });
@@ -122,7 +120,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('챔피언십 순위'));
+      await tester.tap(find.text('2026 최종 순위'));
       expect(opened, isTrue);
     });
   });

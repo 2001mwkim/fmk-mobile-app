@@ -489,7 +489,10 @@ struct FmkWecTeamView: View {
     if family == .accessoryInline {
       Text(
         data.following
-          ? "🏁 \(data.teamTitle) \(found ? "P\(data.teamPosition)" : "—") · \(data.teamPoints)pts"
+          // 순위표에 없는 제조사(개막 전 신규 참가)는 이름만 — '— · pts' 가 남지 않게.
+          ? (found && !data.teamPoints.isEmpty
+            ? "🏁 \(data.teamTitle) P\(data.teamPosition) · \(data.teamPoints)pts"
+            : "🏁 \(data.teamTitle)")
           : "🏁 Via Endurance 열기")
     } else {
       VStack(alignment: .leading, spacing: 1) {

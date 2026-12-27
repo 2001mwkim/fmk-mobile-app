@@ -413,6 +413,10 @@ class FmkHomeWidgetBridge {
     final follow = controller ?? genesisFollowController;
     try {
       if (!follow.isLoaded) await follow.load();
+      // 팔로우는 켜져 있는데 데이터가 아직 안 온 순간(앱 시작 직후)엔 아무것도 쓰지
+      // 않는다 — 여기서 쓰면 위젯이 잠깐 'Via Endurance 열기' 안내로 바뀌고 저장·
+      // 다시 그리기·워치 전송이 매 실행 두 번씩 돈다. 데이터가 오면 다시 불린다.
+      if (follow.following && follow.data == null) return;
       final values = buildWecWidgetData(
         following: follow.following,
         data: follow.data,
@@ -1354,4 +1358,3 @@ String _sessionName(RaceSession session) {
 }
 
 String _flagForRace(Race race) => getCountryFlag(race.countryKo);
-

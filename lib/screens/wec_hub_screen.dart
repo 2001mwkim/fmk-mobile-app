@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/wec_circuits.dart';
@@ -77,16 +79,44 @@ class _WecHubScreenState extends State<WecHubScreen> {
     super.dispose();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 탭·종목이 바뀌어 이 화면이 다시 보이게 되면(TickerMode) 한 번 더 시도한다.
+    if (widget.promptForTeam && widget.tab == WecHubTab.home) {
+      TickerMode.valuesOf(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybePromptTeam());
+    }
+  }
+
   bool _teamPromptStarted = false;
 
-  /// 데이터가 준비되면 한 번만: 처음 온 사람에게 MY WEC TEAM 을 묻는다.
+  /// 이 화면이 지금 사용자 앞에 있는지 — 다른 탭·다른 종목(IndexedStack 이 살려 둔
+  /// 상태)이거나 위에 다른 화면·팝업이 떠 있으면 false.
+  bool get _inFront =>
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  /// 데이터가 준비되고 화면이 앞에 있을 때 한 번만: 처음 온 사람에게 MY WEC TEAM 을
+  /// 묻는다. 앞에 없으면 기록 없이 미룬다 — F1 홈이나 설정·온보딩 위에 뜨면 안 된다.
   Future<void> _maybePromptTeam() async {
     final data = _controller.data;
     if (_teamPromptStarted || data == null || !mounted) return;
+    if (data.selectableManufacturers.length < 2 || !_inFront) return;
     _teamPromptStarted = true;
+    final ask = await _controller.shouldPromptTeam();
+    if (!mounted) return;
+    if (!ask) {
+      _controller.removeListener(_maybePromptTeam);
+      return;
+    }
+    if (!_inFront) {
+      // 확인하는 사이 화면이 가려졌다 — 다음 기회에.
+      _teamPromptStarted = false;
+      return;
+    }
     _controller.removeListener(_maybePromptTeam);
-    if (data.selectableManufacturers.length < 2) return;
-    if (!await _controller.takeTeamPrompt() || !mounted) return;
+    unawaited(_controller.markTeamPrompted());
     await _pickTeam(data, firstTime: true);
   }
 

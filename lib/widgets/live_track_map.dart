@@ -65,6 +65,16 @@ class _LiveTrackMapCardState extends State<LiveTrackMapCard>
     _loadOutline();
   }
 
+  /// 이 카드가 보이는 탭·종목에 있는지 — 숨은 동안엔 좌표 폴링을 멈춘다.
+  bool _visible = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _controller?.visible = _visible;
+  }
+
   String? get _raceId => widget.raceId ?? widget.snapshot?.raceId;
 
   /// 차량을 그릴지 — 세션 진행 중이고 collector 가 좌표를 줄 때만.
@@ -82,6 +92,7 @@ class _LiveTrackMapCardState extends State<LiveTrackMapCard>
       _controller =
           (widget.controllerOverride ??
                 LivePositionsController(delaySeconds: widget.delaySeconds))
+            ..visible = _visible
             ..start();
       if (!_ticker.isActive) _ticker.start();
     } else if (!_showCars && _controller != null) {

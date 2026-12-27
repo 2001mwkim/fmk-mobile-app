@@ -46,10 +46,20 @@ class _LiveGapChartCardState extends State<LiveGapChartCard> {
   /// 사용자가 칩으로 고른 드라이버. null 이면 기본(상위 5 + MY DRIVER).
   Set<String>? _selected;
 
+  /// 이 카드가 보이는 탭·종목에 있는지 — 숨은 동안엔 폴링을 멈춘다.
+  bool _visible = true;
+
   @override
   void initState() {
     super.initState();
     _attach();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _controller?.visible = _visible;
   }
 
   @override
@@ -70,10 +80,10 @@ class _LiveGapChartCardState extends State<LiveGapChartCard> {
   void _attach() {
     final controller =
         (widget.controllerFactory ??
-        (delay) => GapHistoryController(delaySeconds: delay))(
-          widget.delaySeconds,
-        );
+        (delay) =>
+            GapHistoryController(delaySeconds: delay))(widget.delaySeconds);
     controller.addListener(_onHistory);
+    controller.visible = _visible;
     controller.start();
     _controller = controller;
   }

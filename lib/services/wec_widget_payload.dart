@@ -83,8 +83,7 @@ Map<String, Object> buildWecWidgetData({
     'wecTeamPos': standing?.position ?? 0,
     'wecTeamPts': standing == null ? '' : wecPointsLabel(standing.points),
     // 개막 전엔 순위가 지난 시즌 최종이다 — 위젯 킥커에 그 연도를 적는다.
-    'wecTeamStandingsSeason':
-        standing != null && standingsSeason != data.season
+    'wecTeamStandingsSeason': standing != null && standingsSeason != data.season
         ? (standingsSeason ?? 0)
         : 0,
     'wecTeamCars': cars.map((n) => '#$n').join(' · '),
@@ -97,7 +96,7 @@ Map<String, Object> buildWecWidgetData({
       'wecTeamLast${i + 1}Pos': i < lastResults.length
           ? (lastResults[i].position != null
                 ? 'P${lastResults[i].position}'
-                : 'DNF')
+                : (lastResults[i].status ?? 'DNF'))
           : '',
     },
   };

@@ -3,6 +3,10 @@ import '../models/standing.dart';
 // 2026 시즌 최종 순위(F1DB v2026.23.0, 아부다비 GP 반영). 서버 실패 시 폴백으로 쓰인다.
 // 정규 라인업 22명만 둔다(대체 출전 드라이버는 drivers.dart 의 reserve 쪽) — 그래서
 // position 은 실제 최종 순위 그대로라 중간에 빈 번호가 있다.
+/// 아래 번들 순위의 시즌(끝난 시즌의 최종). 다음 시즌 최종으로 갈아 끼울 때 함께 올린다
+/// — 화면의 'n 시즌 최종' 문구가 이 값을 읽는다.
+const int kBundledStandingsSeason = 2026;
+
 const List<DriverStanding> driverStandings = [
   DriverStanding(
     position: 1,

@@ -12,7 +12,11 @@ import 'api_origin.dart';
 
 /// 결과 요청 타임아웃(순위/뉴스와 동일 — 화면 응답성 우선).
 const Duration kRaceResultsFetchTimeout = Duration(seconds: 8);
-const Duration kRaceResultsCacheTtl = Duration(minutes: 30);
+
+/// 결과 캐시 수명. 6시간 — 서버가 F1DB 를 6시간마다 확인하므로 더 자주 물어도 얻는 게 없다.
+/// 30분이던 때는 iOS 가 앱을 켤 때마다(위젯 브리지의 최근 결과 확인) Vercel 을
+/// 불러 무료 한도를 갉아먹었다(2026-12-27, '외부 비용 제약').
+const Duration kRaceResultsCacheTtl = Duration(hours: 6);
 
 /// 서버에서 받은 한 그랑프리의 레이스 결과.
 class RaceResultData {
@@ -305,6 +309,18 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
       if (decoded is! Map || (decoded['f1dbTag'] ?? '') == '') {
         reportDataAnomaly('race_results', 'missing f1dbTag in 200 response');
       }
+      // 서버가 서빙 시즌을 올리면 지난 시즌 요청에 다른 시즌·빈 races 를 200 으로 준다.
+      // 끝난 시즌 결과가 빈 값으로 바뀔 일은 없으므로, 받아 둔 본문이 있으면 그걸 지킨다
+      // (덮어쓰면 시즌 리캡이 '불러올 수 없음'이 된다). 확인 시각만 갱신해 재요청을 막는다.
+      if (diskBody != null &&
+          decoded is Map &&
+          _losesSeasonData(decoded, season, diskBody)) {
+        _memoryBody = diskBody;
+        _memoryFetchedAt = now;
+        _memorySeason = season;
+        await preferences.setInt(timeKey, now.millisecondsSinceEpoch);
+        return diskBody;
+      }
       _memoryBody = body;
       _memoryFetchedAt = now;
       _memorySeason = season;
@@ -319,6 +335,28 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     } finally {
       httpClient.close();
     }
+  }
+}
+
+/// 새 응답으로 덮어쓰면 저장분의 결과를 잃는지 — 다른 시즌의 응답이거나, races 가
+/// 비었는데 저장분에는 결과가 있을 때.
+bool _losesSeasonData(
+  Map<dynamic, dynamic> fresh,
+  int season,
+  String diskBody,
+) {
+  final freshSeason = fresh['season'];
+  final freshRaces = fresh['races'];
+  final mismatched = freshSeason is int && freshSeason != season;
+  final empty = freshRaces is! List || freshRaces.isEmpty;
+  if (!mismatched && !empty) return false;
+  try {
+    final disk = jsonDecode(diskBody);
+    return disk is Map &&
+        disk['races'] is List &&
+        (disk['races'] as List).isNotEmpty;
+  } catch (_) {
+    return false;
   }
 }
 

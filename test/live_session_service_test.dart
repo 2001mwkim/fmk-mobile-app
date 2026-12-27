@@ -180,6 +180,55 @@ void main() {
     expect(service.activeUrl, _primary);
   });
 
+  test('폴백이 멀쩡해도 5분마다 1순위를 다시 시도해 복귀한다', () async {
+    // Vercel 폴백은 collector 가 죽어도 200 을 주므로 "폴백이 실패해야 복귀"로는
+    // 영영 돌아오지 않는다 — 그 기기의 폴링이 전부 Vercel 한도로 간다.
+    final log = <String>[];
+    final healthy = <String>{_fallback};
+    var now = DateTime.utc(2027, 3, 14, 12);
+    final service = LiveSessionService(
+      url: _primary,
+      fallbackUrl: _fallback,
+      client: _client(healthy: healthy, log: log),
+      clock: () => now,
+    );
+
+    await service.fetchResult();
+    expect(service.activeUrl, _fallback);
+    healthy.add(_primary); // 1순위 정상화
+
+    // 5분이 되기 전엔 폴백만 쓴다(죽은 1순위를 매번 찌르지 않는다).
+    now = now.add(const Duration(minutes: 4));
+    log.clear();
+    await service.fetchResult();
+    expect(log, [_fallback]);
+
+    now = now.add(const Duration(minutes: 1));
+    log.clear();
+    await service.fetchResult();
+    expect(log, [_primary]);
+    expect(service.activeUrl, _primary);
+  });
+
+  test('1순위가 아직 죽어 있으면 재시도 뒤 폴백으로 돌아가 5분을 다시 센다', () async {
+    final log = <String>[];
+    var now = DateTime.utc(2027, 3, 14, 12);
+    final service = LiveSessionService(
+      url: _primary,
+      fallbackUrl: _fallback,
+      client: _client(healthy: {_fallback}, log: log),
+      clock: () => now,
+    );
+    await service.fetchResult();
+    now = now.add(const Duration(minutes: 5));
+    log.clear();
+    await service.fetchResult();
+    expect(log, [_primary, _fallback]);
+    log.clear();
+    await service.fetchResult();
+    expect(log, [_fallback]);
+  });
+
   test('모든 endpoint 가 죽으면 실패로 보고한다', () async {
     final log = <String>[];
     final service = LiveSessionService(
@@ -267,10 +316,14 @@ void main() {
     expect(log, [_primary]);
   });
 
-  test('릴리스 기본값은 Cloudflare 1순위 + Vercel 폴백이다', () {
-    // 두 상수가 같은 호스트로 수렴하면 폴백이 무력화된다(회귀 방지).
-    expect(kLiveJsonFallbackUrl, isNot(equals(kLiveJsonUrl)));
-  }, skip: !const bool.fromEnvironment('dart.vm.product'));
+  test(
+    '릴리스 기본값은 Cloudflare 1순위 + Vercel 폴백이다',
+    () {
+      // 두 상수가 같은 호스트로 수렴하면 폴백이 무력화된다(회귀 방지).
+      expect(kLiveJsonFallbackUrl, isNot(equals(kLiveJsonUrl)));
+    },
+    skip: !const bool.fromEnvironment('dart.vm.product'),
+  );
 
   test('스냅샷 파싱은 endpoint 와 무관하게 동일하다', () async {
     for (final url in [_primary, _fallback]) {

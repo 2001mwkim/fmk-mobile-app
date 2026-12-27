@@ -102,6 +102,28 @@ class _MainShellState extends State<MainShell> {
   /// 강제 업데이트 팝업이 떠 있는 동안 true — 알림 탭이 팝업을 닫지 못하게 한다.
   bool _mandatoryUpdateShowing = false;
 
+  static bool _initialWidgetUriHandled = false;
+
+  /// 온보딩·업데이트 권장 팝업이 떠 있는 동안 true. 이때 딥링크의 popUntil 이 돌면
+  /// 그 화면이 닫히고 '완료/나중에'로 기록돼 버리므로, 딥링크를 보류했다가 닫힌 뒤 처리한다.
+  bool _startupPromptShowing = false;
+  Uri? _deferredWidgetUri;
+
+  Future<T?> _whileStartupPrompt<T>(Future<T?> Function() show) async {
+    _startupPromptShowing = true;
+    try {
+      return await show();
+    } finally {
+      _startupPromptShowing = false;
+      if (mounted) {
+        final uri = _deferredWidgetUri;
+        _deferredWidgetUri = null;
+        if (uri != null) _handleWidgetUri(uri);
+        _openFromNotification();
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -193,16 +215,18 @@ class _MainShellState extends State<MainShell> {
 
       final mandatory = verdict == AppUpdateVerdict.mandatory;
       _mandatoryUpdateShowing = mandatory;
-      final open = await showDialog<bool>(
-        context: context,
-        barrierDismissible: !mandatory,
-        builder: (dialogContext) => PopScope(
-          canPop: !mandatory,
-          child: _AppUpdateDialog(
-            message: info.message,
-            mandatory: mandatory,
-            onLater: () => Navigator.of(dialogContext).pop(false),
-            onUpdate: () => Navigator.of(dialogContext).pop(true),
+      final open = await _whileStartupPrompt(
+        () => showDialog<bool>(
+          context: context,
+          barrierDismissible: !mandatory,
+          builder: (dialogContext) => PopScope(
+            canPop: !mandatory,
+            child: _AppUpdateDialog(
+              message: info.message,
+              mandatory: mandatory,
+              onLater: () => Navigator.of(dialogContext).pop(false),
+              onUpdate: () => Navigator.of(dialogContext).pop(true),
+            ),
           ),
         ),
       );
@@ -236,10 +260,12 @@ class _MainShellState extends State<MainShell> {
         return false;
       }
       if (!mounted) return false;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (_) => const OnboardingScreen(),
+      await _whileStartupPrompt(
+        () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => const OnboardingScreen(),
+          ),
         ),
       );
       // 중간에 앱이 종료되면 다음 실행에 다시 보여주도록 끝난 뒤에 기록한다.
@@ -269,7 +295,13 @@ class _MainShellState extends State<MainShell> {
   /// 위젯 탭 딥링크(fmkwidget://live 등) → 해당 하단 탭으로 전환.
   /// 콜드 스타트(앱이 위젯으로 시작)와 웜 스타트(실행 중 위젯 탭) 모두 처리.
   Future<void> _bindWidgetLaunch() async {
-    _handleWidgetUri(await FmkHomeWidgetBridge.initialLaunchUri());
+    // 최초 실행 URI 는 프로세스당 한 번만 처리한다. 플러그인이 이 값을 소비하지 않아서,
+    // 테마 전환으로 셸이 리마운트될 때마다 같은 URI 가 다시 처리돼 종목이 바뀌고
+    // 방금 복원한 설정 화면이 닫혔다(State 필드는 리마운트 때 초기화되므로 static).
+    if (!_initialWidgetUriHandled) {
+      _initialWidgetUriHandled = true;
+      _handleWidgetUri(await FmkHomeWidgetBridge.initialLaunchUri());
+    }
     _widgetClickSub = FmkHomeWidgetBridge.widgetClicks().listen(
       _handleWidgetUri,
       // 테스트/플러그인 미등록 환경의 채널 오류는 조용히 무시.
@@ -290,6 +322,8 @@ class _MainShellState extends State<MainShell> {
   void _openFromNotification() {
     final tap = notificationTapRequested.value;
     if (!mounted || tap == null) return;
+    // 온보딩·업데이트 팝업이 떠 있으면 값을 남겨 두고 닫힌 뒤에 처리한다.
+    if (_startupPromptShowing) return;
     notificationTapRequested.value = null;
     // 닫을 수 없는 강제 업데이트 팝업이 떠 있으면 그대로 둔다(아래 popUntil 이 닫아 버린다).
     if (_mandatoryUpdateShowing) return;
@@ -332,6 +366,10 @@ class _MainShellState extends State<MainShell> {
     if (fmkWidgetOpensWecFollowSetting(uri) || fmkWidgetOpensWecHub(uri)) {
       // 닫을 수 없는 강제 업데이트 팝업은 그대로 둔다(popUntil 이 닫아 버린다).
       if (_mandatoryUpdateShowing) return;
+      if (_startupPromptShowing) {
+        _deferredWidgetUri = uri;
+        return;
+      }
       Navigator.of(context).popUntil((route) => route.isFirst);
       _openEndurance(WecHubTab.home);
       return;
@@ -388,18 +426,28 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(
         index: endurance ? 1 : 0,
         children: [
+          // IndexedStack 은 숨은 자식의 TickerMode 를 끄지 않는다(maintainAnimation).
+          // 직접 꺼서 ① 숨은 탭의 애니메이션을 멈추고 ② 라이브 센터 카드들이 이 값을
+          // 읽어 다른 탭·다른 종목에 있는 동안 좌표·갭·지연 폴링을 멈추게 한다.
           IndexedStack(
             index: _currentIndex,
             children: [
-              for (final screen in _screens) screen ?? const SizedBox.shrink(),
+              for (final (i, screen) in _screens.indexed)
+                TickerMode(
+                  enabled: !endurance && i == _currentIndex,
+                  child: screen ?? const SizedBox.shrink(),
+                ),
             ],
           ),
           if (endurance || _enduranceScreens.any((s) => s != null))
             IndexedStack(
               index: _enduranceIndex,
               children: [
-                for (final screen in _enduranceScreens)
-                  screen ?? const SizedBox.shrink(),
+                for (final (i, screen) in _enduranceScreens.indexed)
+                  TickerMode(
+                    enabled: endurance && i == _enduranceIndex,
+                    child: screen ?? const SizedBox.shrink(),
+                  ),
               ],
             )
           else

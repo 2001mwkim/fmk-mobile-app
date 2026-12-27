@@ -436,6 +436,34 @@ void main() {
       );
     });
 
+    test('MY TEAM 성적 요약은 실격·미분류를 리타이어로 뭉개지 않는다', () {
+      final json = jsonDecode(serverBody()) as Map<String, dynamic>;
+      final cars =
+          ((json['rounds'] as List).first as Map)['classification'] as List;
+      (cars.last as Map)['status'] = 'DSQ';
+      final round = GenesisFollowData.tryParse(json)!.rounds.first;
+      final results = round.teamResults('genesis', isDefaultTeam: false);
+      expect(results.map((r) => r.label), ['#17 3위', '#19 실격']);
+      expect(results.last.status, 'DSQ'); // 위젯은 이 코드를 그대로 쓴다
+    });
+
+    test('떠난 제조사를 골라 둔 기기는 기본 팀으로 돌아간다', () async {
+      // manufacturers 에는 지난 시즌 순위용으로 엔트리 없는 제조사(알핀)도 남아 있다.
+      SharedPreferences.setMockInitialValues({
+        followGenesisPrefsKey: true,
+        myWecTeamPrefsKey: 'alpine',
+      });
+      final controller = controllerWith(
+        MockClient((_) async => http.Response('', 500)),
+      );
+      await controller.load();
+      expect(
+        controller.data!.manufacturers.any((m) => m.id == 'alpine'),
+        isTrue,
+      );
+      expect(controller.myTeamId, 'genesis');
+    });
+
     test('결과 표의 시간·사유 한국어 표기', () {
       expect(wecResultTimeKo('+12 Laps'), '+12랩');
       expect(wecResultTimeKo('+1 Lap'), '+1랩');

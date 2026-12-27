@@ -77,26 +77,38 @@ class GenesisFollowController extends ChangeNotifier {
     final data = this.data;
     if (data == null) return null;
     final stored = _storedTeamId;
-    if (stored != null && data.manufacturers.any((m) => m.id == stored)) {
+    // manufacturers 에는 지난 시즌 순위용으로 떠난 제조사도 남으므로, 이번 시즌
+    // 엔트리에 차가 있는 목록(선택 시트와 같은 목록)으로 확인한다.
+    if (stored != null &&
+        data.selectableManufacturers.any((m) => m.id == stored)) {
       return stored;
     }
     return data.followedManufacturerId;
   }
 
-  /// MY WEC TEAM 을 한 번 물어볼 차례인지 — 고른 적이 없고 물은 적도 없을 때만 true 이고,
-  /// 부르는 순간 '물었음'으로 적는다(다시 부르면 false). 말없이 제네시스로 정해지던 것을
-  /// 첫 진입 때 한 번 고르게 하려는 것(2026-12-27). 건너뛰면 기본 팀 그대로다.
-  Future<bool> takeTeamPrompt() async {
+  /// MY WEC TEAM 을 한 번 물어볼 차례인지 — 고른 적이 없고 물은 적도 없을 때만 true.
+  /// 말없이 제네시스로 정해지던 것을 첫 진입 때 한 번 고르게 하려는 것(2026-12-27).
+  /// 건너뛰면 기본 팀 그대로다. '물었음' 기록은 [markTeamPrompted].
+  Future<bool> shouldPromptTeam() async {
     if (_storedTeamId != null) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(wecTeamPromptedPrefsKey) ?? false) return false;
-      if (prefs.getString(myWecTeamPrefsKey) != null) return false;
-      await prefs.setBool(wecTeamPromptedPrefsKey, true);
-      return true;
+      return prefs.getString(myWecTeamPrefsKey) == null;
     } catch (error, stack) {
       reportSilentFailure('genesis_follow_prefs', error, stack);
       return false;
+    }
+  }
+
+  /// 선택 시트를 실제로 띄운 뒤에 부른다 — 띄우기 전에 적으면 시트가 못 뜬 경우
+  /// (다른 화면이 앞에 있음)에도 다시 묻지 않게 된다.
+  Future<void> markTeamPrompted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(wecTeamPromptedPrefsKey, true);
+    } catch (error, stack) {
+      reportSilentFailure('genesis_follow_prefs', error, stack);
     }
   }
 

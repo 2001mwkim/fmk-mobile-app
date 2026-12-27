@@ -430,6 +430,8 @@ class FmkWecTeamWidgetProvider : FmkWecWidgetProvider() {
         R.id.tv_wecTeam_d1_pos, R.id.tv_wecTeam_d1_pts,
         R.id.tv_wecTeam_d2_pos, R.id.tv_wecTeam_d2_pts)) {
       views.setTextViewText(id, "")
+      // 글자만 비우면 칸 폭(8+40+8dp)이 남아 이름이 절반 폭에서 잘린다 — 접는다.
+      views.setViewVisibility(id, View.GONE)
     }
   }
 
@@ -442,6 +444,9 @@ class FmkWecTeamWidgetProvider : FmkWecWidgetProvider() {
     views.setViewVisibility(rowId, if (car.isEmpty()) View.INVISIBLE else View.VISIBLE)
     if (car.isEmpty()) return
     views.setTextViewText(codeId, car)
+    // bindNextRound 가 접어 둔 칸을 되돌린다(같은 행을 지난 레이스 성적에 다시 쓴다).
+    views.setViewVisibility(posId, View.VISIBLE)
+    views.setViewVisibility(ptsId, View.VISIBLE)
     // 가운데 칸(MY TEAM 의 순위 자리)은 비우고 오른쪽 끝에 결과를 둔다.
     views.setTextViewText(posId, "")
     views.setTextViewText(ptsId, data.getString("wecTeamLast${index}Pos", "").orEmpty())

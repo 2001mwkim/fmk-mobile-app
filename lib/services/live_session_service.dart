@@ -96,7 +96,21 @@ class LiveSessionService {
     this.fallbackUrl = kLiveJsonFallbackUrl,
     this.client,
     this.delaySeconds = 0,
+    this.clock,
   });
+
+  /// 테스트 주입용 시계.
+  final DateTime Function()? clock;
+
+  /// 폴백을 쓰는 동안 1순위를 다시 찔러 보는 간격. 폴백(Vercel)은 collector 가 죽어도
+  /// 200 을 주므로 "폴백이 실패해야 복귀"로는 영영 돌아오지 않았다 — 그 기기의 라이브
+  /// 폴링이 전부 Vercel 무료 한도로 갔다. 5분에 한 번이면 죽은 1순위에 쓰는 비용은
+  /// 타임아웃 한 번이다.
+  static const Duration primaryRetryInterval = Duration(minutes: 5);
+
+  DateTime? _lastPrimaryAttemptAt;
+
+  DateTime _now() => (clock ?? DateTime.now)();
 
   final String url;
 
@@ -118,8 +132,8 @@ class LiveSessionService {
   /// 마지막으로 성공한 endpoint 의 인덱스 — 다음 폴링의 1순위가 된다.
   ///
   /// DNS 장애처럼 한쪽이 오래 죽어 있을 때 매번 죽은 쪽부터 찌르면 폴링마다
-  /// 타임아웃을 먹는다. 반대로 정상화되면 1순위가 다시 성공하므로 별도 복구
-  /// 로직 없이 원래 경로로 돌아온다.
+  /// 타임아웃을 먹는다. 폴백을 쓰는 동안엔 [primaryRetryInterval] 마다 1순위를
+  /// 먼저 시도해 원래 경로로 돌아온다.
   int _preferredIndex = 0;
 
   /// 현재 1순위 endpoint. 폴백이 쓰이고 있는지 확인·로깅용.
@@ -136,8 +150,16 @@ class LiveSessionService {
   /// 경우다. `succeeded == true && snapshot == null` 은 응답은 받았지만 표시할
   /// 스냅샷이 없는 경우로, 정상 응답이므로 폴백으로 넘어가지 않는다.
   Future<LiveSessionFetchResult> fetchResult() async {
+    var start = _preferredIndex;
+    if (start != 0) {
+      final last = _lastPrimaryAttemptAt;
+      if (last == null || _now().difference(last) >= primaryRetryInterval) {
+        start = 0;
+      }
+    }
     for (var offset = 0; offset < endpoints.length; offset++) {
-      final index = (_preferredIndex + offset) % endpoints.length;
+      final index = (start + offset) % endpoints.length;
+      if (index == 0) _lastPrimaryAttemptAt = _now();
       final result = await _fetchFrom(endpoints[index]);
       if (result.succeeded) {
         _preferredIndex = index;

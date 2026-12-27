@@ -160,13 +160,22 @@ class WecCar {
 }
 
 class WecCarResult {
-  const WecCarResult({required this.car, this.position, this.note});
+  const WecCarResult({
+    required this.car,
+    this.position,
+    this.note,
+    this.status,
+  });
 
   final String car;
 
   /// 클래스(하이퍼카) 순위. 완주하지 못했으면 null.
   final int? position;
   final String? note;
+
+  /// 완주로 분류되지 않은 사유 코드('DNF'|'NC'|'DSQ'|'DNS'). 전체 결과에서 뽑았을 때만
+  /// 있다 — 서버가 제네시스 두 대만 따로 준 값에는 없다.
+  final String? status;
 
   /// '#17 7위' / '#19 리타이어'.
   String get label =>
@@ -250,10 +259,19 @@ class WecRound {
           WecCarResult(
             car: car.number,
             position: car.position,
-            note: car.position == null ? '리타이어' : null,
+            // 전체 결과 표는 DSQ/NC 를 구분해 보여주므로 요약도 같은 말을 쓴다.
+            note: car.position == null ? _statusKo(car.status) : null,
+            status: car.position == null ? car.status : null,
           ),
     ];
   }
+
+  static String _statusKo(String? status) => switch (status) {
+    'DSQ' => '실격',
+    'NC' => '완주 미인정',
+    'DNS' => '미출발',
+    _ => '리타이어',
+  };
 
   /// '3.25~27', 달이 넘어가면 '6.30~7.2'.
   String get dateLabel {

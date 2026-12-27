@@ -33,9 +33,7 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
-  testWidgets('오프시즌에는 다음 시즌 개막전까지 카운트다운하고 순위는 지난 시즌 최종이다', (
-    tester,
-  ) async {
+  testWidgets('오프시즌에는 다음 시즌 개막전까지 카운트다운하고 순위는 지난 시즌 최종이다', (tester) async {
     // 2026 시즌은 끝났고 2027 일정이 들어온 상태(개막전 바레인 3/12 – 14).
     await _pumpHome(tester, now: DateTime.parse('2026-12-16T12:00:00+09:00'));
 
@@ -60,7 +58,8 @@ void main() {
     expect(find.text('다음 그랑프리'), findsNothing);
     expect(find.text('진행중'), findsNothing);
     expect(find.text('아부다비 그랑프리'), findsNothing);
-    expect(find.text('2027 최종 순위'), findsOneWidget);
+    // 서버 순위를 못 받은 테스트라 번들(2026 최종)이 그대로 떠 있다.
+    expect(find.text('2026 최종 순위'), findsOneWidget);
   });
 
   testWidgets('home hero shows live state instead of a zero countdown', (

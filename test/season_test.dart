@@ -42,6 +42,16 @@ void main() {
     );
   });
 
+  test('순위 문구는 시계보다 데이터가 밝힌 시즌을 따른다', () {
+    // 개막전은 끝났지만 서버 순위는 아직 2026 최종 — '2027 시즌 기준'이라고 적으면 안 된다.
+    final midSeason = DateTime.parse('2027-06-01T12:00:00+09:00');
+    expect(seasonStandingsLabel(midSeason, 2026), '2026 시즌 최종');
+    expect(isStandingsFinal(midSeason, 2026), isTrue);
+    expect(seasonStandingsLabel(midSeason, 2027), '2027 시즌 기준');
+    // 시즌을 모르는 구버전 응답은 시계로 폴백.
+    expect(seasonStandingsLabel(midSeason), '2027 시즌 기준');
+  });
+
   test('다음 시즌 개막전 정보가 없으면 남은 날을 계산하지 않는다', () {
     // 2027 전체 일정을 넣으면서 nextSeasonOpener 를 비웠다.
     expect(nextSeasonOpener, isNull);
@@ -56,9 +66,10 @@ void main() {
 
   test('일정은 2027 시즌 24라운드이고 지난 시즌 그랑프리도 id 로 찾을 수 있다', () {
     expect(races.length, 24);
-    expect([for (final race in races) race.round], [
-      for (var round = 1; round <= 24; round++) round,
-    ]);
+    expect(
+      [for (final race in races) race.round],
+      [for (var round = 1; round <= 24; round++) round],
+    );
     expect(races.every((race) => raceSeason(race) == kSeason), isTrue);
     expect(races.where((race) => race.hasSprint).length, 10);
     for (final race in races) {
