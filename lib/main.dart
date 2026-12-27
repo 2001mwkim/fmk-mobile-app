@@ -8,10 +8,12 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'app.dart';
+import 'services/app_mode_controller.dart';
 import 'services/app_theme_controller.dart';
 import 'services/error_reporting.dart';
 import 'services/fmk_home_widget_bridge.dart';
 import 'services/fmk_live_activity_bridge.dart';
+import 'services/genesis_follow_controller.dart';
 import 'services/live_activity_service.dart';
 import 'services/live_session_controller.dart';
 import 'services/notification_settings_controller.dart';
@@ -74,6 +76,14 @@ void fmkWidgetBackgroundDispatcher() {
       if (needsStandings) {
         await FmkHomeWidgetBridge.refreshStandingsFromNetwork();
       }
+      // WEC 위젯이 깔린 기기만: 팔로우를 켰으면 /wec.json 을 6시간 캐시로 확인해
+      // (하루 최대 4건, Cloudflare) 결과·순위를 위젯에 반영한다. 끈 기기는 요청 0.
+      final needsWec = installed.any((widget) {
+        final name = widget.androidClassName ?? '';
+        return name.endsWith('FmkWecScheduleWidgetProvider') ||
+            name.endsWith('FmkWecTeamWidgetProvider');
+      });
+      if (needsWec) await FmkHomeWidgetBridge.updateWec();
       return true;
     } catch (error, stackTrace) {
       // 실패해도 재시도 폭주를 피하기 위해 성공 처리(다음 주기에 다시 시도).
@@ -144,15 +154,17 @@ Future<void> _bootstrap() async {
   } catch (error, stackTrace) {
     reportSilentFailure('theme_load', error, stackTrace);
   }
+  // 마지막에 보던 종목(Via Formula / Via Endurance)으로 첫 화면을 그린다.
+  await appModeController.load();
+  // WEC 팔로우 여부를 읽는다 — 켠 기기만 6시간 캐시로 `/wec.json` 을 본다(끈 기기는 요청 0).
+  unawaited(genesisFollowController.load());
   liveSessionController.attachLifecycle();
   liveSessionController.enabled = true;
   // iOS Live Activity(잠금화면·다이나믹 아일랜드) — 라이브 폴링과 동기화.
   FmkLiveActivityBridge.bindTo(liveSessionController);
   // 라이브 세션 중 Android Now Bar(Live Update) 서비스를 켜고 끈다(Android 전용).
   LiveActivityBridge.bindTo(liveSessionController);
-  unawaited(
-    FmkHomeWidgetBridge.update(),
-  );
+  unawaited(FmkHomeWidgetBridge.update());
   unawaited(
     FmkLiveActivityBridge.sync(snapshot: liveSessionController.snapshot),
   );
@@ -161,6 +173,14 @@ Future<void> _bootstrap() async {
   // 예측을 내면 그 예측의 마감 알림을 지운다.
   PollsRepository.myVotesRevision.addListener(
     notificationSettingsController.onPredictionVotesChanged,
+  );
+  // WEC 일정이 바뀌면(시작 시각 발표·팔로우 끄기) WEC 레이스 알림을 다시 건다.
+  genesisFollowController.addListener(
+    notificationSettingsController.onWecDataChanged,
+  );
+  // 팔로우·MY WEC TEAM·일정·순위가 바뀌면 WEC 위젯도 따라온다(값이 같으면 no-op).
+  genesisFollowController.addListener(
+    () => unawaited(FmkHomeWidgetBridge.updateWec()),
   );
   // 첫 예측 직후 '예측 마감 알림'을 한 번 권한다.
   onPredictionVoted = offerPredictionReminder;

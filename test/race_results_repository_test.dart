@@ -13,6 +13,25 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('막 끝난 그랑프리만 결과를 짧은 수명으로 다시 묻는다', () {
+    final race = getRaceById('australia-2027')!;
+    final end = getSessionEndDate(
+      race,
+      race.sessions.firstWhere((s) => s.id == 'race'),
+    );
+    expect(
+      awaitingRaceResult(race, end.subtract(const Duration(hours: 1))),
+      isFalse,
+    );
+    expect(
+      awaitingRaceResult(race, end.add(const Duration(minutes: 5))),
+      isTrue,
+    );
+    expect(awaitingRaceResult(race, end.add(const Duration(days: 2))), isTrue);
+    expect(awaitingRaceResult(race, end.add(const Duration(days: 4))), isFalse);
+    expect(awaitingRaceResult(null), isFalse);
+  });
+
   Map<String, dynamic> resultRow(int position, String driverKo, num points) => {
     'position': position,
     'positionLabel': '$position',

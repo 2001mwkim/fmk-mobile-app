@@ -24,6 +24,7 @@ class HomeMyPicksCard extends StatefulWidget {
     required this.teams,
     this.controller,
     this.now,
+    this.dataSeason,
   });
 
   final List<DriverStanding> drivers;
@@ -34,6 +35,9 @@ class HomeMyPicksCard extends StatefulWidget {
 
   /// 순위가 지난 시즌 최종인지 고를 기준 시각(테스트 주입용).
   final DateTime? now;
+
+  /// 넘겨받은 순위의 시즌(없으면 시계로 판정) — 아래 '최종 순위 기준' 꼬리표용.
+  final int? dataSeason;
 
   @override
   State<HomeMyPicksCard> createState() => _HomeMyPicksCardState();
@@ -197,11 +201,11 @@ class _HomeMyPicksCardState extends State<HomeMyPicksCard> {
                   ),
                 ),
               // 개막 전에는 지난 시즌 최종 순위라는 것을 밝힌다.
-              if (!empty && isStandingsFinal(widget.now))
+              if (!empty && isStandingsFinal(widget.now, widget.dataSeason))
                 Padding(
                   padding: const EdgeInsets.only(left: 4, top: 8),
                   child: Text(
-                    '${resultsSeason(widget.now)} 시즌 최종 순위 기준',
+                    '${standingsSeason(widget.now, widget.dataSeason)} 시즌 최종 순위 기준',
                     style: AppType.caption.copyWith(color: AppColors.textMuted),
                   ),
                 ),

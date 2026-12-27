@@ -17,10 +17,15 @@ class StandingsSnapshot {
   const StandingsSnapshot({
     required this.driverStandings,
     required this.constructorStandings,
+    this.season,
   });
 
   final List<DriverStanding> driverStandings;
   final List<ConstructorStanding> constructorStandings;
+
+  /// 이 순위의 시즌(응답의 `season`). 구버전 서버 응답엔 없다 — 문구는
+  /// `standingsSeason` 이 시계로 폴백한다.
+  final int? season;
 }
 
 /// 챔피언십 순위 공급 계층.
@@ -189,9 +194,11 @@ StandingsSnapshot? parseStandingsJson(String body) {
     if (drivers.length < 10 || constructors.length < 5) return null;
     drivers.sort((a, b) => a.position.compareTo(b.position));
     constructors.sort((a, b) => a.position.compareTo(b.position));
+    final season = decoded['season'];
     return StandingsSnapshot(
       driverStandings: drivers,
       constructorStandings: constructors,
+      season: season is int ? season : null,
     );
   } catch (_) {
     return null;

@@ -34,7 +34,10 @@ void main() {
       liveGapHistoryUrlFor('https://live.formulamagazine.kr/live.json'),
       'https://live.formulamagazine.kr/gap-history.json',
     );
-    expect(liveGapHistoryUrlFor('https://www.formulamagazine.kr/api/live'), isNull);
+    expect(
+      liveGapHistoryUrlFor('https://www.formulamagazine.kr/api/live'),
+      isNull,
+    );
   });
 
   test('세로축 상한은 5초 단위, 5~60초 사이', () {
@@ -100,6 +103,39 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('gap-chip-VER')));
     await tester.pump();
     expect(chip('VER').selected, isFalse);
+  });
+
+  test('카드가 가려져 있거나 앱이 백그라운드면 폴링하지 않는다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    var requests = 0;
+    final controller = GapHistoryController(
+      delaySeconds: 0,
+      url: 'https://live.example/gap-history.json',
+      pollInterval: const Duration(milliseconds: 20),
+      client: MockClient((_) async {
+        requests++;
+        return http.Response(_body, 200);
+      }),
+    );
+    Future<void> wait() =>
+        Future<void>.delayed(const Duration(milliseconds: 90));
+
+    controller.visible = false;
+    controller.start();
+    await wait();
+    expect(requests, 0);
+
+    controller.visible = true; // 탭으로 돌아오면 다시 돈다
+    await wait();
+    expect(requests, greaterThan(1));
+
+    // 백그라운드로 가면 멈춘다(요청 중이었어도 끝난 뒤 다시 예약하지 않는다).
+    controller.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await wait();
+    final paused = requests;
+    await wait();
+    expect(requests, paused);
+    controller.dispose();
   });
 
   test('연습·퀄리에는 카드를 띄우지 않는다', () {

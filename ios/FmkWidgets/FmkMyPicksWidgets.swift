@@ -11,6 +11,7 @@ import WidgetKit
 // 미설정이면 "앱에서 설정" 안내 + fmkwidget://mypicks 딥링크(설정 화면).
 
 // ── 공통: 레이아웃 ──
+// (FmkWecWidgets.swift 의 WEC 위젯도 같은 부품을 쓴다 — 그래서 private 이 아니다.)
 // 기존 일정·순위 위젯 문법을 기본으로 한다: 그라데이션 배경, 레드 킥커,
 // 팀 컬러는 이름 옆 얇은 바. 여기에 팀 컬러 글로우(우상단, 은은하게)만 더해
 // "내 것" 느낌을 준다 — 풀스트라이프·이탤릭 같은 장식은 쓰지 않는다.
@@ -18,7 +19,7 @@ import WidgetKit
 extension View {
   /// 기본 그라데이션 위에 팀 컬러 글로우(우상단)를 얹은 위젯 배경.
   @ViewBuilder
-  fileprivate func fmkMyPicksBackground(accent: Color) -> some View {
+  func fmkMyPicksBackground(accent: Color) -> some View {
     let layer = ZStack {
       FmkTheme.background
       RadialGradient(
@@ -33,7 +34,7 @@ extension View {
   }
 }
 
-private struct FmkPlainLayout<Content: View>: View {
+struct FmkPlainLayout<Content: View>: View {
   let compact: Bool
   @ViewBuilder let content: () -> Content
 
@@ -47,7 +48,7 @@ private struct FmkPlainLayout<Content: View>: View {
 
 /// 큰 헤드라인(TLA 또는 팀 풀네임) + 왼쪽 팀 컬러 바. 바는 텍스트 높이를
 /// 따라 늘어나므로 2줄 팀명("RED BULL\nRACING")에도 맞는다.
-private struct FmkCodeHeadline: View {
+struct FmkCodeHeadline: View {
   let code: String
   let accent: Color
   let size: CGFloat
@@ -71,7 +72,7 @@ private struct FmkCodeHeadline: View {
 }
 
 /// 킥커("MY DRIVER") — 기존 위젯의 'VIA FORMULA' 킥커와 같은 레드/자간.
-private struct FmkKicker: View {
+struct FmkKicker: View {
   let text: String
   var body: some View {
     Text(text)
@@ -96,7 +97,7 @@ private struct FmkChangeBadge: View {
 }
 
 /// 하단 스탯 줄: 왼쪽 큰 P4, 오른쪽 138 PTS. (선두 격차는 정보 과잉이라 뺐다.)
-private struct FmkStatLine: View {
+struct FmkStatLine: View {
   let found: Bool
   let position: Int
   let points: String
@@ -176,7 +177,7 @@ struct FmkMyDriverProvider: TimelineProvider {
   }
 }
 
-private var fmkMyPicksFamilies: [WidgetFamily] {
+var fmkMyPicksFamilies: [WidgetFamily] {
   if #available(iOSApplicationExtension 16.0, *) {
     return [.systemSmall, .systemMedium, .accessoryInline, .accessoryRectangular]
   }

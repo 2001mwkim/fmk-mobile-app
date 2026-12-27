@@ -6,13 +6,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/driver_team_assignments.dart';
 import '../data/races.dart';
 import '../data/season.dart';
+import '../models/race.dart';
 import '../models/race_result.dart';
 import 'error_reporting.dart';
 import 'api_origin.dart';
 
 /// 결과 요청 타임아웃(순위/뉴스와 동일 — 화면 응답성 우선).
 const Duration kRaceResultsFetchTimeout = Duration(seconds: 8);
-const Duration kRaceResultsCacheTtl = Duration(minutes: 30);
+
+/// 결과 캐시 수명. 6시간 — 서버가 F1DB 를 6시간마다 확인하므로 더 자주 물어도 얻는 게 없다.
+/// 30분이던 때는 iOS 가 앱을 켤 때마다(위젯 브리지의 최근 결과 확인) Vercel 을
+/// 불러 무료 한도를 갉아먹었다(2026-12-27, '외부 비용 제약').
+const Duration kRaceResultsCacheTtl = Duration(hours: 6);
 
 /// 서버에서 받은 한 그랑프리의 레이스 결과.
 class RaceResultData {
@@ -104,6 +109,20 @@ abstract class RaceResultsRepository {
   Future<SeasonRaceResults?> fetchSeasonResults({int? season});
 }
 
+/// 결과를 기다리는 그랑프리에만 쓰는 짧은 캐시 수명([awaitingRaceResult]).
+const Duration kRaceResultsAwaitingTtl = Duration(minutes: 30);
+
+/// 레이스가 일정상 끝난 지 3일이 안 됐는지 — 결과가 곧 올라올(또는 막 올라온) 그랑프리.
+bool awaitingRaceResult(Race? race, [DateTime? now]) {
+  if (race == null) return false;
+  final session = race.sessions.where((s) => s.id == 'race').firstOrNull;
+  if (session == null) return false;
+  final sinceEnd = (now ?? DateTime.now()).difference(
+    getSessionEndDate(race, session),
+  );
+  return !sinceEnd.isNegative && sinceEnd < const Duration(days: 3);
+}
+
 /// 실서버 구현(앱 기본값). origin 은 뉴스/순위와 같은 Vercel 도메인
 /// ([kNewsApiBaseUrl] 공용 — `--dart-define=NEWS_API_BASE_URL` 로 재정의).
 class HttpRaceResultsRepository implements RaceResultsRepository {
@@ -169,9 +188,21 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     season ??= known == null ? resultsSeason() : raceSeason(known);
     if (client == null && baseUrl == kNewsApiBaseUrl) {
       final body = await _loadSharedBody(season);
-      return body == null
-          ? null
-          : parseRaceSessionResultsJson(body, raceId: raceId);
+      if (body == null) return null;
+      final parsed = parseRaceSessionResultsJson(body, raceId: raceId);
+      if ((parsed == null || parsed.isEmpty) && awaitingRaceResult(known)) {
+        // 막 끝난 그랑프리인데 저장분에 결과가 없다 — 6시간을 기다리지 않고 30분 수명으로
+        // 다시 본다. 안 그러면 결과가 올라온 뒤에도 '준비 중'이 6시간 남는다(이 화면을 여는
+        // 기기만, 결과가 들어올 때까지 30분에 1건).
+        final fresh = await _loadSharedBody(
+          season,
+          maxAge: kRaceResultsAwaitingTtl,
+        );
+        if (fresh != null && !identical(fresh, body)) {
+          return parseRaceSessionResultsJson(fresh, raceId: raceId);
+        }
+      }
+      return parsed;
     }
     final httpClient = client ?? http.Client();
     try {
@@ -245,20 +276,23 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     }
   }
 
-  Future<String?> _loadSharedBody(int season) async {
+  Future<String?> _loadSharedBody(
+    int season, {
+    Duration maxAge = kRaceResultsCacheTtl,
+  }) async {
     final now = DateTime.now();
     final memoryBody = _memoryBody;
     final memoryAt = _memoryFetchedAt;
     if (memoryBody != null &&
         memoryAt != null &&
         _memorySeason == season &&
-        now.difference(memoryAt) < kRaceResultsCacheTtl) {
+        now.difference(memoryAt) < maxAge) {
       return memoryBody;
     }
 
     final pending = _sharedLoads[season];
     if (pending != null) return pending;
-    final load = _readOrFetchSharedBody(season, now);
+    final load = _readOrFetchSharedBody(season, now, maxAge);
     _sharedLoads[season] = load;
     try {
       return await load;
@@ -267,7 +301,11 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     }
   }
 
-  Future<String?> _readOrFetchSharedBody(int season, DateTime now) async {
+  Future<String?> _readOrFetchSharedBody(
+    int season,
+    DateTime now,
+    Duration maxAge,
+  ) async {
     final preferences = await SharedPreferences.getInstance();
     final bodyKey = '${_cacheBodyKey}_$season';
     final timeKey = '${_cacheTimeKey}_$season';
@@ -276,9 +314,7 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     final diskAt = diskTimeMillis == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(diskTimeMillis);
-    if (diskBody != null &&
-        diskAt != null &&
-        now.difference(diskAt) < kRaceResultsCacheTtl) {
+    if (diskBody != null && diskAt != null && now.difference(diskAt) < maxAge) {
       _memoryBody = diskBody;
       _memoryFetchedAt = diskAt;
       _memorySeason = season;
@@ -305,6 +341,18 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
       if (decoded is! Map || (decoded['f1dbTag'] ?? '') == '') {
         reportDataAnomaly('race_results', 'missing f1dbTag in 200 response');
       }
+      // 서버가 서빙 시즌을 올리면 지난 시즌 요청에 다른 시즌·빈 races 를 200 으로 준다.
+      // 끝난 시즌 결과가 빈 값으로 바뀔 일은 없으므로, 받아 둔 본문이 있으면 그걸 지킨다
+      // (덮어쓰면 시즌 리캡이 '불러올 수 없음'이 된다). 확인 시각만 갱신해 재요청을 막는다.
+      if (diskBody != null &&
+          decoded is Map &&
+          _losesSeasonData(decoded, season, diskBody)) {
+        _memoryBody = diskBody;
+        _memoryFetchedAt = now;
+        _memorySeason = season;
+        await preferences.setInt(timeKey, now.millisecondsSinceEpoch);
+        return diskBody;
+      }
       _memoryBody = body;
       _memoryFetchedAt = now;
       _memorySeason = season;
@@ -319,6 +367,28 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     } finally {
       httpClient.close();
     }
+  }
+}
+
+/// 새 응답으로 덮어쓰면 저장분의 결과를 잃는지 — 다른 시즌의 응답이거나, races 가
+/// 비었는데 저장분에는 결과가 있을 때.
+bool _losesSeasonData(
+  Map<dynamic, dynamic> fresh,
+  int season,
+  String diskBody,
+) {
+  final freshSeason = fresh['season'];
+  final freshRaces = fresh['races'];
+  final mismatched = freshSeason is int && freshSeason != season;
+  final empty = freshRaces is! List || freshRaces.isEmpty;
+  if (!mismatched && !empty) return false;
+  try {
+    final disk = jsonDecode(diskBody);
+    return disk is Map &&
+        disk['races'] is List &&
+        (disk['races'] as List).isNotEmpty;
+  } catch (_) {
+    return false;
   }
 }
 

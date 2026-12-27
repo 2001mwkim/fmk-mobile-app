@@ -189,7 +189,7 @@ enum FmkLive {
     let active = isSessionActive(snapshot: snapshot, payload: payload, now: now)
     if !active {
       guard snapshot.status == "ended" else { return nil }
-      guard let until = resultVisibleUntil(snapshot: snapshot, payload: payload),
+      guard let until = resultVisibleUntil(snapshot: snapshot, payload: payload, now: now),
         now < until
       else { return nil }
     }
@@ -243,10 +243,13 @@ enum FmkLive {
   /// 스케줄 매칭 실패 시 collector 의 visibleUntil → endedAt+30분 순 폴백
   /// (isLiveSnapshotDisplayable 의 안전 폴백과 동일한 취지).
   static func resultVisibleUntil(
-    snapshot: FmkLiveSnapshot, payload: FmkPayload
+    snapshot: FmkLiveSnapshot, payload: FmkPayload, now: Date = Date()
   ) -> Date? {
+    // 일정상 아직 시작하지 않은 세션의 ended(endedAt 없음)는 지난 시즌 세션이 새 시즌 id 로
+    // 온 것이다 — 일정으로 기한을 만들지 않는다(scheduledLiveSessionEnd 와 같은 규칙).
     if let row = matchedScheduleRow(snapshot: snapshot, payload: payload),
-      let index = payload.sessions.firstIndex(where: { $0.id == row.id })
+      let index = payload.sessions.firstIndex(where: { $0.id == row.id }),
+      snapshot.endedAt != nil || row.start.map({ now >= $0 }) ?? true
     {
       let next = payload.sessions.dropFirst(index + 1).first { $0.start != nil }
       if let nextStart = next?.start {

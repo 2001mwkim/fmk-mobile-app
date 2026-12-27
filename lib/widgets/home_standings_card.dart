@@ -47,6 +47,9 @@ class _HomeStandingsCardState extends State<HomeStandingsCard> {
   List<ConstructorStanding> _constructors =
       static_standings.constructorStandings;
 
+  /// 지금 떠 있는 표의 시즌 — 문구('n 시즌 최종/기준')는 시계가 아니라 이 값을 따른다.
+  int? _dataSeason = static_standings.kBundledStandingsSeason;
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +63,7 @@ class _HomeStandingsCardState extends State<HomeStandingsCard> {
     setState(() {
       _drivers = snapshot.driverStandings;
       _constructors = snapshot.constructorStandings;
+      _dataSeason = snapshot.season;
     });
   }
 
@@ -89,8 +93,8 @@ class _HomeStandingsCardState extends State<HomeStandingsCard> {
                 children: [
                   Expanded(
                     child: Text(
-                      isStandingsFinal(widget.now)
-                          ? '${resultsSeason(widget.now)} 최종 순위'
+                      isStandingsFinal(widget.now, _dataSeason)
+                          ? '${standingsSeason(widget.now, _dataSeason)} 최종 순위'
                           : '챔피언십 순위',
                       style: AppType.title.copyWith(
                         fontSize: 20,
@@ -165,6 +169,7 @@ class _HomeStandingsCardState extends State<HomeStandingsCard> {
           drivers: _drivers,
           teams: _constructors,
           now: widget.now,
+          dataSeason: _dataSeason,
         ),
         standings,
       ],

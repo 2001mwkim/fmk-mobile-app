@@ -8,14 +8,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/genesis_follow.dart';
 import 'error_reporting.dart';
 
-/// 제네시스 마그마 레이싱 팔로우 여부(설정 › 팔로우). 기본은 꺼짐 — F1 만 보는
-/// 대다수 사용자의 홈·소식 화면은 그대로다.
+/// WEC 팔로우 여부 — 홈 제목에서 Via Endurance 에 한 번이라도 들어오면 켜진다
+/// (`AppModeController.setMode`, 2026-12-27 에 설정 › 팔로우 스위치를 없앴다). 기본은 꺼짐 — F1 만 보는 대다수 사용자의 홈은
+/// 그대로다. 키 이름은 제네시스만 보여주던 첫 버전의 것을 그대로 쓴다(켜 둔 사람 유지).
 const String followGenesisPrefsKey = 'follow_genesis';
-const String genesisFollowCachePrefsKey = 'genesis_follow_cache_json';
-const String genesisFollowCacheAtPrefsKey = 'genesis_follow_cache_at_ms';
 
-/// 번들 사본(collector `data/wec.json` 과 같은 파일). 서버에 한 번도 닿지 못한
-/// 기기에서도 일정이 보이게 한다 — 소식은 서버 응답에만 있다.
+/// `/genesis.json` 을 받던 옛 저장분(`genesis_follow_cache_*`)과 키를 나눈다 — 옛 저장분엔
+/// 엔트리·순위가 없어서, 같은 키면 업데이트 뒤 6시간 동안 빈 순위 탭이 보인다.
+const String genesisFollowCachePrefsKey = 'wec_follow_cache_json';
+const String genesisFollowCacheAtPrefsKey = 'wec_follow_cache_at_ms';
+
+/// MY WEC TEAM — 고른 제조사 id(collector `manufacturers[].id`). 없으면 제네시스.
+const String myWecTeamPrefsKey = 'my_wec_team';
+
+/// Via Endurance 에 처음 들어왔을 때 MY WEC TEAM 을 한 번 물었는지.
+const String wecTeamPromptedPrefsKey = 'wec_team_prompted_v1';
+
+/// 번들 사본 — 서버 `/wec.json` 응답에서 소식만 뺀 것. 서버에 한 번도 닿지 못한
+/// 기기에서도 일정·엔트리·지난 시즌 순위가 보이게 한다.
 const String kGenesisFollowAsset = 'assets/genesis_follow.json';
 
 const bool _kIsReleaseBuild = bool.fromEnvironment('dart.vm.product');
@@ -24,11 +34,12 @@ const bool _kIsReleaseBuild = bool.fromEnvironment('dart.vm.product');
 const String kGenesisFollowUrl = String.fromEnvironment(
   'GENESIS_FOLLOW_URL',
   defaultValue: _kIsReleaseBuild
-      ? 'https://live.formulamagazine.kr/genesis.json'
-      : 'http://localhost:8787/genesis.json',
+      ? 'https://live.formulamagazine.kr/wec.json'
+      : 'http://localhost:8787/wec.json',
 );
 
-/// 일정은 사람이 가끔 고치고 보도자료는 한 달에 몇 건이라 6시간이면 충분하다.
+/// 일정은 사람이 가끔 고치고, 결과·순위는 레이스 뒤 서버가 6시간마다 확인하며,
+/// 보도자료는 한 달에 몇 건이라 6시간이면 충분하다.
 /// **팔로우를 켠 기기만** 요청한다 — 디바이스당 하루 최대 4건(끈 기기는 0건).
 const Duration kGenesisFollowCacheTtl = Duration(hours: 6);
 
@@ -50,6 +61,7 @@ class GenesisFollowController extends ChangeNotifier {
 
   bool _following = false;
   bool _loaded = false;
+  String? _storedTeamId;
   GenesisFollowData? _data;
   DateTime? _fetchedAt;
   bool _lastFetchFailed = false;
@@ -58,6 +70,61 @@ class GenesisFollowController extends ChangeNotifier {
   bool get following => _following;
   bool get isLoaded => _loaded;
   GenesisFollowData? get data => _following ? _data : null;
+
+  /// MY WEC TEAM 의 제조사 id. 고른 적이 없거나 고른 제조사가 이번 시즌 목록에서
+  /// 빠졌으면 기본 팀(제네시스)으로 돌아간다. 순위·엔트리·결과에서 이 팀 줄을 표시한다.
+  String? get myTeamId {
+    final data = this.data;
+    if (data == null) return null;
+    final stored = _storedTeamId;
+    // manufacturers 에는 지난 시즌 순위용으로 떠난 제조사도 남으므로, 이번 시즌
+    // 엔트리에 차가 있는 목록(선택 시트와 같은 목록)으로 확인한다.
+    if (stored != null &&
+        data.selectableManufacturers.any((m) => m.id == stored)) {
+      return stored;
+    }
+    return data.followedManufacturerId;
+  }
+
+  /// MY WEC TEAM 을 한 번 물어볼 차례인지 — 고른 적이 없고 물은 적도 없을 때만 true.
+  /// 말없이 제네시스로 정해지던 것을 첫 진입 때 한 번 고르게 하려는 것(2026-12-27).
+  /// 건너뛰면 기본 팀 그대로다. '물었음' 기록은 [markTeamPrompted].
+  Future<bool> shouldPromptTeam() async {
+    if (_storedTeamId != null) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(wecTeamPromptedPrefsKey) ?? false) return false;
+      return prefs.getString(myWecTeamPrefsKey) == null;
+    } catch (error, stack) {
+      reportSilentFailure('genesis_follow_prefs', error, stack);
+      return false;
+    }
+  }
+
+  /// 선택 시트를 실제로 띄운 뒤에 부른다 — 띄우기 전에 적으면 시트가 못 뜬 경우
+  /// (다른 화면이 앞에 있음)에도 다시 묻지 않게 된다.
+  Future<void> markTeamPrompted() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(wecTeamPromptedPrefsKey, true);
+    } catch (error, stack) {
+      reportSilentFailure('genesis_follow_prefs', error, stack);
+    }
+  }
+
+  /// [myTeamId] 가 서버가 두 대의 성적을 따로 주는 기본 팀(제네시스)인지.
+  bool get isDefaultTeam => myTeamId == data?.followedManufacturerId;
+
+  Future<void> setMyTeam(String manufacturerId) async {
+    _storedTeamId = manufacturerId;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(myWecTeamPrefsKey, manufacturerId);
+    } catch (error, stack) {
+      reportSilentFailure('genesis_follow_prefs', error, stack);
+    }
+  }
 
   /// 마지막 서버 확인이 실패해 저장분·번들 사본을 보여주는 중인지.
   bool get lastFetchFailed => _lastFetchFailed;
@@ -68,6 +135,7 @@ class GenesisFollowController extends ChangeNotifier {
       try {
         final prefs = await SharedPreferences.getInstance();
         _following = prefs.getBool(followGenesisPrefsKey) ?? false;
+        _storedTeamId = prefs.getString(myWecTeamPrefsKey);
       } catch (error, stack) {
         reportSilentFailure('genesis_follow_prefs', error, stack);
       }
@@ -138,7 +206,7 @@ class GenesisFollowController extends ChangeNotifier {
       }
       final body = utf8.decode(response.bodyBytes);
       final parsed = _decode(body);
-      if (parsed == null) throw const FormatException('Invalid genesis.json');
+      if (parsed == null) throw const FormatException('Invalid wec.json');
       try {
         await prefs?.setString(genesisFollowCachePrefsKey, body);
         await prefs?.setInt(

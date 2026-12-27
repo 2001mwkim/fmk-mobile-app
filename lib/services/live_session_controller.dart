@@ -163,8 +163,27 @@ class LiveSessionController extends ChangeNotifier with WidgetsBindingObserver {
     if (_listeners <= 0) _stop();
   }
 
+  /// 이 컨트롤러를 쓰는 화면이 보이는지. 라이브 센터의 지연 컨트롤러만 끈다 —
+  /// 전역 컨트롤러는 Now Bar·위젯 브리지가 쓰므로 늘 true 다.
+  bool _visible = true;
+
+  set visible(bool value) {
+    if (value == _visible) return;
+    _visible = value;
+    if (value) {
+      _nextNetworkPollAt = null;
+      _start();
+    } else {
+      _stop();
+    }
+  }
+
   void _start() {
-    if (!enabled || !_isForeground || _listeners <= 0 || _timer != null) {
+    if (!enabled ||
+        !_isForeground ||
+        !_visible ||
+        _listeners <= 0 ||
+        _timer != null) {
       return;
     }
     unawaited(_poll());

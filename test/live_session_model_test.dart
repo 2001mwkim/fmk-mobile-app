@@ -188,6 +188,31 @@ void main() {
     expect(isLiveSnapshotDisplayable(snapshot, duringWindow), isTrue);
   });
 
+  test('일정상 시작 전인 세션의 ended 스냅샷은 보여주지 않는다', () {
+    // 2026-12 실제 응답: 시즌이 넘어간 뒤 collector 가 재시작해 2026 아부다비 레이스가
+    // 2027 id 로 왔다(endedAt·visibleUntil 없음). 일정상 종료는 1년 뒤다.
+    final snapshot = LiveSessionSnapshot(
+      status: LiveSessionStatus.ended,
+      updatedAt: '2026-12-27T07:02:03.521Z',
+      raceId: 'abu-dhabi-2027',
+      raceName: 'Abu Dhabi Grand Prix',
+      sessionType: 'Race',
+      sessionName: 'Race',
+    );
+    final winter = DateTime.parse('2026-12-27T16:00:00+09:00');
+    expect(scheduledLiveSessionEnd(snapshot, winter), isNull);
+    expect(isLiveSnapshotDisplayable(snapshot, winter), isFalse);
+
+    // 그 레이스가 실제로 끝난 직후(재시작으로 endedAt 을 잃은 경우)는 종전대로 보여준다.
+    final race = getRaceById('abu-dhabi-2027')!;
+    final end = getSessionEndDate(
+      race,
+      race.sessions.firstWhere((s) => s.id == 'race'),
+    );
+    final after = end.add(const Duration(minutes: 20));
+    expect(isLiveSnapshotDisplayable(snapshot, after), isTrue);
+  });
+
   test('ended within 30min is displayable, expired is hidden', () {
     final now = DateTime.now();
     LiveSessionSnapshot ended(DateTime visibleUntil) => LiveSessionSnapshot(

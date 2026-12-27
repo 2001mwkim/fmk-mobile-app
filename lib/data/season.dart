@@ -91,11 +91,22 @@ int resultsSeason([DateTime? now]) {
   return kSeason - 1;
 }
 
+/// 화면에 떠 있는 순위표의 시즌.
+///
+/// [dataSeason] 은 그 순위 데이터가 스스로 밝힌 시즌(서버 응답의 `season`, 번들은
+/// `kBundledStandingsSeason`)이다. 시계([resultsSeason])만 보면 개막전이 끝난 순간
+/// 문구가 새 시즌으로 넘어가는데, 표는 F1DB 릴리스와 서버 시즌 상수가 올라갈 때까지
+/// 지난 시즌 최종 그대로라 '2027 시즌 기준'에 2026 점수가 뜬다. 모르면(구버전 서버)
+/// 시계로 폴백한다.
+int standingsSeason([DateTime? now, int? dataSeason]) =>
+    dataSeason ?? resultsSeason(now);
+
 /// 지금 보여주는 순위가 확정된 최종 순위인지(지난 시즌 것이거나 시즌이 끝났거나).
-bool isStandingsFinal([DateTime? now]) =>
-    resultsSeason(now) < kSeason || isSeasonOver(now);
+bool isStandingsFinal([DateTime? now, int? dataSeason]) =>
+    standingsSeason(now, dataSeason) < kSeason || isSeasonOver(now);
 
 /// 순위 화면 눈썹 문구. 시즌이 끝나면 "기준"이 아니라 "최종"이다.
-String seasonStandingsLabel([DateTime? now]) => isStandingsFinal(now)
-    ? '${resultsSeason(now)} 시즌 최종'
-    : '${resultsSeason(now)} 시즌 기준';
+String seasonStandingsLabel([DateTime? now, int? dataSeason]) =>
+    isStandingsFinal(now, dataSeason)
+    ? '${standingsSeason(now, dataSeason)} 시즌 최종'
+    : '${standingsSeason(now, dataSeason)} 시즌 기준';

@@ -18,7 +18,7 @@ import '../widgets/app_card.dart';
 import '../widgets/flag_icon.dart';
 import '../widgets/glass.dart';
 import '../widgets/hero_card.dart';
-import '../widgets/genesis_follow_card.dart';
+import '../widgets/app_mode_title.dart';
 import '../widgets/home_live_top_three_card.dart';
 import '../widgets/home_prediction_card.dart';
 import '../widgets/home_quick_actions_card.dart';
@@ -116,13 +116,14 @@ class _SeasonHomeContent extends StatelessWidget {
           // 손안에')는 정보가 없는 장식이라 뺐다.
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  'Via Formula',
-                  style: AppType.largeTitle.copyWith(color: AppColors.white),
+              // 제목이 곧 종목 전환 버튼(Via Formula ↔ Via Endurance).
+              const Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppModeTitle(),
                 ),
               ),
-              const _HomeHeaderActions(),
+              const HomeHeaderActions(),
             ],
           ),
           const SizedBox(height: 14),
@@ -186,8 +187,6 @@ class _SeasonHomeContent extends StatelessWidget {
                     repository: standingsRepository,
                     onOpenStandings: onOpenStandings,
                   ),
-                  // 설정 › 팔로우를 켠 사람에게만 보인다(그 밖엔 빈 위젯, 요청 0건).
-                  HomeGenesisCard(now: nowOverride),
                   // 빠른 설정: 알림 + 위젯(메인 기능) 진입점.
                   const SizedBox(height: 28),
                   const HomeQuickActionsCard(),
@@ -201,8 +200,9 @@ class _SeasonHomeContent extends StatelessWidget {
   }
 }
 
-class _HomeHeaderActions extends StatelessWidget {
-  const _HomeHeaderActions();
+/// 홈 머리의 알림·설정 버튼. Endurance 홈(`WecHubScreen`)도 같은 것을 쓴다.
+class HomeHeaderActions extends StatelessWidget {
+  const HomeHeaderActions({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -405,10 +405,7 @@ class _SeasonEndedCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '$kSeason 시즌 종료',
-            style: AppType.subhead.copyWith(color: muted),
-          ),
+          Text('$kSeason 시즌 종료', style: AppType.subhead.copyWith(color: muted)),
           const SizedBox(height: 10),
           Text(
             '$nextSeason 시즌 개막까지',
@@ -690,7 +687,10 @@ class _CountdownTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(unit, style: AppType.caption.copyWith(color: heroSecondaryText())),
+          Text(
+            unit,
+            style: AppType.caption.copyWith(color: heroSecondaryText()),
+          ),
         ],
       ),
     );
@@ -859,7 +859,7 @@ class _EmptyHomeContent extends StatelessWidget {
           children: [
             const Align(
               alignment: Alignment.centerRight,
-              child: _HomeHeaderActions(),
+              child: HomeHeaderActions(),
             ),
             const SizedBox(height: 16),
             AppCard(

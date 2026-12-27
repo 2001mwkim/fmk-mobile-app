@@ -72,6 +72,16 @@ void main() {
     expect(snapshot.constructorStandings.first.teamKo, '메르세데스');
   });
 
+  test('응답의 season 을 싣고, 없으면 null(문구는 시계로 폴백)', () {
+    final body = Map<String, dynamic>.of(validBody());
+    expect(
+      parseStandingsJson(jsonEncode({...body, 'season': 2026}))!.season,
+      2026,
+    );
+    body.remove('season');
+    expect(parseStandingsJson(jsonEncode(body))!.season, isNull);
+  });
+
   test('깨진 항목은 건너뛰고, 그리드 규모 미만이면 null(정적 폴백 신호)', () {
     // 깨진 항목 1개가 섞여도 나머지로 파싱된다
     final body = validBody();

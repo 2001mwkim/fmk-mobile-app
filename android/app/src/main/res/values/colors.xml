@@ -23,6 +23,7 @@
     <color name="fmk_preview_mercedes">#00D2BE</color>
     <color name="fmk_preview_ferrari">#E80020</color>
     <color name="fmk_preview_mclaren">#FF8700</color>
+    <color name="fmk_preview_genesis">#F2542D</color>
     <color name="fmk_preview_up">#4ADE80</color>
     <color name="fmk_preview_down">#F87171</color>
 </resources>

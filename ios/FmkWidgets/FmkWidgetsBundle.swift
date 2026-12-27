@@ -11,6 +11,8 @@ struct FmkWidgetsBundle: WidgetBundle {
     FmkTeamStandingsWidget()
     FmkMyDriverWidget()
     FmkMyTeamWidget()
+    FmkWecScheduleWidget()
+    FmkWecTeamWidget()
     liveActivities
   }
 

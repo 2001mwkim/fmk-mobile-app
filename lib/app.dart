@@ -17,8 +17,11 @@ import 'widgets/home_season_recap_card.dart';
 import 'widgets/season_recap_intro_sheet.dart';
 import 'screens/settings_screen.dart';
 import 'screens/standings_screen.dart';
+import 'screens/wec_hub_screen.dart';
+import 'services/app_mode_controller.dart';
 import 'services/app_theme_controller.dart';
 import 'services/fmk_home_widget_bridge.dart';
+import 'services/wec_widget_payload.dart';
 import 'services/live_activity_service.dart';
 import 'services/app_update_service.dart';
 import 'services/error_reporting.dart';
@@ -45,11 +48,12 @@ class FmkApp extends StatelessWidget {
         final overlay =
             (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
                 .copyWith(
-          statusBarColor: Colors.transparent,
-          systemNavigationBarColor: AppColors.navSurface,
-          systemNavigationBarIconBrightness:
-              isLight ? Brightness.dark : Brightness.light,
-        );
+                  statusBarColor: Colors.transparent,
+                  systemNavigationBarColor: AppColors.navSurface,
+                  systemNavigationBarIconBrightness: isLight
+                      ? Brightness.dark
+                      : Brightness.light,
+                );
         return MaterialApp(
           key: ValueKey<AppThemeMode>(mode),
           title: '비아 포뮬러',
@@ -81,6 +85,13 @@ class _MainShellState extends State<MainShell> {
   static const String _onboardingKey = 'onboarding_completed_v1';
 
   int _currentIndex = 0;
+
+  // Via Endurance(WEC) 의 하단 탭 — WecHubTab 순서. 종목마다 보던 탭을 따로 기억한다.
+  int _enduranceIndex = 0;
+  final List<Widget?> _enduranceScreens = List<Widget?>.filled(
+    WecHubTab.values.length,
+    null,
+  );
   StreamSubscription<Uri?>? _widgetClickSub;
 
   // 하단 탭과 1:1 인덱스 매핑(BottomNav._items 순서와 함께 수정할 것).
@@ -90,6 +101,29 @@ class _MainShellState extends State<MainShell> {
 
   /// 강제 업데이트 팝업이 떠 있는 동안 true — 알림 탭이 팝업을 닫지 못하게 한다.
   bool _mandatoryUpdateShowing = false;
+
+  static bool _initialWidgetUriHandled = false;
+
+  /// 온보딩·업데이트 권장 팝업이 떠 있는 동안 true. 이때 딥링크의 popUntil 이 돌면
+  /// 그 화면이 닫히고 '완료/나중에'로 기록돼 버리므로, 딥링크를 보류했다가 닫힌 뒤 처리한다.
+  bool _startupPromptShowing = false;
+  Uri? _deferredWidgetUri;
+
+  Future<T?> _whileStartupPrompt<T>(Future<T?> Function() show) async {
+    _startupPromptShowing = true;
+    try {
+      return await show();
+    } finally {
+      _startupPromptShowing = false;
+      if (mounted) {
+        final uri = _deferredWidgetUri;
+        _deferredWidgetUri = null;
+        if (uri != null) _handleWidgetUri(uri);
+        _openFromNotification();
+        _openLiveFromNowBar();
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -103,6 +137,7 @@ class _MainShellState extends State<MainShell> {
       null,
       null,
     ];
+    appModeController.addListener(_onModeChanged);
     _bindWidgetLaunch();
     LiveActivityBridge.openLiveRequested.addListener(_openLiveFromNowBar);
     _openLiveFromNowBar();
@@ -181,16 +216,18 @@ class _MainShellState extends State<MainShell> {
 
       final mandatory = verdict == AppUpdateVerdict.mandatory;
       _mandatoryUpdateShowing = mandatory;
-      final open = await showDialog<bool>(
-        context: context,
-        barrierDismissible: !mandatory,
-        builder: (dialogContext) => PopScope(
-          canPop: !mandatory,
-          child: _AppUpdateDialog(
-            message: info.message,
-            mandatory: mandatory,
-            onLater: () => Navigator.of(dialogContext).pop(false),
-            onUpdate: () => Navigator.of(dialogContext).pop(true),
+      final open = await _whileStartupPrompt(
+        () => showDialog<bool>(
+          context: context,
+          barrierDismissible: !mandatory,
+          builder: (dialogContext) => PopScope(
+            canPop: !mandatory,
+            child: _AppUpdateDialog(
+              message: info.message,
+              mandatory: mandatory,
+              onLater: () => Navigator.of(dialogContext).pop(false),
+              onUpdate: () => Navigator.of(dialogContext).pop(true),
+            ),
           ),
         ),
       );
@@ -224,10 +261,12 @@ class _MainShellState extends State<MainShell> {
         return false;
       }
       if (!mounted) return false;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (_) => const OnboardingScreen(),
+      await _whileStartupPrompt(
+        () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => const OnboardingScreen(),
+          ),
         ),
       );
       // 중간에 앱이 종료되면 다음 실행에 다시 보여주도록 끝난 뒤에 기록한다.
@@ -248,6 +287,7 @@ class _MainShellState extends State<MainShell> {
     // 있는데(무해), 그건 앱 코드에서 못 잡으므로 main.dart 의 Sentry
     // beforeSend(_isBenignStreamCancel) 에서 걸러낸다.
     _widgetClickSub?.cancel();
+    appModeController.removeListener(_onModeChanged);
     LiveActivityBridge.openLiveRequested.removeListener(_openLiveFromNowBar);
     notificationTapRequested.removeListener(_openFromNotification);
     super.dispose();
@@ -256,7 +296,13 @@ class _MainShellState extends State<MainShell> {
   /// 위젯 탭 딥링크(fmkwidget://live 등) → 해당 하단 탭으로 전환.
   /// 콜드 스타트(앱이 위젯으로 시작)와 웜 스타트(실행 중 위젯 탭) 모두 처리.
   Future<void> _bindWidgetLaunch() async {
-    _handleWidgetUri(await FmkHomeWidgetBridge.initialLaunchUri());
+    // 최초 실행 URI 는 프로세스당 한 번만 처리한다. 플러그인이 이 값을 소비하지 않아서,
+    // 테마 전환으로 셸이 리마운트될 때마다 같은 URI 가 다시 처리돼 종목이 바뀌고
+    // 방금 복원한 설정 화면이 닫혔다(State 필드는 리마운트 때 초기화되므로 static).
+    if (!_initialWidgetUriHandled) {
+      _initialWidgetUriHandled = true;
+      _handleWidgetUri(await FmkHomeWidgetBridge.initialLaunchUri());
+    }
     _widgetClickSub = FmkHomeWidgetBridge.widgetClicks().listen(
       _handleWidgetUri,
       // 테스트/플러그인 미등록 환경의 채널 오류는 조용히 무시.
@@ -266,7 +312,10 @@ class _MainShellState extends State<MainShell> {
 
   /// Now Bar 카드 탭 → 라이브 탭. 설정 등 위에 쌓인 화면은 닫는다.
   void _openLiveFromNowBar() {
-    if (!mounted || !LiveActivityBridge.consumeOpenLive()) return;
+    // 온보딩·업데이트 팝업이 떠 있으면 요청을 남겨 두고 닫힌 뒤에 처리한다(아래 popUntil 이
+    // 그 화면을 닫아 '완료/나중에'로 기록되고, 강제 업데이트 팝업까지 닫힌다).
+    if (!mounted || _mandatoryUpdateShowing || _startupPromptShowing) return;
+    if (!LiveActivityBridge.consumeOpenLive()) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     _onTabSelected(3);
   }
@@ -277,6 +326,8 @@ class _MainShellState extends State<MainShell> {
   void _openFromNotification() {
     final tap = notificationTapRequested.value;
     if (!mounted || tap == null) return;
+    // 온보딩·업데이트 팝업이 떠 있으면 값을 남겨 두고 닫힌 뒤에 처리한다.
+    if (_startupPromptShowing) return;
     notificationTapRequested.value = null;
     // 닫을 수 없는 강제 업데이트 팝업이 떠 있으면 그대로 둔다(아래 popUntil 이 닫아 버린다).
     if (_mandatoryUpdateShowing) return;
@@ -284,6 +335,9 @@ class _MainShellState extends State<MainShell> {
     final navigator = Navigator.of(context);
     navigator.popUntil((route) => route.isFirst);
     switch (tap.kind) {
+      case SessionNotificationKind.wec:
+        // WEC 는 라이브가 없다 — Endurance 의 일정 탭으로.
+        _openEndurance(WecHubTab.schedule);
       case SessionNotificationKind.reminder:
         _onTabSelected(3);
       case SessionNotificationKind.result:
@@ -311,12 +365,41 @@ class _MainShellState extends State<MainShell> {
       ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
       return;
     }
+    // WEC 위젯 → Via Endurance 홈. 아직 Endurance 에 들어온 적 없는 기기의 위젯
+    // ('탭해서 켜기' 안내)도 같은 곳으로 — 들어오는 것이 곧 켜는 것이다.
+    if (fmkWidgetOpensWecFollowSetting(uri) || fmkWidgetOpensWecHub(uri)) {
+      // 닫을 수 없는 강제 업데이트 팝업은 그대로 둔다(popUntil 이 닫아 버린다).
+      if (_mandatoryUpdateShowing) return;
+      if (_startupPromptShowing) {
+        _deferredWidgetUri = uri;
+        return;
+      }
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _openEndurance(WecHubTab.home);
+      return;
+    }
     final index = fmkWidgetTabIndexForUri(uri);
     if (index == null) return;
     _onTabSelected(index);
   }
 
+  void _onModeChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 종목을 Endurance 로 바꾸고 그 탭을 연다(알림·위젯 딥링크).
+  void _openEndurance(WecHubTab tab) {
+    unawaited(appModeController.setMode(AppMode.endurance));
+    _onEnduranceTabSelected(tab.index);
+  }
+
+  void _onEnduranceTabSelected(int index) {
+    setState(() => _enduranceIndex = index);
+  }
+
   void _onTabSelected(int index) {
+    // F1 탭으로 보내는 딥링크(라이브 알림·Now Bar·위젯)는 종목도 F1 로 되돌린다.
+    unawaited(appModeController.setMode(AppMode.formula));
     setState(() {
       _screens[index] ??= switch (index) {
         1 => const CalendarScreen(),
@@ -330,19 +413,59 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
+    final endurance = appModeController.mode == AppMode.endurance;
+    if (endurance) {
+      _enduranceScreens[_enduranceIndex] ??= WecHubScreen(
+        key: ValueKey(WecHubTab.values[_enduranceIndex]),
+        tab: WecHubTab.values[_enduranceIndex],
+        promptForTeam: true,
+        onOpenTab: (tab) => _onEnduranceTabSelected(tab.index),
+      );
+    }
     return Scaffold(
       // 탭 바가 떠 있는 유리 캡슐이라 콘텐츠가 그 아래로 흘러 비쳐 보여야 한다.
       extendBody: true,
+      // 종목(F1 / Endurance)마다 탭 묶음이 따로 있다. 안 보는 쪽도 살려 둬서 돌아왔을
+      // 때 스크롤·탭이 그대로다. Endurance 화면은 처음 들어갈 때 만든다.
       body: IndexedStack(
-        index: _currentIndex,
+        index: endurance ? 1 : 0,
         children: [
-          for (final screen in _screens) screen ?? const SizedBox.shrink(),
+          // IndexedStack 은 숨은 자식의 TickerMode 를 끄지 않는다(maintainAnimation).
+          // 직접 꺼서 ① 숨은 탭의 애니메이션을 멈추고 ② 라이브 센터 카드들이 이 값을
+          // 읽어 다른 탭·다른 종목에 있는 동안 좌표·갭·지연 폴링을 멈추게 한다.
+          IndexedStack(
+            index: _currentIndex,
+            children: [
+              for (final (i, screen) in _screens.indexed)
+                TickerMode(
+                  enabled: !endurance && i == _currentIndex,
+                  child: screen ?? const SizedBox.shrink(),
+                ),
+            ],
+          ),
+          if (endurance || _enduranceScreens.any((s) => s != null))
+            IndexedStack(
+              index: _enduranceIndex,
+              children: [
+                for (final (i, screen) in _enduranceScreens.indexed)
+                  TickerMode(
+                    enabled: endurance && i == _enduranceIndex,
+                    child: screen ?? const SizedBox.shrink(),
+                  ),
+              ],
+            )
+          else
+            const SizedBox.shrink(),
         ],
       ),
-      bottomNavigationBar: BottomNav(
-        currentIndex: _currentIndex,
-        onTap: _onTabSelected,
-      ),
+      bottomNavigationBar: endurance
+          ? BottomNav(
+              key: const ValueKey('bottom-nav-endurance'),
+              endurance: true,
+              currentIndex: _enduranceIndex,
+              onTap: _onEnduranceTabSelected,
+            )
+          : BottomNav(currentIndex: _currentIndex, onTap: _onTabSelected),
     );
   }
 }
@@ -375,7 +498,9 @@ class _AppUpdateDialog extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [AppColors.heroGradTop, AppColors.card],
           ),
-          border: Border.all(color: AppColors.heroAccent.withValues(alpha: 0.2)),
+          border: Border.all(
+            color: AppColors.heroAccent.withValues(alpha: 0.2),
+          ),
           borderRadius: BorderRadius.circular(22),
           boxShadow: const [
             BoxShadow(

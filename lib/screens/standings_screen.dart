@@ -44,6 +44,9 @@ class _StandingsScreenState extends State<StandingsScreen> {
   List<ConstructorStanding> _constructors =
       static_standings.constructorStandings;
 
+  /// 지금 떠 있는 표의 시즌 — 문구('n 시즌 최종/기준')는 시계가 아니라 이 값을 따른다.
+  int? _dataSeason = static_standings.kBundledStandingsSeason;
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +60,7 @@ class _StandingsScreenState extends State<StandingsScreen> {
     setState(() {
       _drivers = snapshot.driverStandings;
       _constructors = snapshot.constructorStandings;
+      _dataSeason = snapshot.season;
     });
   }
 
@@ -74,7 +78,7 @@ class _StandingsScreenState extends State<StandingsScreen> {
             // 상단 제목/설명
             AppPageHeader(
               title: '챔피언십 순위',
-              eyebrow: seasonStandingsLabel(),
+              eyebrow: seasonStandingsLabel(null, _dataSeason),
               trailing: IconButton(
                 key: const ValueKey('standings-share'),
                 tooltip: '이미지로 공유',
@@ -106,10 +110,10 @@ class _StandingsScreenState extends State<StandingsScreen> {
     showShareCardSheet(
       context,
       fileName: drivers ? 'via-formula-drivers' : 'via-formula-constructors',
-      text: '${resultsSeason()} $kind 챔피언십 순위 · 비아 포뮬러',
+      text: '${standingsSeason(null, _dataSeason)} $kind 챔피언십 순위 · 비아 포뮬러',
       card: ShareCard(
         eyebrow:
-            '${isStandingsFinal() ? '${resultsSeason()} 시즌 최종' : '${resultsSeason()} 시즌'} · TOP 10',
+            '${isStandingsFinal(null, _dataSeason) ? '${standingsSeason(null, _dataSeason)} 시즌 최종' : '${standingsSeason(null, _dataSeason)} 시즌'} · TOP 10',
         title: '$kind 챔피언십 순위',
         rows: drivers
             ? shareRowsFromDriverStandings(_drivers)
@@ -245,9 +249,7 @@ class _StandingRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            border: isFirst
-                ? null
-                : Border(top: BorderSide(color: _rowBorder)),
+            border: isFirst ? null : Border(top: BorderSide(color: _rowBorder)),
           ),
           child: Row(
             children: [
@@ -473,7 +475,9 @@ class _RowData {
       );
     case 3:
       return (
-        background: AppColors.orangeSoft.withValues(alpha: 0.15), // orange-500/15
+        background: AppColors.orangeSoft.withValues(
+          alpha: 0.15,
+        ), // orange-500/15
         foreground: AppColors.orangeSoft, // orange-400
       );
     default:

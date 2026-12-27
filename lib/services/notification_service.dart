@@ -5,6 +5,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/display_time.dart';
+import '../models/genesis_follow.dart' show WecRound;
 import '../data/races.dart' show getSessionEndDate;
 import '../models/race.dart';
 import '../models/race_session.dart';
@@ -49,6 +50,15 @@ const Duration resultReminderDelay = Duration(minutes: 5);
 /// 무관하게 고정 — 5분 전이면 고를 시간이 없다.
 const Duration predictionReminderLead = Duration(hours: 1);
 
+/// WEC 레이스 알림 id 대역(29xxxx + 라운드 번호). 한 시즌 라운드 수보다 넉넉히 잡아
+/// 통째로 지운다 — 일정 데이터 없이도 취소할 수 있어야 해서 고정 범위다.
+const int wecNotificationIdBase = 290000;
+const int wecNotificationIdSpan = 40;
+
+/// 한 번에 예약해 두는 WEC 레이스 수. 라운드가 한두 달 간격이라 다음 두 개면
+/// 앱을 그 사이에 한 번만 열어도 이어진다.
+const int wecNotificationRoundWindow = 2;
+
 /// 한 세션 시작에 마감되는 예측 종류(collector `pollWindowsFor` 와 같은 규칙).
 /// 값은 [PollKind.wire] 문자열과 화면 표기.
 const Map<String, List<(String, String)>> predictionKindsBySession = {
@@ -66,8 +76,13 @@ class NotificationPreferences {
     this.leadMinutes = defaultNotificationLeadMinutes,
     this.resultReminders = false,
     this.predictionReminders = false,
+    this.wecRaceReminders = false,
     this.mutedRaceIds = const <String>{},
   });
+
+  /// WEC 팔로우를 켠 사람용: 레이스 시작 [leadMinutes] 분 전에 알린다(2026-12).
+  /// 시작 시각이 발표된 라운드만 — F1 세션 카테고리와 따로 켠다.
+  final bool wecRaceReminders;
 
   /// 아직 내지 않은 예측이 있으면 마감 1시간 전에 알린다(2026-12). 세션 카테고리와
   /// 따로 켠다 — 세션 알림은 안 받아도 예측 마감만 챙기고 싶은 사람이 있다.
@@ -91,7 +106,8 @@ class NotificationPreferences {
   bool get hasAnyEnabled => categories.isNotEmpty;
 
   /// 예약할 알림이 하나라도 있을 수 있는 설정인지.
-  bool get schedulesAnything => hasAnyEnabled || predictionReminders;
+  bool get schedulesAnything =>
+      hasAnyEnabled || predictionReminders || wecRaceReminders;
 
   bool contains(SessionCategory category) => categories.contains(category);
 
@@ -102,9 +118,11 @@ class NotificationPreferences {
     int? leadMinutes,
     bool? resultReminders,
     bool? predictionReminders,
+    bool? wecRaceReminders,
     Set<String>? mutedRaceIds,
   }) {
     return NotificationPreferences(
+      wecRaceReminders: wecRaceReminders ?? this.wecRaceReminders,
       predictionReminders: predictionReminders ?? this.predictionReminders,
       categories: categories ?? this.categories,
       leadMinutes: leadMinutes ?? this.leadMinutes,
@@ -136,8 +154,9 @@ class NotificationPreferences {
   }
 }
 
-/// 세션 알림 종류: 시작 전 알림 / 종료 후 결과 알림 / 예측 마감 알림.
-enum SessionNotificationKind { reminder, result, prediction }
+/// 세션 알림 종류: 시작 전 알림 / 종료 후 결과 알림 / 예측 마감 알림 / WEC 레이스 시작.
+/// `wec` 는 raceId 자리에 WEC 라운드 id 가 온다(F1 일정에서 찾지 않는다).
+enum SessionNotificationKind { reminder, result, prediction, wec }
 
 /// 사용자가 탭한 알림. 앱(`app.dart`)이 종류에 맞는 화면으로 보낸다.
 class NotificationTap {
@@ -244,8 +263,48 @@ class SessionNotificationPlanner {
         .toList();
   }
 
+  /// WEC 레이스 시작 알림. 시작 시각이 발표된([WecRound.raceStart]) 앞으로의 라운드
+  /// 중 가까운 [wecNotificationRoundWindow] 개만 건다.
+  List<ScheduledSessionNotification> buildWecSchedule({
+    required Iterable<WecRound> rounds,
+    required NotificationPreferences preferences,
+    required DateTime now,
+  }) {
+    if (!preferences.wecRaceReminders) return const [];
+    final nowKst = tz.TZDateTime.from(now, _location);
+    final upcoming = <ScheduledSessionNotification>[];
+    for (final round in rounds) {
+      final start = round.raceStart;
+      if (start == null ||
+          round.round < 1 ||
+          round.round >= wecNotificationIdSpan) {
+        continue;
+      }
+      final startAt = tz.TZDateTime.from(start, _location);
+      final remindAt = startAt.subtract(preferences.leadTime);
+      if (!remindAt.isAfter(nowKst)) continue;
+      upcoming.add(
+        ScheduledSessionNotification(
+          id: wecNotificationIdBase + round.round,
+          raceId: round.id,
+          sessionId: 'race',
+          category: SessionCategory.race,
+          kind: SessionNotificationKind.wec,
+          title: '비아 포뮬러 WEC 알림',
+          // F1 알림과 같이 "n분 뒤"가 아니라 절대 시각을 적는다.
+          body: 'WEC ${round.nameKo} 레이스 시작: ${_formatSessionStart(startAt)}',
+          scheduledAt: remindAt,
+        ),
+      );
+    }
+    upcoming.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+    return upcoming.take(wecNotificationRoundWindow).toList();
+  }
+
   Set<int> allNotificationIds(Iterable<Race> races) {
-    final ids = <int>{};
+    final ids = <int>{
+      for (var i = 0; i < wecNotificationIdSpan; i++) wecNotificationIdBase + i,
+    };
     for (final race in races) {
       for (var index = 0; index < race.sessions.length; index++) {
         ids.add(notificationIdFor(race, index));

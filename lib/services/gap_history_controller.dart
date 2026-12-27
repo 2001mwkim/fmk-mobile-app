@@ -45,11 +45,39 @@ class GapHistoryController extends ChangeNotifier with WidgetsBindingObserver {
 
   bool get _enabled => url != null && url!.isNotEmpty;
 
+  /// 앱이 포그라운드인지. 요청 중에 백그라운드로 가면 취소할 타이머가 없어서
+  /// 요청이 끝난 뒤 다시 예약되곤 했다 — 그래서 타이머 유무가 아니라 이 값으로 판단한다.
+  bool _foreground = true;
+
+  /// 카드가 실제로 보이는지(다른 탭·다른 종목·덮인 화면이면 false). 카드가
+  /// `TickerMode` 를 읽어 알려준다 — IndexedStack 은 숨은 탭도 살려 두기 때문이다.
+  bool _visible = true;
+
+  set visible(bool value) {
+    if (value == _visible) return;
+    _visible = value;
+    _resync();
+  }
+
+  bool get _active => _running && _foreground && _visible;
+
+  void _resync() {
+    if (!_running) return;
+    if (_active) {
+      _schedule(immediate: true);
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
   void start() {
     if (_running || !_enabled) return;
     _running = true;
     WidgetsBinding.instance.addObserver(this);
-    _schedule(immediate: true);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
+    if (_active) _schedule(immediate: true);
   }
 
   void stop() {
@@ -69,20 +97,15 @@ class GapHistoryController extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_running) return;
-    if (state == AppLifecycleState.resumed) {
-      _schedule(immediate: true);
-    } else {
-      _timer?.cancel();
-      _timer = null;
-    }
+    _foreground = state == AppLifecycleState.resumed;
+    _resync();
   }
 
   void _schedule({bool immediate = false}) {
     _timer?.cancel();
     _timer = Timer(immediate ? Duration.zero : pollInterval, () async {
       await poll();
-      if (_running) _schedule();
+      if (_active) _schedule();
     });
   }
 

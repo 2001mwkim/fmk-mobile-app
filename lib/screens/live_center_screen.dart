@@ -49,6 +49,16 @@ class _LiveCenterScreenState extends State<LiveCenterScreen> {
   LiveSessionController get _activeController =>
       _delayedController ?? liveSessionController;
 
+  /// 라이브 탭이 보이는지 — 다른 탭·다른 종목에 있는 동안 지연 폴링을 멈춘다.
+  bool _visible = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.valuesOf(context).enabled;
+    _delayedController?.visible = _visible;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -76,6 +86,7 @@ class _LiveCenterScreenState extends State<LiveCenterScreen> {
     if (next > 0) {
       delayed = LiveSessionController(LiveSessionService(delaySeconds: next));
       delayed.enabled = true;
+      delayed.visible = _visible;
       delayed.attachLifecycle();
     }
 

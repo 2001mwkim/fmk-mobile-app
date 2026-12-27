@@ -8,4 +8,6 @@
     <string name="fmk_constructor_standings_widget_description">컨스트럭터(팀) 챔피언십 순위 Top 5</string>
     <string name="fmk_my_driver_widget_description">내 드라이버의 순위·포인트 (설정 › MY PICKS)</string>
     <string name="fmk_my_team_widget_description">내 팀의 순위·포인트와 소속 드라이버 (설정 › MY PICKS)</string>
+    <string name="fmk_wec_schedule_widget_description">다음 WEC 레이스와 D-day (앱 홈 제목에서 Via Endurance)</string>
+    <string name="fmk_wec_team_widget_description">내 WEC 팀의 제조사 순위·포인트와 지난 레이스 성적 (앱 홈 제목에서 Via Endurance)</string>
 </resources>
