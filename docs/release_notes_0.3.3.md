@@ -72,6 +72,6 @@ MY WEC TEAM
 
 - Windows 에서 `flutter analyze`·`flutter test`(414개 통과)와 서명된 릴리스 aab 빌드까지 확인했다(2026-12-27). 실기기 실행은 하지 않았다
 - Android WEC 위젯 2종(`FmkWecWidgetProviders.kt`)은 Mac 에 SDK 가 없어 작성만 했던 코드다. 이번 빌드에서 처음 컴파일됐고 실기기에서는 아직 본 적이 없으니 위젯 추가·테마·투명 배경·탭 이동을 확인할 것
-- collector `/wec.json` 이 프로덕션에서 응답하는지 확인할 것(앱보다 collector 가 먼저)
+- collector `/wec.json` 프로덕션 응답 확인함(2026-12-27, `live.formulamagazine.kr/wec.json` — 200, 2027 시즌, 제조사 10·엔트리 17·라운드 9·순위·소식 10건). 응답 여부와 최상위 구조까지만 봤고 앱 화면에서 띄워 보지는 않았다
 - iOS 는 Mac 에서 0.3.3 으로 다시 아카이브해야 한다
 - 스토어 반영 뒤 자매 저장소에서 `npm run app-version -- ios 0.3.3` / `-- android 67`
