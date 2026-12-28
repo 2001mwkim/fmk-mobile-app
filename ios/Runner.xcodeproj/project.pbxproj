@@ -8,10 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		024DEE87C4B6598A5D73B77E /* FmkWatchSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0510AF8408F2A2A0BF77930 /* FmkWatchSync.swift */; };
+		0B38CC084D245BA22D8A58B0 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C06C3525B21DBAF877D23E1A /* PrivacyInfo.xcprivacy */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		1FEEF75E9D6E64EA88BE39CA /* FmkWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 125A6BD6DD855DFA9E01328E /* FmkWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2D22831B45787113FB8BD2F8 /* FmkWatchComplications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 117C6064F0DF5013C50FADF5 /* FmkWatchComplications.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
+		3382BDD52E341FE0397659AB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C23C08DCF6C18E1656E68CBD /* PrivacyInfo.xcprivacy */; };
 		37454F6B6BA2D6308C6DB271 /* FmkWatchTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8A0B9CF13222B651403E6E5 /* FmkWatchTheme.swift */; };
 		39BB405D364912B1B03CBE6D /* FmkPayloadStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1445E06C2C2B90EA322F5EEC /* FmkPayloadStore.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
@@ -21,9 +23,10 @@
 		56720603504486230129C99D /* FmkLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC0364784948240C608E90E /* FmkLive.swift */; };
 		58BE3F62B01DE4A4A929D1A0 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EA7FF89019F028E58DD3DAB4 /* Pods_RunnerTests.framework */; };
 		5A1C0DE5C0FFEE0000A1B2C4 /* FmkMyPicksWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0DE5C0FFEE0000A1B2C3 /* FmkMyPicksWidgets.swift */; };
-		5A1C0DE5C0FFEE0000A1B2E6 /* FmkWecWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0DE5C0FFEE0000A1B2E5 /* FmkWecWidgets.swift */; };
 		5A1C0DE5C0FFEE0000A1B2D4 /* FmkSplitWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0DE5C0FFEE0000A1B2D3 /* FmkSplitWidgets.swift */; };
+		5A1C0DE5C0FFEE0000A1B2E6 /* FmkWecWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1C0DE5C0FFEE0000A1B2E5 /* FmkWecWidgets.swift */; };
 		5F40D60B271D2913638F29B2 /* FmkLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC0364784948240C608E90E /* FmkLive.swift */; };
+		5FE8CC37114C22595646F930 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 749676589CBFE7D16842866E /* PrivacyInfo.xcprivacy */; };
 		6D3F643CF9CBD90CFF7EC0A7 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 43D651239F90D3625182B14E /* Foundation.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
@@ -42,6 +45,7 @@
 		B7659B5939270BBFB107985A /* FmkLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03954A667D70AA7B8A1111AF /* FmkLiveActivityWidget.swift */; };
 		BCDBF740519EC0A44BC90E7A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 43D651239F90D3625182B14E /* Foundation.framework */; };
 		C362C58FAAF3641DA71F7785 /* FmkWatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A666D4BC817A59BBAB464971 /* FmkWatchRootView.swift */; };
+		C6A316B25A1D124CB4F11AFC /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F44ABB940C6811FDC444211B /* PrivacyInfo.xcprivacy */; };
 		D09775727CD219DC5D1B15D6 /* FmkPayloadStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1445E06C2C2B90EA322F5EEC /* FmkPayloadStore.swift */; };
 		D2C54B19A73DDB0C4AA72611 /* FmkWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3002BDAF20A8119843AA76B7 /* FmkWatchApp.swift */; };
 		D885757DC622B06D7E8F0CC0 /* FmkStandingsWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7016FCA778FEE7BC1717A262 /* FmkStandingsWidgets.swift */; };
@@ -154,12 +158,13 @@
 		43D651239F90D3625182B14E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		4D280CC824B75B9265654C4F /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		5A1C0DE5C0FFEE0000A1B2C3 /* FmkMyPicksWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkMyPicksWidgets.swift; sourceTree = "<group>"; };
-		5A1C0DE5C0FFEE0000A1B2E5 /* FmkWecWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkWecWidgets.swift; sourceTree = "<group>"; };
 		5A1C0DE5C0FFEE0000A1B2D3 /* FmkSplitWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkSplitWidgets.swift; sourceTree = "<group>"; };
+		5A1C0DE5C0FFEE0000A1B2E5 /* FmkWecWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkWecWidgets.swift; sourceTree = "<group>"; };
 		5C7B9C44462DAF232BF6D4A7 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		7016FCA778FEE7BC1717A262 /* FmkStandingsWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkStandingsWidgets.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		749676589CBFE7D16842866E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		74F8C60FADEE1F451931A676 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -182,10 +187,13 @@
 		A666D4BC817A59BBAB464971 /* FmkWatchRootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkWatchRootView.swift; sourceTree = "<group>"; };
 		B8F9F3FC17AB1DC298555C73 /* FmkWatchSessionBridge.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkWatchSessionBridge.swift; sourceTree = "<group>"; };
 		BC1200FBA54597BD2427EF25 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
+		C06C3525B21DBAF877D23E1A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C23C08DCF6C18E1656E68CBD /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D24BC26C7310A7712645FE33 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
 		E8A0B9CF13222B651403E6E5 /* FmkWatchTheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkWatchTheme.swift; sourceTree = "<group>"; };
 		E9C422762CE3B7E581A7F397 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		EA7FF89019F028E58DD3DAB4 /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		F44ABB940C6811FDC444211B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F699FCD8E09592F0FCDB26E5 /* FmkWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FmkWidgetsBundle.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -250,6 +258,7 @@
 				4369F349FDD225E88671462C /* FmkWidgets.entitlements */,
 				A342FE814119DABD649F52B9 /* FmkLiveActivityAttributes.swift */,
 				03954A667D70AA7B8A1111AF /* FmkLiveActivityWidget.swift */,
+				F44ABB940C6811FDC444211B /* PrivacyInfo.xcprivacy */,
 			);
 			name = FmkWidgets;
 			path = FmkWidgets;
@@ -284,6 +293,7 @@
 				117C6064F0DF5013C50FADF5 /* FmkWatchComplications.swift */,
 				0FD2BB6374DF2BAD6C1C14B0 /* Info.plist */,
 				8EEB4F4BE27B35B06ECB728D /* FmkWatchWidgets.entitlements */,
+				C06C3525B21DBAF877D23E1A /* PrivacyInfo.xcprivacy */,
 			);
 			name = FmkWatchWidgets;
 			path = FmkWatchWidgets;
@@ -359,6 +369,7 @@
 				7FFBF7831627F75A6EEEFFF6 /* Runner.entitlements */,
 				37A6C8F159167F27A1D49661 /* FmkLiveActivityManager.swift */,
 				A0510AF8408F2A2A0BF77930 /* FmkWatchSync.swift */,
+				749676589CBFE7D16842866E /* PrivacyInfo.xcprivacy */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -384,6 +395,7 @@
 				8F8FE2FC9108C00AFCF5AF90 /* Info.plist */,
 				136738CF10702AF7D94C0247 /* FmkWatch.entitlements */,
 				34DB78EBADC4B1521CDF347D /* Assets.xcassets */,
+				C23C08DCF6C18E1656E68CBD /* PrivacyInfo.xcprivacy */,
 			);
 			name = FmkWatch;
 			path = FmkWatch;
@@ -550,6 +562,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C6A316B25A1D124CB4F11AFC /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -558,6 +571,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DB26D46ADA205BC46231C228 /* Assets.xcassets in Resources */,
+				3382BDD52E341FE0397659AB /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -569,6 +583,7 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				5FE8CC37114C22595646F930 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -576,6 +591,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0B38CC084D245BA22D8A58B0 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

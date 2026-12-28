@@ -124,7 +124,7 @@ flutter build appbundle --release
   (0.1.7 에 워치 실기기 전용 32비트 버그 수정이 들어갔으니 점검은
   `docs/watch_device_checklist.md` 체크리스트로 할 것)
 - Wear OS 미착수
-- iOS 개인정보 매니페스트(`PrivacyInfo.xcprivacy`)는 파일만 넣어 둔 상태다(2026-12-28, `ios/Runner`·`FmkWidgets`·`FmkWatch`·`FmkWatchWidgets`). pbxproj 를 Windows 에서 손으로 고치지 않으려고 **타깃 연결은 하지 않았다** — Mac Xcode 에서 네 파일을 각자 타깃의 Copy Bundle Resources 에 추가해야 빌드에 들어간다. 자체 Swift 코드가 쓰는 필수 사유 API 는 UserDefaults 뿐(Runner 는 `CA92.1`+`1C8F.1`, 나머지는 `1C8F.1`)
+- iOS 개인정보 매니페스트(`PrivacyInfo.xcprivacy`)는 네 타깃(`ios/Runner`·`FmkWidgets`·`FmkWatch`·`FmkWatchWidgets`)의 Copy Bundle Resources 에 연결돼 있다(2026-12-28, Mac 에서 xcodeproj 로 연결 — 0.3.5 IPA 의 네 번들에 들어간 것까지 확인). 새 타깃을 만들면 그 타깃에도 파일을 넣고 연결할 것. 자체 Swift 코드가 쓰는 필수 사유 API 는 UserDefaults 뿐(Runner 는 `CA92.1`+`1C8F.1`, 나머지는 `1C8F.1`)
 
 ## 업데이트 권장 팝업 (릴리스 절차에 포함)
 

@@ -2,7 +2,7 @@
 
 0.3.3(빌드 67) 이후의 변경만 담았다.
 Wear OS 워치 앱(`feature/wear-os`)은 이 버전에도 들어 있지 않다.
-iOS 는 아카이브 전에 개인정보 매니페스트(`PrivacyInfo.xcprivacy` 4개)를 각 타깃에 연결해야 한다.
+iOS 개인정보 매니페스트(`PrivacyInfo.xcprivacy` 4개)는 각 타깃에 연결돼 있다(2026-12-28) — 아카이브 전에 따로 할 일 없음.
 
 ## App Store (iOS) — 이번 버전의 새로운 기능
 
