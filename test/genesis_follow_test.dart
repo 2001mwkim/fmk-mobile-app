@@ -477,8 +477,12 @@ void main() {
     testWidgets('일정: 포인트가 더 걸린 긴 레이스는 칩으로', (tester) async {
       final controller = await following(tester);
       await pumpHub(tester, controller);
-      expect(find.text('포인트 2배'), findsOneWidget); // 르망
-      expect(find.text('포인트 1.5배'), findsNWidgets(2)); // 카타르·바레인
+      // 라운드마다 카드 한 장이라 아래쪽 라운드는 내려가야 그려진다.
+      expect(find.text('포인트 1.5배'), findsOneWidget); // 카타르
+      await tester.scrollUntilVisible(find.text('르망 24시'), 200);
+      expect(find.text('포인트 2배'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('바레인 8시간'), 200);
+      expect(find.text('포인트 1.5배'), findsOneWidget); // 바레인
     });
 
     testWidgets('개막 전 홈: 지난 시즌 챔피언 카드', (tester) async {
@@ -556,14 +560,15 @@ void main() {
       expect(find.text('이몰라 6시간'), findsOneWidget);
       expect(find.text('D-10'), findsOneWidget);
       // 개막 전 순위는 지난 시즌 것이라 연도를 밝힌다.
-      expect(
-        find.text('2026 제조사 8위 · 14pt  ·  카타르 1812km #17 3위 · #19 리타이어'),
-        findsOneWidget,
-      );
-      expect(find.text('우승 BMW'), findsOneWidget);
-
+      expect(find.text('8위'), findsOneWidget);
+      expect(find.text('2026 제조사 순위'), findsOneWidget);
+      expect(find.text('#17 3위 · #19 리타이어'), findsOneWidget);
+      // 지난 레이스는 포디움으로 — 우승 차가 맨 위.
       await tester.tap(find.byKey(const ValueKey('wec-home-next-round')));
       expect(opened, [WecHubTab.schedule]);
+
+      await tester.scrollUntilVisible(find.text('BMW #20'), 200);
+      expect(find.text('지난 레이스'), findsOneWidget);
 
       await tester.scrollUntilVisible(find.text('전체 보기'), 200);
       expect(find.text('2026 최종 순위'), findsOneWidget);
@@ -595,10 +600,8 @@ void main() {
       expect(find.text('우승 BMW #20 · #8 2위'), findsOneWidget);
 
       await pumpHub(tester, controller, tab: WecHubTab.home);
-      expect(
-        find.text('2026 제조사 1위 · 215pt  ·  카타르 1812km #8 2위'),
-        findsOneWidget,
-      );
+      expect(find.text('1위'), findsOneWidget);
+      expect(find.text('#8 2위'), findsOneWidget);
     });
 
     testWidgets('제목을 눌러 Via Endurance 를 고르면 팔로우가 켜지고 종목이 저장된다', (tester) async {

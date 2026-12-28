@@ -62,9 +62,7 @@ class WecRoundScreen extends StatelessWidget {
     final now = nowOverride ?? DateTime.now();
     final info = wecCircuitInfo(round.id);
     final over = round.isOver(now);
-    final raceStart = round.raceStart;
     final previous = round.previousWinner;
-    final mapAsset = info?.assetPath;
     return _MyTeamColor(
       color: wecManufacturerColor(followed),
       child: Scaffold(
@@ -74,120 +72,13 @@ class WecRoundScreen extends StatelessWidget {
             children: [
               const _BackButton(),
               const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        if (round.countryKo.isNotEmpty) ...[
-                          FlagIcon(countryKo: round.countryKo, size: 14),
-                          const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: Text(
-                            'WEC ${round.round}라운드 · ${round.dateLabel}',
-                            style: AppType.caption.copyWith(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: AppType.tabular,
-                            ),
-                          ),
-                        ),
-                        if (!over)
-                          AppChip(
-                            label: genesisDdayLabel(round.daysUntil(now)),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      round.nameKo,
-                      style: AppType.largeTitle.copyWith(
-                        color: AppColors.white,
-                      ),
-                    ),
-                    if (round.circuitKo.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          round.circuitKo,
-                          if (info != null) info.placeKo,
-                        ].join(' · '),
-                        style: AppType.subhead.copyWith(
-                          color: AppColors.heroSub,
-                        ),
-                      ),
-                    ],
-                    // 레이스 시작 시각은 발표된 라운드만(기기 시간대).
-                    if (raceStart != null && !over) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        '레이스 ${formatDisplayDate(raceStart)} '
-                        '${formatDisplayTime(raceStart)} '
-                        '${displayZoneLabel(raceStart)}',
-                        style: AppType.subhead.copyWith(
-                          color: AppColors.white,
-                          fontFeatures: AppType.tabular,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (info != null) ...[
-                const SizedBox(height: 20),
-                AppCard(
-                  key: const ValueKey('wec-round-circuit'),
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      if (mapAsset != null)
-                        SizedBox(
-                          height: 170,
-                          width: double.infinity,
-                          child: SvgCircuitMap(assetPath: mapAsset),
-                        ),
-                      // CC BY-SA 지도(르망)는 저작자를 글자로 남긴다.
-                      if (mapAsset != null && info.mapCredit != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Text(
-                              info.mapCredit!,
-                              textAlign: TextAlign.right,
-                              style: AppType.caption.copyWith(
-                                fontSize: 10,
-                                color: AppColors.muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                        child: Row(
-                          children: [
-                            _FactTile(label: '레이스', value: info.raceLength),
-                            _FactTile(
-                              label: '서킷 길이',
-                              value: '${info.lengthKm}km',
-                            ),
-                            _FactTile(label: '코너', value: '${info.turns}개'),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              _RoundHero(round: round, info: info, now: now, over: over),
               if (previous != null) ...[
                 const SizedBox(height: 24),
                 _SectionTitle('${previous.season} 우승'),
                 _MyTeamColor(
                   color: wecManufacturerColor(previous.manufacturerId),
-                  child: AppCard(
+                  child: _WecGlowCard(
                     key: const ValueKey('wec-round-previous-winner'),
                     onTap: previous.manufacturerId == null
                         ? null
@@ -292,42 +183,6 @@ class WecRoundScreen extends StatelessWidget {
   }
 }
 
-/// 서킷 카드의 한 칸(작은 라벨 + 값).
-class _FactTile extends StatelessWidget {
-  const _FactTile({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: AppType.caption.copyWith(color: AppColors.textMuted),
-          ),
-          const SizedBox(height: 3),
-          // 숫자는 말줄임 대신 줄인다(큰 글씨).
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: AppType.headline.copyWith(
-                color: AppColors.white,
-                fontFeatures: AppType.tabular,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// 제조사(팀) 상세 — 순위, 차 두 대와 드라이버, 라운드별 성적. 팀 탭의 카드와 순위 탭의
 /// 제조사 줄에서 들어온다. F1 팀 상세의 WEC 판이지만 로고·사진은 쓰지 않고 제조사 색
 /// 세로 줄과 차 번호 색으로만 구분한다.
@@ -383,145 +238,64 @@ class WecTeamScreen extends StatelessWidget {
             children: [
               const _BackButton(),
               const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'WEC ${data.season} · ${data.team.classKo}',
-                      style: AppType.caption.copyWith(
-                        color: AppColors.muted,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: AppType.tabular,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      manufacturer?.nameKo ?? manufacturerId,
-                      style: AppType.largeTitle.copyWith(
-                        color: AppColors.white,
-                      ),
-                    ),
-                    if (car.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        car,
-                        style: AppType.subhead.copyWith(
-                          color: AppColors.heroSub,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              AppCard(
-                key: const ValueKey('wec-team-standing'),
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _FollowBar(highlighted: true),
-                      Expanded(
-                        child: standing == null
-                            ? Text(
-                                previousSeason
-                                    ? '${data.season} 시즌에 새로 합류해요. '
-                                          '첫 레이스가 끝나면 순위가 올라와요.'
-                                    : '첫 레이스가 끝나면 순위가 올라와요.',
-                                style: AppType.body.copyWith(
-                                  color: AppColors.textMuted,
-                                ),
-                              )
-                            : Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+              _TeamHero(
+                kicker: 'WEC ${data.season} · ${data.team.classKo}',
+                name: manufacturer?.nameKo ?? manufacturerId,
+                car: car,
+                standing: standing,
+                leaderPoints: leader?.points,
+                standingCaption: '제조사 순위 · $seasonLabel',
+                emptyMessage: previousSeason
+                    ? '${data.season} 시즌에 새로 합류해요. '
+                          '첫 레이스가 끝나면 순위가 올라와요.'
+                    : '첫 레이스가 끝나면 순위가 올라와요.',
+                // MY WEC TEAM 으로 고르기 — 이번 시즌에 차가 있는 제조사만.
+                footer: AnimatedBuilder(
+                  animation: controller,
+                  builder: (context, _) {
+                    final mine = controller.myTeamId == manufacturerId;
+                    if (!mine && entries.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      child: mine
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  Icon(
+                                    Icons.check,
+                                    size: 16,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  const SizedBox(width: 6),
                                   Text(
-                                    '제조사 순위 · $seasonLabel',
+                                    'MY TEAM',
                                     style: AppType.caption.copyWith(
                                       color: AppColors.textMuted,
                                       fontWeight: FontWeight.w600,
-                                      fontFeatures: AppType.tabular,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      '${standing.position}위',
-                                      style: AppType.largeTitle.copyWith(
-                                        color: AppColors.white,
-                                        fontFeatures: AppType.tabular,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    [
-                                      '${wecPointsLabel(standing.points)}pt',
-                                      if (leader != null &&
-                                          leader.points > standing.points)
-                                        '1위와 ${wecPointsLabel(leader.points - standing.points)}pt 차',
-                                    ].join(' · '),
-                                    style: AppType.subhead.copyWith(
-                                      color: AppColors.nameMuted,
-                                      fontFeatures: AppType.tabular,
                                     ),
                                   ),
                                 ],
                               ),
-                      ),
-                    ],
-                  ),
+                            )
+                          : TextButton(
+                              key: const ValueKey('wec-team-set-mine'),
+                              onPressed: () =>
+                                  controller.setMyTeam(manufacturerId),
+                              child: const Text('MY TEAM 으로 설정'),
+                            ),
+                    );
+                  },
                 ),
               ),
-              const SizedBox(height: 10),
-              // MY WEC TEAM 으로 고르기 — 이번 시즌에 차가 있는 제조사만.
-              AnimatedBuilder(
-                animation: controller,
-                builder: (context, _) {
-                  final mine = controller.myTeamId == manufacturerId;
-                  if (!mine && entries.isEmpty) return const SizedBox.shrink();
-                  return Align(
-                    alignment: Alignment.centerLeft,
-                    child: mine
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.check,
-                                  size: 16,
-                                  color: AppColors.textMuted,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'MY TEAM',
-                                  style: AppType.caption.copyWith(
-                                    color: AppColors.textMuted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : TextButton(
-                            key: const ValueKey('wec-team-set-mine'),
-                            onPressed: () =>
-                                controller.setMyTeam(manufacturerId),
-                            child: const Text('MY TEAM 으로 설정'),
-                          ),
-                  );
-                },
-              ),
               if (entries.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 24),
                 _SectionTitle('${data.season} 라인업'),
                 for (final entry in entries) ...[
                   _EntryCard(entry: entry),
@@ -617,7 +391,7 @@ class WecTeamScreen extends StatelessWidget {
   }
 }
 
-/// 팀 상세의 차 한 대 — 번호를 크게, 드라이버는 한 사람씩 한 줄.
+/// 팀 상세의 차 한 대 — 번호를 색 칸에 크게, 드라이버는 한 사람씩 한 줄(한글 + 영문).
 class _EntryCard extends StatelessWidget {
   const _EntryCard({required this.entry});
 
@@ -629,21 +403,8 @@ class _EntryCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: AppType.scaledWidth(context, 72),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.topLeft,
-              child: Text(
-                '#${entry.number}',
-                style: AppType.title.copyWith(
-                  color: _MyTeamColor.of(context),
-                  fontFeatures: AppType.tabular,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
+          _WecNumberBadge(number: entry.number, large: true),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,22 +426,29 @@ class _EntryCard extends StatelessWidget {
                   )
                 else
                   for (final (index, driver) in entry.drivers.indexed) ...[
-                    if (index > 0) const SizedBox(height: 6),
-                    Text(
-                      driver.name,
-                      style: AppType.body.copyWith(
-                        color: AppColors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    // 한글 이름이 있을 때만 영문을 작게 덧붙인다.
-                    if (driver.nameKo.isNotEmpty && driver.nameEn.isNotEmpty)
-                      Text(
-                        driver.nameEn,
-                        style: AppType.caption.copyWith(
-                          color: AppColors.textMuted,
+                    if (index > 0) const SizedBox(height: 5),
+                    // 한글 이름이 있을 때만 영문을 옆에 작게 덧붙인다(큰 글씨에선 아래로).
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          driver.name,
+                          style: AppType.body.copyWith(
+                            color: AppColors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
+                        if (driver.nameKo.isNotEmpty &&
+                            driver.nameEn.isNotEmpty)
+                          Text(
+                            driver.nameEn,
+                            style: AppType.caption.copyWith(
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
               ],
             ),
@@ -753,6 +521,13 @@ class _TeamRoundRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (round.countryKo.isNotEmpty) ...[
+              Opacity(
+                opacity: results.isEmpty ? 0.6 : 1,
+                child: FlagIcon(countryKo: round.countryKo, size: 14),
+              ),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: below
                   ? Column(
