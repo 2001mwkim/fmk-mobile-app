@@ -241,7 +241,8 @@ void main() {
     expect(find.text('2027 시즌'), findsOneWidget);
     expect(find.text('2026 최종'), findsOneWidget);
     expect(find.byKey(const ValueKey('ranking-rule-podium')), findsOneWidget);
-    expect(find.textContaining('3연속 적중 중'), findsOneWidget);
+    // 히어로 카드의 '연속 적중' 칸(2026-12 리디자인 전엔 '3연속 적중 중' 문장이었다).
+    expect(find.text('3 GP'), findsOneWidget);
     expect(find.text('2연속'), findsOneWidget);
     expect(find.text('4 GP'), findsOneWidget);
     expect(find.text('GP 2위'), findsOneWidget);
