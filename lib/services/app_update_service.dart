@@ -55,6 +55,13 @@ class AppUpdateInfo {
     final latest = section['latest'];
     final storeUrl = section['storeUrl'];
     if (latest == null || storeUrl is! String || storeUrl.isEmpty) return null;
+    // 서버가 준 주소를 그대로 열지 않는다 — collector 나 CDN 이 뚫리면 닫을 수
+    // 없는 강제 업데이트 팝업으로 모든 사용자를 임의 사이트(피싱·가짜 APK)로
+    // 보낼 수 있다. 공식 스토어 주소가 아니면 팝업 자체를 띄우지 않는다.
+    if (!isTrustedStoreUrl(storeUrl)) {
+      reportDataAnomaly('app_update', 'untrusted storeUrl');
+      return null;
+    }
     final message = body['message'];
     return AppUpdateInfo(
       latest: latest.toString(),
@@ -65,6 +72,24 @@ class AppUpdateInfo {
           : '새 버전이 나왔어요. 업데이트해 주세요.',
     );
   }
+}
+
+/// 업데이트 팝업이 열어도 되는 주소인지 — 공식 스토어(https)만 허용한다.
+///
+/// 호스트를 정확히 비교한다(`play.google.com.evil.kr` 같은 접미사 속임수 방지).
+/// 스토어를 추가로 지원하게 되면(원스토어 등) 여기에 호스트를 더할 것.
+const Set<String> _trustedStoreHosts = {
+  'play.google.com',
+  'apps.apple.com',
+  'itunes.apple.com',
+};
+
+bool isTrustedStoreUrl(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.scheme != 'https') return false;
+  // `https://play.google.com@evil.kr/` 처럼 사용자 정보로 호스트를 가리는 꼴 차단.
+  if (uri.userInfo.isNotEmpty) return false;
+  return _trustedStoreHosts.contains(uri.host.toLowerCase());
 }
 
 enum AppUpdateVerdict {
