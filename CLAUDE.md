@@ -136,6 +136,10 @@ flutter build appbundle --release
 - **스토어에 새 버전이 반영된 뒤** 자매 저장소에서 `npm run app-version -- android 47`
   (iOS 는 `-- ios 0.1.9`) → commit → push → Railway 재배포. 심사 전에 올리면 사용자가 없는
   버전으로 헛걸음하므로 **자동화하지 않는다**. `--min N` 은 심각 버그 때만(강제 업데이트).
+- **iOS 는 자동**(2026-12, collector `scripts/app-store-version-watch.ts`): App Store 공개 조회(iTunes Lookup)로
+  지금 공개된 버전을 6시간마다 확인해 `ios.latest` 를 스스로 올린다(올리기만, 메모리에서만 — 재배포 뒤엔
+  시작 20초 후 다시 확인). 공개된 뒤에만 움직이므로 헛걸음이 없다. Google Play 는 같은 공개 조회가 없어
+  **Android 만 계속 수동**이다. `minSupported` 는 양쪽 다 사람이 정한다.
 
 ## 릴리스 서명
 
