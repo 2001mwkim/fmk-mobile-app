@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:home_widget/home_widget.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:workmanager/workmanager.dart';
@@ -143,6 +143,21 @@ void main() {
   );
 }
 
+/// 번들 자산(글꼴·국기)의 라이선스 전문을 '오픈소스 라이선스' 화면에 등록한다.
+///
+/// 패키지 라이선스는 Flutter 가 알아서 모으지만 assets/ 에 직접 넣은 파일은
+/// 빠진다 — Pretendard(SIL OFL 1.1)는 배포 시 라이선스 전문 동봉이 조건이다.
+void registerBundledLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Pretendard',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+    yield LicenseEntryWithLineBreaks(const [
+      'flag-icons',
+    ], await rootBundle.loadString('assets/flags/LICENSE.md'));
+  });
+}
+
 /// 앱 부팅(라이브 폴링·위젯 브리지·알림 재등록 후 runApp). Sentry 초기화
 /// 여부와 무관하게 동일한 시작 절차를 공유한다.
 Future<void> _bootstrap() async {
@@ -184,5 +199,6 @@ Future<void> _bootstrap() async {
   );
   // 첫 예측 직후 '예측 마감 알림'을 한 번 권한다.
   onPredictionVoted = offerPredictionReminder;
+  registerBundledLicenses();
   runApp(const FmkApp());
 }

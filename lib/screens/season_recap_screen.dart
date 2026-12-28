@@ -14,6 +14,7 @@ import '../data/race_photos.dart';
 import '../data/races.dart';
 import '../data/season.dart';
 import '../data/standing_profiles.dart';
+import '../data/standings.dart' as bundled;
 import '../data/team_colors.dart';
 import '../data/teams.dart';
 import '../models/licensed_image.dart';
@@ -143,7 +144,17 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
         ? await widget.standingsRepository.fetchLatest()
         : null;
     if (!mounted) return;
-    _drivers = standings?.driverStandings ?? const [];
+    // 번들 순위가 리캡 시즌의 최종본일 때만 쓴다(다음 해 리캡에 지난 시즌 순위가
+    // 섞이지 않게). 이 폴백이 없으면 개막전이 끝난 순간부터 최종 순위가 비어
+    // '챔피언십 n위'와 순위 기반 팬 유형이 말없이 바뀐다.
+    final useBundled =
+        standings == null && bundled.kBundledStandingsSeason == kRecapSeason;
+    final constructors =
+        standings?.constructorStandings ??
+        (useBundled ? bundled.constructorStandings : const <ConstructorStanding>[]);
+    _drivers =
+        standings?.driverStandings ??
+        (useBundled ? bundled.driverStandings : const <DriverStanding>[]);
     if (results == null || results.raceResultsByRaceId.isEmpty) {
       setState(() => _state = _LoadState.unavailable);
       return;
@@ -154,7 +165,7 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
     final recap = buildSeasonRecap(
       results: results,
       driverStandings: _drivers,
-      constructorStandings: standings?.constructorStandings ?? const [],
+      constructorStandings: constructors,
       driverKo: driverKo,
       teamKo: picks.hasTeam ? picks.teamKo : null,
     );
@@ -405,6 +416,9 @@ class _SeasonRecapScreenState extends State<SeasonRecapScreen>
           source: ImageSource.gallery,
           maxWidth: 2400,
           imageQuality: 92,
+          // 기본값(true)이면 iOS 가 사진 한 장을 고르는 데도 사진첩 전체 접근
+          // 권한을 먼저 묻는다. 촬영 정보(EXIF)는 쓰지 않으므로 끈다.
+          requestFullMetadata: false,
         );
         if (picked == null || !mounted) return;
         _customPhoto = await widget.photoStore.save(picked.path);
@@ -2333,8 +2347,11 @@ class _StoryCanvas extends StatelessWidget {
                       // CC BY / BY-SA 사진은 작가와 라이선스를 함께 밝혀야 한다. 공유
                       // 이미지에도 남도록 버튼이 아니라 글자로 찍는다.
                       child: Text(
-                        '사진 ${credits.map(_credit).join(' / ')}',
-                        maxLines: 2,
+                        // 리캡은 사진을 잘라 쓰고 색을 입힌다 — CC BY/BY-SA 는 변경
+                        // 사실도 밝히라고 요구한다. 두 장을 쓰는 장(맞대결)에서 출처가
+                        // 잘리지 않게 세 줄까지 허용한다.
+                        '사진(편집) ${credits.map(_credit).join(' / ')}',
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
