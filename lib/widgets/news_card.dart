@@ -6,7 +6,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import 'app_card.dart';
 
-/// 한국어 브리핑 소식 카드 — 출처·발행 시각, 제목, 2~3줄 브리핑, 원문 링크.
+/// 한국어 브리핑 소식 카드 — 제목, 두 줄 브리핑, 출처·발행 시각(누르면 원문).
 ///
 /// 원래 소식 탭(F1 뉴스)의 카드였다. 그 탭은 2026-07 에 라이브 센터로 바뀌었고
 /// F1 뉴스 수집도 2026-12 에 없앴다 — 지금은 제네시스 팔로우 화면의 팀 소식이 쓴다.
@@ -19,101 +19,84 @@ class NewsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 2026-12 줄임: 카드가 화면을 너무 차지한다는 피드백 — 제목을 주인공으로 두고
+    // 브리핑은 한 단계 작은 글자로 두 줄만, 출처·시각과 원문 표시는 맨 아래 한 줄로
+    // 합쳤다(예전엔 위 출처 줄 + 아래 '원문 보기' 줄이 따로 있었다).
+    final hasTitle = item.titleKo.isNotEmpty;
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
       onTap: () => _openOriginal(context),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 출처 · 발행 시간 (출처 명시 정책). 유사 기사가 묶인 경우
-          // "Motorsport.com 외 1곳"처럼 함께 보도한 출처 수를 표시한다.
-          Row(
-            children: [
-              Flexible(
-                child: Text(
-                  item.relatedSources.isEmpty
-                      ? item.sourceName
-                      : '${item.sourceName} 외 ${item.relatedSources.length}곳',
-                  maxLines: 1,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 제목은 한국어(titleKo)만 표시한다. 빈 값이면(AI 미생성/
+                // 구버전 응답) 영어 원문 제목으로 대체하지 않고 제목 영역을
+                // 생략 — 그때는 브리핑이 본문 역할이라 세 줄까지 보여준다.
+                if (hasTitle) ...[
+                  Text(
+                    item.titleKo,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.headline.copyWith(
+                      color: AppColors.white,
+                      height: 1.28,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                Text(
+                  item.aiBriefKo,
+                  maxLines: hasTitle ? 2 : 3,
                   overflow: TextOverflow.ellipsis,
-                  style: AppType.caption.copyWith(
-                    color: AppColors.nameMuted,
-                    fontWeight: FontWeight.w600,
+                  style: AppType.subhead.copyWith(
+                    color: hasTitle ? AppColors.nameMuted : AppColors.white,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
-              ),
-              Text(
-                ' · ${newsRelativeTimeKo(item.publishedAt, now)}',
-                style: AppType.caption.copyWith(color: AppColors.muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          // 본문(제목+브리핑) 왼쪽 + 썸네일 오른쪽. 썸네일은 출처가 RSS 로
-          // 직접 제공한 이미지만 서버가 내려준다(크롤링 금지 정책).
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 8),
+                // 출처 · 발행 시간 (출처 명시 정책). 유사 기사가 묶인 경우
+                // "Motorsport.com 외 1곳"처럼 함께 보도한 출처 수를 표시한다.
+                // 끝의 아이콘은 카드를 누르면 원문이 바깥 브라우저로 열린다는 표시.
+                Row(
                   children: [
-                    // 제목은 한국어(titleKo)만 표시한다. 빈 값이면(AI 미생성/
-                    // 구버전 응답) 영어 원문 제목으로 대체하지 않고 제목 영역을
-                    // 생략 — 브리핑이 본문 역할을 한다.
-                    // 타이포: 뉴스 피드 톤 — 제목은 촘촘하게(height 1.18),
-                    // 요약은 태그 제거로 확보된 공간을 써서 더 크고 읽기 좋게.
-                    if (item.titleKo.isNotEmpty) ...[
-                      Text(
-                        item.titleKo,
-                        maxLines: 2,
+                    Flexible(
+                      child: Text(
+                        item.relatedSources.isEmpty
+                            ? item.sourceName
+                            : '${item.sourceName} 외 ${item.relatedSources.length}곳',
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppType.headline.copyWith(
-                          color: AppColors.white,
-                          fontWeight: FontWeight.w700,
-                          height: 1.25,
+                        style: AppType.caption.copyWith(
+                          color: AppColors.textMuted,
                         ),
                       ),
-                      const SizedBox(height: 7),
-                    ],
+                    ),
                     Text(
-                      item.aiBriefKo,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.body.copyWith(
-                        color: AppColors.nameMuted,
-                        height: 1.45,
-                      ),
+                      ' · ${newsRelativeTimeKo(item.publishedAt, now)}',
+                      style: AppType.caption.copyWith(color: AppColors.muted),
+                    ),
+                    const SizedBox(width: 5),
+                    Icon(
+                      Icons.open_in_new,
+                      size: 12,
+                      color: AppColors.muted,
+                      semanticLabel: '원문 보기',
                     ),
                   ],
                 ),
-              ),
-              if (item.thumbnailUrl != null) ...[
-                const SizedBox(width: 12),
-                _NewsThumbnail(url: item.thumbnailUrl!),
-              ],
-            ],
-          ),
-          // 태그 칩은 표시하지 않는다(정보 가치 대비 공간 소모 — tags 데이터는
-          // 향후 필터/검색용으로 모델에 유지). 하단은 원문 보기만 우측 정렬.
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '원문 보기',
-                  style: AppType.caption.copyWith(
-                    color: AppColors.textMuted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(width: 4),
-                Icon(Icons.open_in_new, size: 13, color: AppColors.textMuted),
               ],
             ),
           ),
+          // 썸네일은 출처가 RSS 로 직접 제공한 이미지만 서버가 내려준다
+          // (크롤링 금지 정책).
+          if (item.thumbnailUrl != null) ...[
+            const SizedBox(width: 12),
+            _NewsThumbnail(url: item.thumbnailUrl!),
+          ],
         ],
       ),
     );
@@ -144,7 +127,7 @@ class _NewsThumbnail extends StatelessWidget {
 
   final String url;
 
-  static const double _size = 72;
+  static const double _size = 64;
 
   @override
   Widget build(BuildContext context) {
