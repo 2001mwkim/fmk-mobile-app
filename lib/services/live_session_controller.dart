@@ -56,7 +56,7 @@ class LiveSessionController extends ChangeNotifier with WidgetsBindingObserver {
   /// 폴백은 Vercel 엣지 요청(무료 100만/월)을 쓰므로, DNS 장애가 레이스와 겹쳤을 때
   /// 5초 폴링이 그대로 Vercel 로 가면 한 레이스에 한도를 넘길 수 있다
   /// (5초 × 2시간 = 1,440건/사용자). 폴백 중에는 이 값보다 빠르게 폴링하지 않는다.
-  static const Duration fallbackPollInterval = Duration(seconds: 10);
+  static const Duration fallbackPollInterval = Duration(seconds: 30);
 
   /// 세션이 없을 때 주기. 앱이 포그라운드여도 이 간격으로만 네트워크를 쓴다.
   static const Duration idlePollInterval = Duration(minutes: 5);
@@ -432,7 +432,14 @@ class LiveSessionController extends ChangeNotifier with WidgetsBindingObserver {
     final scheduled = _pollDelayFor(current, now);
     if (_consecutiveFailures == 0) return scheduled;
     final backoff = _failureDelay();
-    return backoff < scheduled ? backoff : scheduled;
+    final shorter = backoff < scheduled ? backoff : scheduled;
+    // 두 번 연속 실패는 한순간의 끊김이 아니라 장애다(endpoint 를 전부 시도하고도
+    // 실패한 것이 두 번). 이때도 레이스 주기(5초)로 두드리면 실패하는 요청이 전부
+    // Vercel 엣지 요청으로 세어져 무료 한도를 태운다 — 폴백 주기 아래로 내려가지 않는다.
+    if (_consecutiveFailures >= 2 && shorter < fallbackPollInterval) {
+      return fallbackPollInterval;
+    }
+    return shorter;
   }
 
   /// 30초 → 60초 → 120초 … [idlePollInterval] 상한.

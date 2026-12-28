@@ -66,6 +66,13 @@ void fmkWidgetBackgroundDispatcher() {
     WidgetsFlutterBinding.ensureInitialized();
     try {
       final installed = await HomeWidget.getInstalledWidgets();
+      // 일정 위젯은 네트워크 없이 번들 일정만으로 다시 그린다 — 앱을 오래 안 연
+      // 기기에서 지난 그랑프리가 남아 있던 문제(2026-12).
+      final needsSchedule = installed.any(
+        (widget) =>
+            (widget.androidClassName ?? '').endsWith('FmkHomeWidgetProvider'),
+      );
+      if (needsSchedule) await FmkHomeWidgetBridge.refreshScheduleOffline();
       final needsStandings = installed.any((widget) {
         final name = widget.androidClassName ?? '';
         return name.endsWith('FmkStandingsWidgetProvider') ||
