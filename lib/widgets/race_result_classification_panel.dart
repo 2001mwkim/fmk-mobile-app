@@ -76,7 +76,10 @@ class RaceResultClassificationPanel extends StatelessWidget {
       positionLabel: entry.positionLabel,
       accentColor: teamColor,
       name: entry.driverKo,
-      subtitle: entry.teamKo,
+      // 레이스·스프린트는 실제 출발 그리드와 오르내린 자리 수를 팀 이름 옆에 붙인다.
+      subtitle: gapBased && entry.gridSummary != null
+          ? '${entry.teamKo} · ${entry.gridSummary}'
+          : entry.teamKo,
       trailing: time,
     );
   }

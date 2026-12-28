@@ -8,7 +8,11 @@ class DriverStanding {
     required this.points,
     this.positionChange,
     this.note,
+    this.career,
   });
+
+  /// 통산 기록(서버가 F1DB 집계를 실어 줄 때만 — 번들 순위·예전 응답엔 없다).
+  final DriverCareer? career;
 
   final int position;
   final String driverKo;
@@ -40,6 +44,36 @@ class DriverStanding {
       positionChange: json['positionChange'] is int
           ? json['positionChange'] as int
           : null,
+      career: DriverCareer.fromJson(json['career']),
+    );
+  }
+}
+
+/// 드라이버 통산 기록(F1DB — 레이스마다 갱신).
+class DriverCareer {
+  const DriverCareer({
+    required this.starts,
+    required this.wins,
+    required this.podiums,
+    required this.poles,
+    required this.fastestLaps,
+  });
+
+  final int starts;
+  final int wins;
+  final int podiums;
+  final int poles;
+  final int fastestLaps;
+
+  static DriverCareer? fromJson(Object? json) {
+    if (json is! Map || json['starts'] is! int) return null;
+    int read(String key) => json[key] is int ? json[key] as int : 0;
+    return DriverCareer(
+      starts: read('starts'),
+      wins: read('wins'),
+      podiums: read('podiums'),
+      poles: read('poles'),
+      fastestLaps: read('fastestLaps'),
     );
   }
 }

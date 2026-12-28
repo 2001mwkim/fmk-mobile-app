@@ -9,6 +9,7 @@ import '../data/team_colors.dart';
 import '../models/circuit_info.dart';
 import '../models/gp_guide.dart';
 import '../models/race.dart';
+import '../models/race_extras.dart';
 import '../models/race_result.dart';
 import '../models/race_session.dart';
 import '../services/polls_repository.dart';
@@ -70,10 +71,14 @@ class _RaceDetailScreenState extends State<RaceDetailScreen> {
   /// collector `/tyres.json` 의 이 GP 컴파운드 — 번들 정적값보다 우선.
   TyreAllocation? _remoteTyres;
 
+  /// 서버(F1DB)가 주는 이 서킷의 지난 기록 — 번들 '최근 우승자'보다 우선.
+  CircuitHistory? _history;
+
   @override
   void initState() {
     super.initState();
     if (!race.isCancelled) _loadRemoteTyres();
+    if (!race.isCancelled) _loadCircuitHistory();
     _results = getRaceResults(race.id) ?? const <RaceResultEntry>[];
     if (getRaceStatus(race) == RaceStatus.ended && !race.isCancelled) {
       _refreshResults();
@@ -85,6 +90,22 @@ class _RaceDetailScreenState extends State<RaceDetailScreen> {
     final tyres = (await service.load())[race.id];
     if (tyres == null || !mounted) return;
     setState(() => _remoteTyres = tyres);
+  }
+
+  Future<void> _loadCircuitHistory() async {
+    final repository =
+        widget.resultsRepository ?? const HttpRaceResultsRepository();
+    if (repository is! CircuitHistorySource) return;
+    CircuitHistory? history;
+    try {
+      history = await (repository as CircuitHistorySource).fetchCircuitHistory(
+        raceId: race.id,
+      );
+    } catch (_) {
+      return; // 실패하면 번들 가이드의 우승자 목록을 그대로 쓴다.
+    }
+    if (history == null || !mounted) return;
+    setState(() => _history = history);
   }
 
   Future<void> _refreshResults() async {
@@ -172,6 +193,7 @@ class _RaceDetailScreenState extends State<RaceDetailScreen> {
                 race: race,
                 guide: guide,
                 tyres: _remoteTyres ?? guide.tyres,
+                history: _history,
               ),
             ],
             if (circuitInfo != null) ...[
@@ -216,6 +238,12 @@ class _RaceDetailScreenState extends State<RaceDetailScreen> {
           title: '${raceSessionTypeLabel(selected.sessionType)} 결과',
           gapBased: gapBased,
         ),
+        if (selected.data.fastestLap != null ||
+            selected.data.driverOfTheDay != null)
+          _RaceHighlights(
+            fastestLap: selected.data.fastestLap,
+            driverOfTheDay: selected.data.driverOfTheDay,
+          ),
         if (selected.data.entries.isNotEmpty)
           _ShareResultButton(
             onPressed: () => _shareResults(
@@ -395,9 +423,7 @@ class _HeroCard extends StatelessWidget {
                           race.nameKo,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppType.title.copyWith(
-                            color: AppColors.white,
-                          ),
+                          style: AppType.title.copyWith(color: AppColors.white),
                         ),
                       ),
                     ],
@@ -760,9 +786,7 @@ class _SessionRow extends StatelessWidget {
                 height: 11,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isHighlighted
-                      ? highlightTint
-                      : AppColors.dotInactive,
+                  color: isHighlighted ? highlightTint : AppColors.dotInactive,
                 ),
               ),
             ),
@@ -1011,10 +1035,7 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: AppType.headline.copyWith(color: AppColors.white),
-    );
+    return Text(text, style: AppType.headline.copyWith(color: AppColors.white));
   }
 }
 
@@ -1042,10 +1063,7 @@ class _LapRecordRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '랩 레코드',
-                style: AppType.caption.copyWith(color: _muted),
-              ),
+              Text('랩 레코드', style: AppType.caption.copyWith(color: _muted)),
               const SizedBox(height: 4),
               Text(
                 '${record.driverKo} · ${record.year}',
@@ -1074,10 +1092,14 @@ class _GpGuideCard extends StatelessWidget {
     required this.race,
     required this.guide,
     required this.tyres,
+    this.history,
   });
 
   final Race race;
   final GpGuide guide;
+
+  /// 서버가 준 이 서킷의 지난 기록(없으면 번들 우승자 목록).
+  final CircuitHistory? history;
 
   /// 원격(/tyres.json) 값이 있으면 그것, 없으면 번들 정적값.
   final TyreAllocation? tyres;
@@ -1125,11 +1147,43 @@ class _GpGuideCard extends StatelessWidget {
       );
     }
 
-    if (guide.recentWinners.isNotEmpty) {
+    final history = this.history;
+    // 서버 기록이 있으면 그쪽(레이스마다 저절로 갱신), 없으면 번들 큐레이션.
+    final winners = history != null
+        ? [
+            for (final winner in history.winners)
+              GpWinner(
+                year: winner.year,
+                driverKo: winner.driverKo,
+                teamKo: winner.teamKo,
+              ),
+          ]
+        : guide.recentWinners;
+    if (winners.isNotEmpty) {
+      final notes = <String>[
+        if (history != null && history.mostWins.isNotEmpty)
+          '최다 우승 ${history.mostWins.map((entry) => entry.$1).join(' · ')} '
+              '${history.mostWins.first.$2}회',
+        if (history?.lastPole case final pole?)
+          '${pole.year} 폴 포지션 ${pole.driverKo}',
+      ];
       sections.add(
         _GuideSection(
           label: '최근 우승자',
-          child: _RecentWinnerList(winners: guide.recentWinners),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _RecentWinnerList(winners: winners),
+              for (final note in notes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    note,
+                    style: AppType.subhead.copyWith(color: _nameMuted),
+                  ),
+                ),
+            ],
+          ),
         ),
       );
     }
@@ -1174,10 +1228,7 @@ class _GuideSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: AppType.caption.copyWith(color: _muted),
-        ),
+        Text(label, style: AppType.caption.copyWith(color: _muted)),
         const SizedBox(height: 10),
         child,
       ],
@@ -1508,6 +1559,81 @@ class _RecentWinnerList extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// 레이스 결과 아래의 부가 기록 두 줄 — 패스티스트 랩·팬 투표 '오늘의 드라이버'.
+class _RaceHighlights extends StatelessWidget {
+  const _RaceHighlights({this.fastestLap, this.driverOfTheDay});
+
+  final RaceHighlight? fastestLap;
+  final RaceHighlight? driverOfTheDay;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(String label, RaceHighlight item, String detail) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Container(
+              width: 3,
+              height: 16,
+              margin: const EdgeInsets.only(right: 10),
+              decoration: BoxDecoration(
+                color: getTeamColor(item.teamKo),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            Text(label, style: AppType.subhead.copyWith(color: _nameMuted)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                item.driverKo,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppType.subhead.copyWith(
+                  color: AppColors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              detail,
+              style: AppType.subhead.copyWith(
+                color: _nameMuted,
+                fontFeatures: AppType.tabular,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final fastest = fastestLap;
+    final voted = driverOfTheDay;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+      child: Column(
+        children: [
+          if (fastest != null)
+            row(
+              '패스티스트 랩',
+              fastest,
+              [
+                ?fastest.time,
+                if (fastest.lap != null) '${fastest.lap}랩',
+              ].join(' · '),
+            ),
+          if (voted != null)
+            row(
+              '오늘의 드라이버',
+              voted,
+              voted.percentage == null ? '' : '${voted.percentage}%',
+            ),
+        ],
+      ),
     );
   }
 }

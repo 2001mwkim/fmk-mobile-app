@@ -7,6 +7,7 @@ import '../data/driver_team_assignments.dart';
 import '../data/races.dart';
 import '../data/season.dart';
 import '../models/race.dart';
+import '../models/race_extras.dart';
 import '../models/race_result.dart';
 import 'error_reporting.dart';
 import 'api_origin.dart';
@@ -21,7 +22,16 @@ const Duration kRaceResultsCacheTtl = Duration(hours: 6);
 
 /// 서버에서 받은 한 그랑프리의 레이스 결과.
 class RaceResultData {
-  const RaceResultData({required this.status, required this.entries});
+  const RaceResultData({
+    required this.status,
+    required this.entries,
+    this.fastestLap,
+    this.driverOfTheDay,
+  });
+
+  /// 레이스 세션에만 붙는 부가 기록(서버가 주면).
+  final RaceHighlight? fastestLap;
+  final RaceHighlight? driverOfTheDay;
 
   /// 'official'(공식 결과) 또는 'provisional'(잠정 결과).
   final String status;
@@ -109,6 +119,22 @@ abstract class RaceResultsRepository {
   Future<SeasonRaceResults?> fetchSeasonResults({int? season});
 }
 
+/// 서킷의 지난 기록을 줄 수 있는 공급자(실서버 구현만 — 테스트용 가짜는 구현하지 않아도 된다).
+abstract class CircuitHistorySource {
+  Future<CircuitHistory?> fetchCircuitHistory({required String raceId});
+}
+
+/// 응답의 `circuitHistory` 에서 [raceId] 항목을 꺼낸다. 예전 서버 응답이면 null.
+CircuitHistory? parseCircuitHistoryJson(String body, {required String raceId}) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map || decoded['circuitHistory'] is! Map) return null;
+    return CircuitHistory.fromJson((decoded['circuitHistory'] as Map)[raceId]);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// 결과를 기다리는 그랑프리에만 쓰는 짧은 캐시 수명([awaitingRaceResult]).
 const Duration kRaceResultsAwaitingTtl = Duration(minutes: 30);
 
@@ -125,7 +151,8 @@ bool awaitingRaceResult(Race? race, [DateTime? now]) {
 
 /// 실서버 구현(앱 기본값). origin 은 뉴스/순위와 같은 Vercel 도메인
 /// ([kNewsApiBaseUrl] 공용 — `--dart-define=NEWS_API_BASE_URL` 로 재정의).
-class HttpRaceResultsRepository implements RaceResultsRepository {
+class HttpRaceResultsRepository
+    implements RaceResultsRepository, CircuitHistorySource {
   const HttpRaceResultsRepository({
     this.baseUrl = kNewsApiBaseUrl,
     this.client,
@@ -223,6 +250,16 @@ class HttpRaceResultsRepository implements RaceResultsRepository {
     } finally {
       if (client == null) httpClient.close();
     }
+  }
+
+  /// 서킷의 지난 기록. 서버가 모든 시즌 그랑프리의 기록을 응답마다 함께 싣기 때문에,
+  /// 홈이 이미 받아 둔 기본 시즌 본문(6시간 캐시)에서 읽는다 — 다가오는 GP 상세를
+  /// 연다고 새 시즌 본문을 따로 받지 않는다(Vercel 요청 절약).
+  @override
+  Future<CircuitHistory?> fetchCircuitHistory({required String raceId}) async {
+    if (client != null || baseUrl != kNewsApiBaseUrl) return null;
+    final body = await _loadSharedBody(resultsSeason());
+    return body == null ? null : parseCircuitHistoryJson(body, raceId: raceId);
   }
 
   @override
@@ -409,7 +446,9 @@ SeasonRaceResults? parseSeasonRaceResultsJson(String body) {
             continue;
           }
           final qualifying = _parseResultData(rawSession, raceId: raceId);
-          if (qualifying != null) qualifyingResults[raceId] = qualifying.entries;
+          if (qualifying != null) {
+            qualifyingResults[raceId] = qualifying.entries;
+          }
         }
       }
       final raceData = _raceDataFromSeasonRow(rawRace, raceId: raceId);
@@ -437,16 +476,8 @@ SeasonRaceResults? parseSeasonRaceResultsJson(String body) {
       }
       championshipResults[raceId] = [
         for (final entry in raceData.entries)
-          RaceResultEntry(
-            position: entry.position,
-            positionLabel: entry.positionLabel,
-            driverKo: entry.driverKo,
-            driverEn: entry.driverEn,
-            teamKo: entry.teamKo,
-            teamEn: entry.teamEn,
+          entry.copyWith(
             points: pointsByDriver[entry.driverKo] ?? entry.points,
-            time: entry.time,
-            gap: entry.gap,
           ),
       ];
     }
@@ -524,17 +555,7 @@ RaceResultData? _parseResultData(Map rawResult, {required String raceId}) {
       entries.add(
         fixedTeam == null
             ? row
-            : RaceResultEntry(
-                position: row.position,
-                positionLabel: row.positionLabel,
-                driverKo: row.driverKo,
-                driverEn: row.driverEn,
-                teamKo: fixedTeam.teamKo,
-                teamEn: fixedTeam.teamEn,
-                points: row.points,
-                time: row.time,
-                gap: row.gap,
-              ),
+            : row.copyWith(teamKo: fixedTeam.teamKo, teamEn: fixedTeam.teamEn),
       );
     }
   }
@@ -566,8 +587,19 @@ List<SessionResultData>? parseRaceSessionResultsJson(
           if (rawSession is! Map || rawSession['sessionType'] is! String) {
             continue;
           }
-          final data = _parseResultData(rawSession, raceId: raceId);
-          if (data == null) continue;
+          final parsed = _parseResultData(rawSession, raceId: raceId);
+          if (parsed == null) continue;
+          // 패스티스트 랩·오늘의 드라이버는 그랑프리에 한 번 — 레이스 세션에 붙인다.
+          final data = rawSession['sessionType'] == 'RACE'
+              ? RaceResultData(
+                  status: parsed.status,
+                  entries: parsed.entries,
+                  fastestLap: RaceHighlight.fromJson(rawRace['fastestLap']),
+                  driverOfTheDay: RaceHighlight.fromJson(
+                    rawRace['driverOfTheDay'],
+                  ),
+                )
+              : parsed;
           sessions.add(
             SessionResultData(
               sessionType: rawSession['sessionType'] as String,
