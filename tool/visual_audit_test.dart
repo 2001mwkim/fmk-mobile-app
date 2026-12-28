@@ -12,9 +12,11 @@ import 'package:fmk_app/screens/calendar_screen.dart';
 import 'package:fmk_app/screens/driver_detail_screen.dart';
 import 'package:fmk_app/screens/team_detail_screen.dart';
 import 'package:fmk_app/services/race_results_repository.dart';
+import 'package:fmk_app/services/standings_repository.dart';
 import 'package:fmk_app/screens/home_screen.dart';
 import 'package:fmk_app/screens/live_center_screen.dart';
 import 'package:fmk_app/screens/race_detail_screen.dart';
+import 'package:fmk_app/screens/onboarding_screen.dart';
 import 'package:fmk_app/screens/prediction_leaderboard_screen.dart';
 import 'package:fmk_app/screens/settings_screen.dart';
 import 'package:fmk_app/screens/standings_screen.dart';
@@ -344,6 +346,28 @@ void main() {
         nowOverride: DateTime.utc(2027, 3, 30),
       ),
     );
+    // 온보딩 — 소개(예측 게임 줄)와 알림(예측 마감 알림 토글). 작은 화면(360×640)에서
+    // 아래 버튼에 가리지 않고 스크롤되는지도 본다.
+    for (final (name, page, width, height) in const [
+      ('onboarding_intro_390', 0, 390.0, 844.0),
+      ('onboarding_notifications_390', 2, 390.0, 844.0),
+      ('onboarding_intro_360x640', 0, 360.0, 640.0),
+    ]) {
+      await _capture(
+        tester,
+        output: output,
+        name: name,
+        width: width,
+        height: height,
+        asyncSettle: true,
+        child: OnboardingScreen(
+          key: ValueKey(name),
+          initialPage: page,
+          standingsRepository: const _NoStandingsRepository(),
+          onPicksChanged: () async {},
+        ),
+      );
+    }
 
     FlutterError.onError = previousOnError;
     await tester.runAsync(() async {
@@ -620,3 +644,10 @@ const int _wecAuditRound = int.fromEnvironment(
   'WEC_AUDIT_ROUND',
   defaultValue: 3,
 );
+/// 온보딩은 번들 순위로 선택기를 그리면 된다(캡처에 네트워크 금지).
+class _NoStandingsRepository implements StandingsRepository {
+  const _NoStandingsRepository();
+
+  @override
+  Future<StandingsSnapshot?> fetchLatest() async => null;
+}
