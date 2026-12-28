@@ -583,6 +583,20 @@ class FmkHomeWidgetBridge {
     );
   }
 
+  /// 백그라운드(WorkManager)에서 호출 — 일정 위젯만 다시 그린다.
+  ///
+  /// 일정 위젯 내용은 번들 일정과 현재 시각으로만 정해지는데, 예전엔 앱을 열 때만
+  /// 다시 계산해서 몇 주 동안 앱을 안 연 기기는 지난 그랑프리가 그대로 남았다.
+  /// 네트워크를 쓰지 않으므로 요청 수는 늘지 않는다.
+  static Future<void> refreshScheduleOffline({DateTime? now}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    await _ensureAppGroup();
+    await _savePayload(buildFmkHomeWidgetPayload(now: now));
+    await HomeWidget.updateWidget(
+      qualifiedAndroidName: fmkHomeWidgetProviderQualifiedName,
+    );
+  }
+
   static Future<void> _savePayload(FmkHomeWidgetPayload payload) async {
     final writes = <Future<bool?>>[
       HomeWidget.saveWidgetData<String>('mode', payload.mode),

@@ -976,6 +976,16 @@ class _AppInfoCard extends StatelessWidget {
             ),
             // 번들 자산 라이선스 표기(전문: assets/flags/LICENSE.md).
             const _DlRow(label: '국기 아이콘', value: 'flag-icons · MIT'),
+            // 글꼴(Pretendard · OFL)과 패키지 라이선스 전문. 번들 자산의 전문은
+            // main.dart 의 registerBundledLicenses 가 등록한다.
+            _DlRow(
+              label: '오픈소스 라이선스',
+              value: '보기',
+              onTap: () => showLicensePage(
+                context: context,
+                applicationName: '비아 포뮬러',
+              ),
+            ),
             // 기기 시간대를 따른다(한국에선 KST) — display_time.dart.
             _DlRow(
               label: '시간 기준',

@@ -204,8 +204,11 @@ class _MainShellState extends State<MainShell> {
 
       const service = AppUpdateService();
       final info = await service.fetch();
+      // 받지 못했으면(오프라인·서버 장애) '오늘 확인함'으로 치지 않는다 — 그러면 실패한
+      // 날은 24시간 동안 다시 묻지 않아 강제 업데이트 안내가 하루씩 밀린다.
+      if (info == null) return false;
       await gate.markChecked(now);
-      if (info == null || !mounted) return false;
+      if (!mounted) return false;
 
       final verdict = decideAppUpdate(
         current: service.currentVersion,
@@ -215,6 +218,9 @@ class _MainShellState extends State<MainShell> {
       if (gate.isSkipped(info, verdict)) return false;
 
       final mandatory = verdict == AppUpdateVerdict.mandatory;
+      // 강제 업데이트는 하루 1회 규칙에서 뺀다 — 스토어로 나갔다가 업데이트하지 않고
+      // 돌아오면 다음 실행 때 다시 막아야 한다.
+      if (mandatory) await prefs.remove(appUpdateLastCheckPrefsKey);
       _mandatoryUpdateShowing = mandatory;
       final open = await _whileStartupPrompt(
         () => showDialog<bool>(
