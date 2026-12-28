@@ -10,8 +10,9 @@ import '../services/race_results_repository.dart';
 /// 새 서버 작업 없이 이미 받는 데이터만 쓴다: `/race-results.json`(레이스·퀄리파잉·
 /// 스프린트 포인트 합산)과 챔피언십 순위. 전부 순수 함수라 화면 없이 테스트한다.
 ///
-/// 용어 주의: "출발 순위"는 퀄리파잉 결과다. 그리드 페널티가 반영된 실제 출발
-/// 순위는 데이터에 없어서, 화면에서는 "퀄리파잉 n위 → 레이스 m위"로만 표기한다.
+/// 용어 주의: 서버가 실제 출발 그리드(페널티 반영)를 주면 그것으로 "그리드 n번 →
+/// 레이스 m위"를 쓰고(2026-12~), 없으면(예전 응답·번들 결과) 퀄리파잉 결과로 대신해
+/// "퀄리파잉 n위 → 레이스 m위"로 표기한다 — 둘을 섞어 '출발 순위'라고 부르지 않는다.
 
 /// 한 그랑프리에서의 성적 한 줄.
 class RecapRaceLine {
@@ -21,6 +22,7 @@ class RecapRaceLine {
     required this.finish,
     required this.classified,
     this.qualifying,
+    this.grid,
     this.points = 0,
   });
 
@@ -39,9 +41,17 @@ class RecapRaceLine {
   /// 그 주말에 번 포인트(스프린트 포함).
   final num points;
 
-  /// 퀄리파잉 대비 올라간 자리 수(완주한 경우만). 내려갔으면 음수.
-  int? get gained =>
-      classified && qualifying != null ? qualifying! - finish : null;
+  /// 실제 출발 그리드(페널티 반영). 서버가 주지 않으면 null.
+  final int? grid;
+
+  /// 비교 기준 순위 — 실제 그리드가 있으면 그것, 없으면 퀄리파잉.
+  int? get start => grid ?? qualifying;
+
+  /// [start] 가 실제 그리드인지(화면 라벨 '그리드' / '퀄리파잉' 선택용).
+  bool get startIsGrid => grid != null;
+
+  /// 출발(그리드, 없으면 퀄리파잉) 대비 올라간 자리 수(완주한 경우만). 내려갔으면 음수.
+  int? get gained => classified && start != null ? start! - finish : null;
 }
 
 /// 팀메이트 맞대결 전적.
@@ -270,6 +280,7 @@ DriverRecap? _buildDriverRecap(
         finish: race.position,
         classified: classified,
         qualifying: quali?.position,
+        grid: race.gridPosition,
         points: scored?.points ?? 0,
       ),
     );
@@ -423,9 +434,7 @@ DriverRecap _withArchetype(
   final rounds = r.cumulativePoints.length;
   final half = rounds ~/ 2;
   final num firstHalf = half == 0 ? 0 : r.cumulativePoints[half - 1];
-  final num secondHalf = rounds == 0
-      ? 0
-      : r.cumulativePoints.last - firstHalf;
+  final num secondHalf = rounds == 0 ? 0 : r.cumulativePoints.last - firstHalf;
   final fourths = lines.where((l) => l.classified && l.finish == 4).length;
   final h2h = r.headToHead;
   final duels = h2h == null ? 0 : h2h.raceWins + h2h.raceLosses;
@@ -468,8 +477,8 @@ DriverRecap _withArchetype(
       title: '토요일의 팬',
       description: '폴 포지션 ${r.poles}번. 한 바퀴의 속도만큼은 누구에게도 밀리지 않았어요.',
     );
-  // 8계단 기준이면 뒤쪽 그리드 드라이버 대부분이 걸린다(2026 실데이터 22명 중 9명)
-  // — 12계단으로 올려 정말 드문 레이스만 남긴다.
+    // 8계단 기준이면 뒤쪽 그리드 드라이버 대부분이 걸린다(2026 실데이터 22명 중 9명)
+    // — 12계단으로 올려 정말 드문 레이스만 남긴다.
   } else if (comeback != null && comeback.gained! >= 12) {
     archetype = RecapArchetype(
       title: '대역전의 목격자',
@@ -832,7 +841,8 @@ WatchRecap buildWatchRecap({
   final String badgeDescription;
   if (attended.length >= 3) {
     badgeTitle = '서킷 순례자';
-    badgeDescription = '올해만 ${attended.length}곳의 서킷을 직접 찾았어요. 화면 밖의 F1 을 아는 사람이에요.';
+    badgeDescription =
+        '올해만 ${attended.length}곳의 서킷을 직접 찾았어요. 화면 밖의 F1 을 아는 사람이에요.';
   } else if (attended.isNotEmpty) {
     badgeTitle = '현장의 증인';
     badgeDescription =

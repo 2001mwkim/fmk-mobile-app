@@ -2933,7 +2933,7 @@ class _Comeback extends StatelessWidget {
               ],
             ),
           ),
-          box('퀄리파잉', 'P${line.qualifying}'),
+          box(line.startIsGrid ? '그리드' : '퀄리파잉', 'P${line.start}'),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Icon(Icons.trending_up_rounded, color: color, size: 26),

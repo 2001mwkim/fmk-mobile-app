@@ -187,7 +187,10 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
           ),
         if (_profileRows(code, profile?.nationalityKo) case final rows
             when rows.isNotEmpty)
-          DetailSection(title: '프로필', child: DetailInfoCard(rows: rows)),
+          DetailSection(
+            title: '프로필',
+            child: DetailInfoCard(rows: rows),
+          ),
         DetailSection(
           title: '시즌 결과',
           child: _SeasonResultsList(
@@ -214,6 +217,14 @@ class _DriverDetailScreenState extends State<DriverDetailScreen> {
       if (bio != null) ('F1 데뷔', '${bio.debutYear}년'),
       if (bio != null && bio.championships > 0)
         ('월드 챔피언', '${bio.championships}회'),
+      // 통산 기록은 서버(F1DB)가 줄 때만 — 레이스마다 저절로 갱신된다.
+      if (widget.standing.career case final career?) ...[
+        ('통산 출전', '${career.starts}회'),
+        ('통산 우승', '${career.wins}승'),
+        ('통산 포디움', '${career.podiums}회'),
+        ('통산 폴 포지션', '${career.poles}회'),
+        ('통산 패스티스트 랩', '${career.fastestLaps}회'),
+      ],
     ];
   }
 
