@@ -12,11 +12,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const body = {
-    'android': {'latest': 47, 'minSupported': 40, 'storeUrl': 'https://play/x'},
+    'android': {'latest': 47, 'minSupported': 40, 'storeUrl': 'https://play.google.com/store/apps/details?id=x'},
     'ios': {
       'latest': '0.1.9',
       'minSupported': '0.1.5',
-      'storeUrl': 'https://apps/x',
+      'storeUrl': 'https://apps.apple.com/kr/app/id1',
     },
     'message': '새 버전이 나왔어요',
   };
@@ -26,7 +26,7 @@ void main() {
       final info = AppUpdateInfo.fromJson(body, isIOS: false)!;
       expect(info.latest, '47');
       expect(info.minSupported, '40');
-      expect(info.storeUrl, 'https://play/x');
+      expect(info.storeUrl, 'https://play.google.com/store/apps/details?id=x');
       expect(info.message, '새 버전이 나왔어요');
     });
 
@@ -43,6 +43,47 @@ void main() {
       );
       expect(AppUpdateInfo.fromJson('garbage', isIOS: false), isNull);
       expect(AppUpdateInfo.fromJson({}, isIOS: false), isNull);
+    });
+  });
+
+  group('storeUrl 검증', () {
+    test('공식 스토어 https 주소만 통과', () {
+      expect(
+        isTrustedStoreUrl(
+          'https://play.google.com/store/apps/details?id=kr.formulamagazine.fmk',
+        ),
+        isTrue,
+      );
+      expect(isTrustedStoreUrl('https://apps.apple.com/kr/app/id1'), isTrue);
+    });
+
+    test('다른 호스트·스킴·속임수 주소는 거부', () {
+      for (final url in [
+        'https://evil.example/app.apk',
+        'http://play.google.com/store/apps/details?id=x',
+        'https://play.google.com.evil.example/',
+        'https://play.google.com@evil.example/',
+        'https://evil.example/?play.google.com',
+        'intent://evil#Intent;end',
+        'javascript:alert(1)',
+        'market://details?id=x',
+        '',
+      ]) {
+        expect(isTrustedStoreUrl(url), isFalse, reason: url);
+      }
+    });
+
+    test('믿을 수 없는 주소면 팝업 정보 자체를 만들지 않는다', () {
+      expect(
+        AppUpdateInfo.fromJson({
+          'android': {
+            'latest': 999,
+            'minSupported': 999,
+            'storeUrl': 'https://evil.example/app.apk',
+          },
+        }, isIOS: false),
+        isNull,
+      );
     });
   });
 
@@ -104,7 +145,7 @@ void main() {
       const newer = AppUpdateInfo(
         latest: '48',
         minSupported: '',
-        storeUrl: 'u',
+        storeUrl: 'https://play.google.com/store/apps/details?id=x',
         message: 'm',
       );
       expect(gate.isSkipped(newer, AppUpdateVerdict.recommended), isFalse);
