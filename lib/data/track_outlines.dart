@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import '../models/track_path.dart';
 import 'races.dart';
 
 /// 라이브 트랙맵의 서킷 외곽선(2026-10).
@@ -16,6 +17,7 @@ class TrackOutline {
     : _cos = math.cos(rotationDeg * math.pi / 180),
       _sin = math.sin(rotationDeg * math.pi / 180) {
     points = [for (final p in rawPoints) project(p)];
+    path = TrackPath.tryBuild(rawPoints);
     var left = double.infinity, top = double.infinity;
     var right = -double.infinity, bottom = -double.infinity;
     for (final p in points) {
@@ -36,12 +38,13 @@ class TrackOutline {
   late final List<Offset> points;
   late final Rect bounds;
 
+  /// 차량을 트랙을 따라 움직이게 하는 경로(F1 원본 좌표계 — 회전 전).
+  late final TrackPath? path;
+
   /// F1 원본 좌표 → 외곽선과 같은 회전 좌표. 생성 스크립트와 같은 식이어야 한다:
   /// X = x·cos − y·sin, Y = −(x·sin + y·cos).
-  Offset project(Offset raw) => Offset(
-    raw.dx * _cos - raw.dy * _sin,
-    -(raw.dx * _sin + raw.dy * _cos),
-  );
+  Offset project(Offset raw) =>
+      Offset(raw.dx * _cos - raw.dy * _sin, -(raw.dx * _sin + raw.dy * _cos));
 
   static TrackOutline? fromJson(Object? json) {
     if (json is! Map) return null;
