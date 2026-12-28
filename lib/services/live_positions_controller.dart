@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/live_positions.dart';
+import '../models/track_path.dart';
 import 'live_session_service.dart';
 
 /// 트랙맵 좌표 endpoint. live.json 과 같은 호스트(Cloudflare)의 `/positions.json`.
@@ -156,12 +157,16 @@ class LivePositionsController with WidgetsBindingObserver {
   }
 
   /// 지금 그릴 차량 위치(F1 원본 좌표). 데이터가 없으면 빈 맵.
-  Map<String, Offset> positionsAt(DateTime now) {
+  /// [path] 를 주면 프레임 사이를 트랙을 따라 보간한다.
+  Map<String, Offset> positionsAt(DateTime now, {TrackPath? path}) {
     if (_offsets.isEmpty || timeline.isEmpty) return const {};
     var offset = _offsets.first.$2;
     for (final e in _offsets) {
       if (e.$2 > offset) offset = e.$2;
     }
-    return timeline.sample(now.millisecondsSinceEpoch + offset - renderLagMs);
+    return timeline.sample(
+      now.millisecondsSinceEpoch + offset - renderLagMs,
+      path: path,
+    );
   }
 }

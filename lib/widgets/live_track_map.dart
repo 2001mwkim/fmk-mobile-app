@@ -148,7 +148,10 @@ class _LiveTrackMapCardState extends State<LiveTrackMapCard>
     final now = (widget.clock ?? DateTime.now)();
     String? best;
     var bestDistance = 22.0;
-    controller.positionsAt(now).forEach((number, raw) {
+    controller.positionsAt(now, path: geometry.outline.path).forEach((
+      number,
+      raw,
+    ) {
       final p = geometry.toCanvas(geometry.outline.project(raw));
       final d = (p - details.localPosition).distance;
       if (d < bestDistance) {
@@ -349,9 +352,10 @@ class _TrackMapPainter extends CustomPainter {
     if (controller == null) return;
     final talking = liveTalkingRacingNumber.value;
     final focus = talking ?? selected;
-    final positions = controller.positionsAt(clock()).entries.toList()
-      // 강조 차량을 맨 위에 그린다.
-      ..sort((x, y) => (x.key == focus ? 1 : 0) - (y.key == focus ? 1 : 0));
+    final positions =
+        controller.positionsAt(clock(), path: outline.path).entries.toList()
+          // 강조 차량을 맨 위에 그린다.
+          ..sort((x, y) => (x.key == focus ? 1 : 0) - (y.key == focus ? 1 : 0));
 
     for (final entry in positions) {
       final number = entry.key;

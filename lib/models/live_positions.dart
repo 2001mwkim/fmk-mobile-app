@@ -2,6 +2,8 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:ui';
 
+import 'track_path.dart';
+
 /// collector `/positions.json` 한 묶음(2026-10).
 ///
 /// 최근 6초를 2Hz 로 솎은 22대 좌표. 앱은 3초마다 받아 [LivePositionTimeline]
@@ -73,7 +75,19 @@ class LivePositionTimeline {
   bool get isEmpty => _frames.isEmpty;
   int? get latestMs => _frames.isEmpty ? null : _frames.lastKey();
 
-  void clear() => _frames.clear();
+  /// 트랙 위 위치 캐시(프레임 시각 → 차량 번호 → 위치). 프레임은 바뀌지 않으므로
+  /// 경로마다 한 번만 계산한다 — 매 화면 프레임에 22대를 다시 찾지 않기 위함.
+  TrackPath? _anchorPath;
+  final Map<int, Map<String, TrackAnchor>> _anchors = {};
+
+  TrackAnchor _anchorOf(TrackPath path, int frameMs, String number, Offset at) {
+    return (_anchors[frameMs] ??= {})[number] ??= path.anchor(at);
+  }
+
+  void clear() {
+    _frames.clear();
+    _anchors.clear();
+  }
 
   void add(LivePositionsWindow window) {
     for (var i = 0; i < window.count; i++) {
@@ -84,18 +98,25 @@ class LivePositionTimeline {
         if (x != null && y != null) frame[number] = Offset(x, y);
       });
       _frames[window.t0 + i * window.dt] = frame;
+      _anchors.remove(window.t0 + i * window.dt);
     }
     final latest = _frames.lastKey();
     if (latest == null) return;
     final cutoff = latest - retention.inMilliseconds;
     while (_frames.isNotEmpty && _frames.firstKey()! < cutoff) {
+      _anchors.remove(_frames.firstKey());
       _frames.remove(_frames.firstKey());
     }
   }
 
   /// [timeMs] 시점의 차량 위치. 데이터 범위를 벗어나면 가장 가까운 끝 프레임에
   /// 멈춘다(외삽하지 않는다 — 늦게 오면 제자리에 서 있는 편이 안전하다).
-  Map<String, Offset> sample(int timeMs) {
+  /// [path] 를 주면 두 프레임 사이를 직선이 아니라 트랙을 따라 보간한다.
+  Map<String, Offset> sample(int timeMs, {TrackPath? path}) {
+    if (!identical(path, _anchorPath)) {
+      _anchorPath = path;
+      _anchors.clear();
+    }
     if (_frames.isEmpty) return const {};
     final before = _frames.containsKey(timeMs)
         ? timeMs
@@ -111,6 +132,14 @@ class LivePositionTimeline {
       final pb = b[number];
       if (pb == null || (pb - pa).distance > _maxStep) {
         out[number] = pa;
+      } else if (path != null) {
+        out[number] = path.interpolate(
+          pa,
+          pb,
+          _anchorOf(path, before, number, pa),
+          _anchorOf(path, after, number, pb),
+          k,
+        );
       } else {
         out[number] = Offset.lerp(pa, pb, k)!;
       }
