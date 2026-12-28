@@ -199,9 +199,8 @@ class _PredictionLeaderboardScreenState
                 key: const ValueKey('ranking-season-switch'),
                 values: board.seasons,
                 selected: board.season,
-                labelFor: (season) => season == board.seasons.last
-                    ? '$season 시즌'
-                    : '$season 최종',
+                labelFor: (season) =>
+                    season == board.seasons.last ? '$season 시즌' : '$season 최종',
                 onChanged: _selectSeason,
               ),
             ],
@@ -236,18 +235,13 @@ class _PredictionLeaderboardScreenState
                   trailing: '${_grouped(board.participants)}명 참여',
                 ),
                 if (board.top.isEmpty)
-                  const _EmptyCard(
-                    '아직 채점된 GP가 없어요.\n첫 결과가 나오면 순위가 매겨져요.',
-                  )
+                  const _EmptyCard('아직 채점된 GP가 없어요.\n첫 결과가 나오면 순위가 매겨져요.')
                 else
                   _BoardCard(board: board, me: me),
               ],
               if (me != null && me.races.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
-                _SectionTitle(
-                  '내 기록',
-                  trailing: '${me.races.length}개 GP 참여',
-                ),
+                _SectionTitle('내 기록', trailing: '${me.races.length}개 GP 참여'),
                 _MyHistoryCard(me: me),
               ],
             ],
@@ -258,7 +252,10 @@ class _PredictionLeaderboardScreenState
   }
 
   /// GP별 순위 — 좌우 화살표로 채점된 GP 를 넘긴다.
-  List<Widget> _raceBoardSection(PredictionLeaderboard board, MyPrediction? me) {
+  List<Widget> _raceBoardSection(
+    PredictionLeaderboard board,
+    MyPrediction? me,
+  ) {
     final scored = board.scoredRaces;
     final raceId = _raceId ?? scored.last;
     final index = scored.indexOf(raceId);
@@ -482,6 +479,9 @@ class _LoadFailed extends StatelessWidget {
 }
 
 /// 내 순위 카드. 투표한 적 없는 기기(me == null)는 참여 안내만 보여준다.
+///
+/// 2026-12 리디자인: 순위 숫자를 주인공으로 둔 히어로 카드 + 그 아래 '인증 코드·기록 이전'
+/// 묶음. 예전엔 한 카드 안에 회색 타일을 쌓아 숫자가 묻혔다.
 class _MyCard extends StatelessWidget {
   const _MyCard({
     required this.me,
@@ -501,108 +501,260 @@ class _MyCard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _EmptyCard(
-            'GP 상세의 팬 투표에서 우승·폴을 예측하면\n내 닉네임과 순위가 여기에 표시돼요.',
-          ),
+          const _EmptyCard('GP 상세의 팬 투표에서 우승·폴을 예측하면\n내 닉네임과 순위가 여기에 표시돼요.'),
           const SizedBox(height: AppSpacing.xs),
           _TransferTile(onTap: onTransfer, fresh: true),
         ],
       );
     }
-    final rank = me.rank;
-    final percent = me.topPercent;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _MyHero(me: me, onShare: onShare),
+        const SizedBox(height: AppSpacing.xs),
+        AppCard(
+          padding: const EdgeInsets.all(AppSpacing.xxs),
+          child: Column(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '내 닉네임',
-                      style: AppType.caption.copyWith(
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      me.nickname,
-                      key: const ValueKey('ranking-my-nickname'),
-                      style: AppType.headline.copyWith(color: AppColors.white),
-                    ),
-                  ],
-                ),
+              _ClaimCodeTile(code: me.claimCode),
+              Divider(
+                height: 1,
+                indent: AppSpacing.sm,
+                endIndent: AppSpacing.sm,
+                color: AppColors.divider,
               ),
-              if (rank != null)
-                IconButton(
-                  key: const ValueKey('ranking-share'),
-                  tooltip: '이미지로 공유',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onShare,
-                  icon: Icon(
-                    Icons.ios_share_rounded,
-                    size: 20,
-                    color: AppColors.textMuted,
-                  ),
-                ),
+              _TransferTile(onTap: onTransfer),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          if (rank == null)
-            Text(
-              '아직 채점된 예측이 없어요. 결과가 확정되면 순위에 올라요.',
-              style: AppType.subhead.copyWith(color: AppColors.textMuted),
-            )
-          else
+        ),
+      ],
+    );
+  }
+}
+
+/// 히어로 — 닉네임 · 큰 순위 · 상위 n% 막대 · 요약 세 칸.
+/// 색은 쓰지 않고(레드는 '진행 중' 전용) 밝기와 크기로만 위계를 만든다.
+class _MyHero extends StatelessWidget {
+  const _MyHero({required this.me, required this.onShare});
+
+  final MyPrediction me;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    final rank = me.rank;
+    final percent = me.topPercent;
+    final initial = me.nickname.isEmpty ? '?' : me.nickname.characters.first;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.cardBorder,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.tileSurface, AppColors.card],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  '${_grouped(rank)}위',
-                  key: const ValueKey('ranking-my-rank'),
-                  style: AppType.largeTitle.copyWith(
-                    color: AppColors.white,
-                    fontFeatures: AppType.tabular,
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.white.withValues(alpha: 0.1),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 5),
+                  child: ExcludeSemantics(
                     child: Text(
-                      '/ ${_grouped(me.participants)}명'
-                      '${percent == null ? '' : ' · 상위 $percent%'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.subhead.copyWith(
-                        color: AppColors.textMuted,
-                        fontFeatures: AppType.tabular,
-                      ),
+                      initial,
+                      style: AppType.headline.copyWith(color: AppColors.white),
                     ),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '내 닉네임',
+                        style: AppType.caption.copyWith(
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        me.nickname,
+                        key: const ValueKey('ranking-my-nickname'),
+                        style: AppType.headline.copyWith(
+                          color: AppColors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (rank != null)
+                  IconButton(
+                    key: const ValueKey('ranking-share'),
+                    tooltip: '이미지로 공유',
+                    visualDensity: VisualDensity.compact,
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.white.withValues(alpha: 0.08),
+                    ),
+                    onPressed: onShare,
+                    icon: Icon(
+                      Icons.ios_share_rounded,
+                      size: 18,
+                      color: AppColors.textSoft,
+                    ),
+                  ),
               ],
             ),
-          if (rank != null) ...[
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.lg),
+            if (rank == null)
+              Text(
+                '아직 채점된 예측이 없어요. 결과가 확정되면 순위에 올라요.',
+                style: AppType.subhead.copyWith(color: AppColors.textMuted),
+              )
+            else ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${_grouped(rank)}위',
+                    key: const ValueKey('ranking-my-rank'),
+                    style: AppType.largeTitle.copyWith(
+                      color: AppColors.white,
+                      fontFeatures: AppType.tabular,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Text(
+                        '/ ${_grouped(me.participants)}명'
+                        '${percent == null ? '' : ' · 상위 $percent%'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.subhead.copyWith(
+                          color: AppColors.textMuted,
+                          fontFeatures: AppType.tabular,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (percent != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _PercentBar(percent: percent),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  _HeroStat(label: '점수', value: '${_grouped(me.points)}점'),
+                  const SizedBox(width: AppSpacing.xs),
+                  _HeroStat(label: '적중', value: '${me.hits}회'),
+                  const SizedBox(width: AppSpacing.xs),
+                  _HeroStat(
+                    label: '연속 적중',
+                    value: me.streak >= 2 ? '${me.streak} GP' : '—',
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 참가자 중 내 위치 — 오른쪽 끝이 1위. 상위 1% 도 막대가 보이게 최소 폭을 둔다.
+class _PercentBar extends StatelessWidget {
+  const _PercentBar({required this.percent});
+
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = ((100 - percent) / 100).clamp(0.04, 1.0);
+    return Semantics(
+      label: '참가자 중 상위 $percent%',
+      child: ClipRRect(
+        borderRadius: const BorderRadius.all(Radius.circular(3)),
+        child: SizedBox(
+          height: 6,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: AppColors.white.withValues(alpha: 0.1)),
+              FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: fill,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: const BorderRadius.all(Radius.circular(3)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroStat extends StatelessWidget {
+  const _HeroStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.white.withValues(alpha: 0.06),
+          borderRadius: AppRadius.mediumBorder,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              '${_grouped(me.points)}점 · 적중 ${me.hits}회'
-              '${me.streak >= 2 ? ' · ${me.streak}연속 적중 중' : ''}',
-              style: AppType.subhead.copyWith(
-                color: AppColors.textMuted,
-                fontFeatures: AppType.tabular,
+              label,
+              maxLines: 1,
+              style: AppType.caption.copyWith(color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 2),
+            // 큰 글씨 설정에서도 숫자를 말줄임하지 않고 칸에 맞춰 줄인다.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: AppType.headline.copyWith(
+                  color: AppColors.white,
+                  fontFeatures: AppType.tabular,
+                ),
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          _ClaimCodeTile(code: me.claimCode),
-          const SizedBox(height: AppSpacing.xs),
-          _TransferTile(onTap: onTransfer),
-        ],
+        ),
       ),
     );
   }
@@ -635,7 +787,7 @@ class _ClaimCodeTileState extends State<_ClaimCodeTile> {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.tileSurface,
+      color: Colors.transparent,
       borderRadius: AppRadius.mediumBorder,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -702,7 +854,7 @@ class _TransferTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: fresh ? AppColors.card : AppColors.tileSurface,
+      color: fresh ? AppColors.card : Colors.transparent,
       borderRadius: fresh ? AppRadius.cardBorder : AppRadius.mediumBorder,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1107,8 +1259,7 @@ class _RuleBlock extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         LayoutBuilder(
           builder: (context, constraints) {
-            final width =
-                (constraints.maxWidth - gap * (perRow - 1)) / perRow;
+            final width = (constraints.maxWidth - gap * (perRow - 1)) / perRow;
             return Wrap(
               spacing: gap,
               runSpacing: gap,
@@ -1245,23 +1396,25 @@ class _BoardCardState extends State<_BoardCard> {
     // 순위표(상위 100명)에 내 줄이 없으면 내 앞뒤 순위를 아래에 붙인다 —
     // 그러지 않으면 대부분의 참가자는 자기 자리를 숫자 하나로만 본다.
     // 시즌 순위표에서만(GP별 순위의 주변은 서버가 주지 않는다).
-    final around = widget.board.raceId == null &&
+    final around =
+        widget.board.raceId == null &&
             me != null &&
             !top.any((row) => _isMine(row, me))
         ? me.around
         : const <LeaderboardRow>[];
+    // 상위 3명은 시상대로 올리고 표는 4위부터 — 세 명이 안 되면 표만 그린다.
+    final podium = top.length >= 3;
     return AppCard(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
-      ),
+      padding: const EdgeInsets.all(AppSpacing.xs),
       child: Column(
         children: [
-          for (final row in visible)
-            _BoardRow(
-              row: row,
-              isMine: _isMine(row, me, widget.board.raceId),
-            ),
+          if (podium) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _Podium(rows: top, me: me, raceId: widget.board.raceId),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+          for (final row in podium ? visible.skip(3) : visible)
+            _BoardRow(row: row, isMine: _isMine(row, me, widget.board.raceId)),
           if (mineBelow != null) ...[
             Icon(Icons.more_vert_rounded, size: 16, color: AppColors.textMuted),
             _BoardRow(row: mineBelow, isMine: true),
@@ -1288,6 +1441,143 @@ class _BoardCardState extends State<_BoardCard> {
   }
 }
 
+/// 시상대 — 2위·1위·3위 순으로 세우고 단 높이로 순위를 보여준다.
+/// 공동 순위면 배지 숫자는 서버가 준 순위 그대로(1·1·3)다.
+class _Podium extends StatelessWidget {
+  const _Podium({required this.rows, required this.me, required this.raceId});
+
+  final List<LeaderboardRow> rows;
+  final MyPrediction? me;
+  final String? raceId;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget step(int index, double height) => Expanded(
+      child: _PodiumStep(
+        row: rows[index],
+        height: height,
+        first: index == 0,
+        isMine: _isMine(rows[index], me, raceId),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          step(1, 40),
+          const SizedBox(width: AppSpacing.xs),
+          step(0, 60),
+          const SizedBox(width: AppSpacing.xs),
+          step(2, 26),
+        ],
+      ),
+    );
+  }
+}
+
+class _PodiumStep extends StatelessWidget {
+  const _PodiumStep({
+    required this.row,
+    required this.height,
+    required this.first,
+    required this.isMine,
+  });
+
+  final LeaderboardRow row;
+  final double height;
+  final bool first;
+  final bool isMine;
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = first ? 36.0 : 30.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: badge,
+          height: badge,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: first
+                ? AppColors.white
+                : AppColors.white.withValues(alpha: 0.14),
+          ),
+          child: Text(
+            '${row.rank}',
+            style: (first ? AppType.headline : AppType.subhead).copyWith(
+              color: first ? AppColors.card : AppColors.white,
+              fontWeight: FontWeight.w700,
+              fontFeatures: AppType.tabular,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          row.nickname,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppType.caption.copyWith(
+            color: first || isMine ? AppColors.white : AppColors.textSoft,
+            fontWeight: first || isMine ? FontWeight.w700 : null,
+          ),
+        ),
+        if (isMine) ...[const SizedBox(height: AppSpacing.xxs), const _MeTag()],
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          '${_grouped(row.points)}점',
+          style: AppType.subhead.copyWith(
+            color: AppColors.white,
+            fontWeight: FontWeight.w700,
+            fontFeatures: AppType.tabular,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Container(
+          height: height,
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppColors.white.withValues(alpha: first ? 0.18 : 0.1),
+                AppColors.white.withValues(alpha: 0.02),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MeTag extends StatelessWidget {
+  const _MeTag();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('ranking-me-tag'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: AppRadius.smallBorder,
+      ),
+      child: Text(
+        '나',
+        style: AppType.caption.copyWith(
+          color: AppColors.card,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
 class _BoardRow extends StatelessWidget {
   const _BoardRow({super.key, required this.row, required this.isMine});
 
@@ -1297,8 +1587,19 @@ class _BoardRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nameColor = isMine ? AppColors.white : AppColors.textSoft;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+    // 내 줄은 글자 굵기만이 아니라 면으로 띄운다 — 100줄 사이에서 바로 찾게.
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 1),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: isMine
+          ? BoxDecoration(
+              color: AppColors.tileSurface,
+              borderRadius: AppRadius.mediumBorder,
+            )
+          : null,
       child: Row(
         children: [
           SizedBox(
@@ -1309,7 +1610,9 @@ class _BoardRow extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               style: AppType.subhead.copyWith(
-                color: row.rank <= 3 ? AppColors.white : AppColors.textMuted,
+                color: row.rank <= 3 || isMine
+                    ? AppColors.white
+                    : AppColors.textMuted,
                 fontWeight: FontWeight.w700,
                 fontFeatures: AppType.tabular,
               ),
@@ -1333,27 +1636,19 @@ class _BoardRow extends StatelessWidget {
                 ),
                 if (isMine) ...[
                   const SizedBox(width: AppSpacing.xxs),
-                  Container(
-                    key: const ValueKey('ranking-me-tag'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.tileSurface,
-                      borderRadius: AppRadius.smallBorder,
-                    ),
-                    child: Text(
-                      '나',
-                      style: AppType.caption.copyWith(color: AppColors.white),
-                    ),
-                  ),
+                  const _MeTag(),
                 ],
               ],
             ),
           ),
           if (row.streak >= 2) ...[
             const SizedBox(width: AppSpacing.xs),
+            Icon(
+              Icons.local_fire_department_rounded,
+              size: 13,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(width: 1),
             Text(
               '${row.streak}연속',
               style: AppType.caption.copyWith(
@@ -1367,6 +1662,7 @@ class _BoardRow extends StatelessWidget {
             '${_grouped(row.points)}점',
             style: AppType.subhead.copyWith(
               color: AppColors.white,
+              fontWeight: isMine ? FontWeight.w700 : null,
               fontFeatures: AppType.tabular,
             ),
           ),
@@ -1641,11 +1937,7 @@ class _PickResultTile extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.xxs),
           if (hit) ...[
-            Icon(
-              Icons.check_circle_rounded,
-              size: 14,
-              color: AppColors.white,
-            ),
+            Icon(Icons.check_circle_rounded, size: 14, color: AppColors.white),
             const SizedBox(width: 2),
           ],
           Text(
