@@ -118,8 +118,45 @@ void main() {
       SessionCategory.race,
     });
     expect(env.store.preferences.leadMinutes, 15);
+    // 예측 마감 알림은 온보딩에서 켠 채로 보여 주고, 그대로 시작하면 켜진다.
+    expect(env.store.preferences.predictionReminders, isTrue);
     expect(env.scheduler.permissionRequests, 1);
     expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('소개에 예측 게임이 있고, 예측 마감 알림만 끄거나 그것만 받을 수 있다', (tester) async {
+    final env = await pump(tester);
+    expect(
+      find.byKey(const ValueKey('onboarding-feature-predictions')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+
+    // 세션 알림을 모두 꺼도 예측 마감 알림이 켜져 있으면 시작할 수 있다.
+    await tester.tap(find.widgetWithText(FilterChip, '퀄리파잉'));
+    await tester.tap(find.widgetWithText(FilterChip, '레이스'));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('onboarding-prediction-reminders'));
+    await tester.ensureVisible(toggle);
+    FilledButton start() => tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '알림 켜고 시작하기'),
+    );
+    expect(start().onPressed, isNotNull);
+
+    // 예측 마감 알림까지 끄면 켤 것이 없다.
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(start().onPressed, isNull);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('알림 켜고 시작하기'));
+    await tester.pumpAndSettle();
+    expect(env.store.preferences.categories, isEmpty);
+    expect(env.store.preferences.predictionReminders, isTrue);
   });
 
   testWidgets('건너뛰기는 아무것도 저장하지 않고 닫는다', (tester) async {

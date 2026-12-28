@@ -14,7 +14,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/my_picks_card.dart';
 
-/// 첫 실행 온보딩(3장): 소개 → MY DRIVER·MY TEAM → 알림.
+/// 첫 실행 온보딩(3장): 소개(예측 게임 포함) → MY DRIVER·MY TEAM → 알림(예측 마감 알림 포함).
 ///
 /// 종전엔 MY PICKS 와 알림이 설정 안에 숨어 있어 대부분이 기본 상태로 썼다
 /// (2026-11 개선 목록). FotMob·OneFootball 처럼 첫 실행에서 응원 대상을 고르고
@@ -26,7 +26,11 @@ class OnboardingScreen extends StatefulWidget {
     this.notificationController,
     this.standingsRepository,
     this.onPicksChanged,
+    this.initialPage = 0,
   });
+
+  /// 처음 보여 줄 장(0~2). 화면 캡처 도구가 뒤쪽 장을 바로 찍을 때만 쓴다.
+  final int initialPage;
 
   /// 테스트 주입 지점(기본은 앱 전역 인스턴스).
   final MyPicksController? picksController;
@@ -43,8 +47,10 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const int _pageCount = 3;
 
-  final PageController _pages = PageController();
-  int _page = 0;
+  late final PageController _pages = PageController(
+    initialPage: widget.initialPage,
+  );
+  late int _page = widget.initialPage;
 
   List<DriverStanding> _drivers = static_standings.driverStandings;
   List<ConstructorStanding> _teams = static_standings.constructorStandings;
@@ -57,6 +63,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   };
   int _leadMinutes = defaultNotificationLeadMinutes;
   bool _resultReminders = false;
+  // 예측 마감 알림은 설정에선 기본이 꺼짐이지만, 여기선 사용자가 '알림 켜고 시작하기'를
+  // 직접 누르는 화면이고 토글이 보이므로 켠 채로 보여 준다(안 낸 예측이 있을 때만 온다).
+  bool _predictionReminders = true;
   bool _savingNotifications = false;
 
   MyPicksController get _picks => widget.picksController ?? myPicksController;
@@ -151,6 +160,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           categories: _categories,
           leadMinutes: _leadMinutes,
           resultReminders: _resultReminders,
+          predictionReminders: _predictionReminders,
         ),
       );
       denied = result.permissionDenied;
@@ -205,6 +215,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     categories: _categories,
                     leadMinutes: _leadMinutes,
                     resultReminders: _resultReminders,
+                    predictionReminders: _predictionReminders,
+                    onPredictionRemindersChanged: (value) =>
+                        setState(() => _predictionReminders = value),
                     onCategoryChanged: (category, on) => setState(() {
                       _categories = {..._categories};
                       on
@@ -227,7 +240,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 children: [
                   FilledButton(
                     onPressed: last
-                        ? (_categories.isEmpty || _savingNotifications
+                        // 세션 알림을 다 꺼도 예측 마감 알림만 받을 수 있다.
+                        ? ((_categories.isEmpty && !_predictionReminders) ||
+                                  _savingNotifications
                               ? null
                               : _enableNotifications)
                         : _next,
@@ -318,6 +333,14 @@ class _WelcomePage extends StatelessWidget {
             title: '라이브 센터',
             description: '실시간 순위·트랙맵·팀 라디오, 중계 지연에 맞춰 보기까지.',
           ),
+          // 예측 게임은 GP 상세·홈 카드에만 있어, 여기서 한 번 알려 주지 않으면
+          // 첫 투표가 열릴 때까지 있는지도 모른다(2026-12).
+          _FeatureRow(
+            key: ValueKey('onboarding-feature-predictions'),
+            icon: Icons.emoji_events_outlined,
+            title: '예측 게임',
+            description: '우승·폴·포디움을 맞히고 팬들과 순위를 겨뤄요. 가입 없이 바로.',
+          ),
           _FeatureRow(
             icon: Icons.widgets_outlined,
             title: '홈 화면 위젯',
@@ -331,6 +354,7 @@ class _WelcomePage extends StatelessWidget {
 
 class _FeatureRow extends StatelessWidget {
   const _FeatureRow({
+    super.key,
     required this.icon,
     required this.title,
     required this.description,
@@ -493,6 +517,8 @@ class _NotificationsPage extends StatelessWidget {
     required this.categories,
     required this.leadMinutes,
     required this.resultReminders,
+    required this.predictionReminders,
+    required this.onPredictionRemindersChanged,
     required this.onCategoryChanged,
     required this.onLeadChanged,
     required this.onResultRemindersChanged,
@@ -501,6 +527,8 @@ class _NotificationsPage extends StatelessWidget {
   final Set<SessionCategory> categories;
   final int leadMinutes;
   final bool resultReminders;
+  final bool predictionReminders;
+  final ValueChanged<bool> onPredictionRemindersChanged;
   final void Function(SessionCategory category, bool on) onCategoryChanged;
   final ValueChanged<int> onLeadChanged;
   final ValueChanged<bool> onResultRemindersChanged;
@@ -567,6 +595,20 @@ class _NotificationsPage extends StatelessWidget {
             ),
             value: resultReminders,
             onChanged: onResultRemindersChanged,
+          ),
+          SwitchListTile.adaptive(
+            key: const ValueKey('onboarding-prediction-reminders'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '예측 마감 알림',
+              style: AppType.body.copyWith(color: AppColors.white),
+            ),
+            subtitle: Text(
+              '아직 안 낸 예측이 있을 때만, 마감 1시간 전에 알려요.',
+              style: AppType.caption.copyWith(color: AppColors.textMuted),
+            ),
+            value: predictionReminders,
+            onChanged: onPredictionRemindersChanged,
           ),
         ],
       ),
